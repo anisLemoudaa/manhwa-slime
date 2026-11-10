@@ -54,6 +54,7 @@ class AndroidSourceManager(
                         mapOf<Long, Source>(
                             LocalSource.ID to localSource,
                             eu.kanade.tachiyomi.mslime.ProComicSource().let { it.id to it },
+                            eu.kanade.tachiyomi.mslime.MangaDexSource().let { it.id to it },
                         ),
                     )
                     extensions.forEach { extension ->
