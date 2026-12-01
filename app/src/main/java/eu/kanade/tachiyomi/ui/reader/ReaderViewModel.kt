@@ -416,7 +416,7 @@ class ReaderViewModel(
     }
 
     private fun startReadingTaskSession(chapter: ReaderChapter) {
-        if (incognitoMode || !MslWallet.enabled) return
+        if (incognitoMode) return
         val key = readingTaskChapterKey(chapter) ?: return
         val request = synchronized(readingTaskSessions) {
             if (key in readingTaskSessions || key in readingTaskSessionRequests) {
@@ -437,7 +437,7 @@ class ReaderViewModel(
     }
 
     private suspend fun awaitReadingTaskSession(chapter: ReaderChapter): String? {
-        if (incognitoMode || !MslWallet.enabled) return null
+        if (incognitoMode) return null
         val key = readingTaskChapterKey(chapter) ?: return null
         val existing = synchronized(readingTaskSessions) {
             readingTaskSessions[key] to readingTaskSessionRequests[key]
@@ -710,7 +710,7 @@ class ReaderViewModel(
                 }
             }
         }
-        if (!incognitoMode && MslWallet.enabled) {
+        if (!incognitoMode) {
             viewModelScope.launchIO {
                 val sessionId = awaitReadingTaskSession(readerChapter) ?: return@launchIO
                 MslReadingTasks.complete(context, sessionId)

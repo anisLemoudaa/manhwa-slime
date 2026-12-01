@@ -67,6 +67,9 @@ object MslAdmin {
         val reports: List<Report>?,
         val canViewAudit: Boolean,
         val auditEntries: List<AuditEntry>?,
+        val canManageReaderPrizes: Boolean,
+        val dailyPrizeRules: List<MslBestReaders.PrizeRule>,
+        val monthlyPrizeRules: List<MslBestReaders.PrizeRule>,
     )
 
     fun role(context: android.content.Context): String? = runCatching {
@@ -165,6 +168,27 @@ object MslAdmin {
         )
         response.first in 200..299 && response.second.trim().removeSurrounding("\"").toBoolean()
     }.getOrDefault(false)
+
+    fun updateReaderPrize(
+        context: android.content.Context,
+        periodType: String,
+        rule: MslBestReaders.PrizeRule,
+        coins: Int,
+        vipDays: Int,
+        reason: String,
+    ): Boolean = runCatching {
+        val token = MslSupabase.token(context) ?: return false
+        val body = JSONObject()
+            .put("p_period_type", periodType)
+            .put("p_rank_from", rule.rankFrom)
+            .put("p_rank_to", rule.rankTo)
+            .put("p_coin_reward", coins)
+            .put("p_vip_days", vipDays)
+            .put("p_reason", reason)
+            .toString()
+        val response = MslSupabase.call("POST", "/rest/v1/rpc/update_reader_competition_prize", body, token)
+        response.first in 200..299
+    }.getOrDefault(false)
 }
 
 class MslAdminScreen : Screen() {
@@ -180,8 +204,12 @@ class MslAdminScreen : Screen() {
         var reports by remember { mutableStateOf<List<MslAdmin.Report>?>(null) }
         var canViewAudit by remember { mutableStateOf(false) }
         var auditEntries by remember { mutableStateOf<List<MslAdmin.AuditEntry>?>(null) }
+        var canManageReaderPrizes by remember { mutableStateOf(false) }
+        var dailyPrizeRules by remember { mutableStateOf<List<MslBestReaders.PrizeRule>>(emptyList()) }
+        var monthlyPrizeRules by remember { mutableStateOf<List<MslBestReaders.PrizeRule>>(emptyList()) }
         var loading by remember { mutableStateOf(true) }
         var busyId by remember { mutableStateOf<String?>(null) }
+        var savingPrizeId by remember { mutableStateOf<String?>(null) }
         var error by remember { mutableStateOf(false) }
         var notice by remember { mutableStateOf("") }
         var refresh by remember { mutableStateOf(0) }
@@ -197,7 +225,10 @@ class MslAdminScreen : Screen() {
                 val list = if (viewReports) MslAdmin.reports(context) else emptyList()
                 val viewAudit = MslAdmin.hasPermission(context, "view_audit_logs")
                 val audit = if (viewAudit) MslAdmin.auditEntries(context) else emptyList()
-                MslAdmin.Snapshot(currentRole, viewReports, moderate, resolve, list, viewAudit, audit)
+                val managePrizes = MslAdmin.hasPermission(context, "manage_reader_prizes")
+                val dailyPrizes = if (managePrizes) MslBestReaders.load(context, "daily")?.prizes.orEmpty() else emptyList()
+                val monthlyPrizes = if (managePrizes) MslBestReaders.load(context, "monthly")?.prizes.orEmpty() else emptyList()
+                MslAdmin.Snapshot(currentRole, viewReports, moderate, resolve, list, viewAudit, audit, managePrizes, dailyPrizes, monthlyPrizes)
             }
             role = result.role
             canViewReports = result.canViewReports
@@ -206,6 +237,9 @@ class MslAdminScreen : Screen() {
             reports = result.reports
             canViewAudit = result.canViewAudit
             auditEntries = result.auditEntries
+            canManageReaderPrizes = result.canManageReaderPrizes
+            dailyPrizeRules = result.dailyPrizeRules
+            monthlyPrizeRules = result.monthlyPrizeRules
             error = canViewReports && reports == null
             loading = false
         }
@@ -241,7 +275,7 @@ class MslAdminScreen : Screen() {
                     "لا تملك صلاحية الوصول إلى لوحة الإدارة.",
                     color = MslDesignTokens.textSecondary,
                 )
-                !canViewReports && !canViewAudit -> Text(
+                !canViewReports && !canViewAudit && !canManageReaderPrizes -> Text(
                     "لا توجد أقسام مفعلة لهذا الدور حالياً.",
                     color = MslDesignTokens.textSecondary,
                 )
@@ -256,6 +290,62 @@ class MslAdminScreen : Screen() {
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
+                    if (canManageReaderPrizes) {
+                        item {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("جوائز مسابقة أفضل القراء", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                                Text("كل تعديل يحتاج سببًا ويسجل في سجل التدقيق؛ وتسري التعديلات على الدورات التي لم تُقفل بعد.", color = MslDesignTokens.textSecondary, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                        item { Text("المسابقة اليومية", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.SemiBold) }
+                        if (dailyPrizeRules.isEmpty()) {
+                            item { Text("تعذّر تحميل الجوائز اليومية. استخدم زر تحديث.", color = MslDesignTokens.textSecondary) }
+                        } else {
+                            items(dailyPrizeRules, key = { "daily-${it.rankFrom}" }) { rule ->
+                                MslAdminPrizeRuleCard(
+                                    periodType = "daily",
+                                    rule = rule,
+                                    saving = savingPrizeId == "daily-${rule.rankFrom}",
+                                    saveEnabled = savingPrizeId == null,
+                                ) { coins, vipDays, reason ->
+                                    val key = "daily-${rule.rankFrom}"
+                                    savingPrizeId = key
+                                    scope.launch {
+                                        val ok = withContext(Dispatchers.IO) {
+                                            MslAdmin.updateReaderPrize(context, "daily", rule, coins, vipDays, reason)
+                                        }
+                                        savingPrizeId = null
+                                        notice = if (ok) "تم تحديث الجائزة اليومية وتسجيل السبب." else "تعذّر حفظ الجائزة؛ تحقق من الصلاحية والقيم."
+                                        if (ok) refresh++
+                                    }
+                                }
+                            }
+                        }
+                        item { Text("الموسم الشهري", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.SemiBold) }
+                        if (monthlyPrizeRules.isEmpty()) {
+                            item { Text("تعذّر تحميل الجوائز الشهرية. استخدم زر تحديث.", color = MslDesignTokens.textSecondary) }
+                        } else {
+                            items(monthlyPrizeRules, key = { "monthly-${it.rankFrom}" }) { rule ->
+                                MslAdminPrizeRuleCard(
+                                    periodType = "monthly",
+                                    rule = rule,
+                                    saving = savingPrizeId == "monthly-${rule.rankFrom}",
+                                    saveEnabled = savingPrizeId == null,
+                                ) { coins, vipDays, reason ->
+                                    val key = "monthly-${rule.rankFrom}"
+                                    savingPrizeId = key
+                                    scope.launch {
+                                        val ok = withContext(Dispatchers.IO) {
+                                            MslAdmin.updateReaderPrize(context, "monthly", rule, coins, vipDays, reason)
+                                        }
+                                        savingPrizeId = null
+                                        notice = if (ok) "تم تحديث الجائزة الشهرية وتسجيل السبب." else "تعذّر حفظ الجائزة؛ تحقق من الصلاحية والقيم."
+                                        if (ok) refresh++
+                                    }
+                                }
+                            }
+                        }
+                    }
                     item {
                         Text(
                             "البلاغات المفتوحة",
@@ -392,6 +482,71 @@ class MslAdminScreen : Screen() {
             if (notice.isNotBlank() && (loading || reports.isNullOrEmpty() || !canViewReports)) {
                 Spacer(Modifier.height(8.dp))
                 Text(notice, color = MslDesignTokens.textSecondary)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MslAdminPrizeRuleCard(
+    periodType: String,
+    rule: MslBestReaders.PrizeRule,
+    saving: Boolean,
+    saveEnabled: Boolean,
+    onSave: (coins: Int, vipDays: Int, reason: String) -> Unit,
+) {
+    var coinsText by remember(rule) { mutableStateOf(rule.coinReward.toString()) }
+    var vipDaysText by remember(rule) { mutableStateOf(rule.vipDays.toString()) }
+    var reason by remember(rule) { mutableStateOf("") }
+    val coins = coinsText.toIntOrNull()
+    val vipDays = vipDaysText.toIntOrNull()
+    val periodLabel = if (periodType == "daily") "يومي" else "شهري"
+    val rankLabel = if (rule.rankFrom == rule.rankTo) {
+        "المركز ${rule.rankFrom}"
+    } else {
+        "المراكز ${rule.rankFrom}–${rule.rankTo}"
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MslDesignTokens.surface,
+    ) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                "$periodLabel · $rankLabel",
+                color = MslDesignTokens.textPrimary,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(rule.label, color = MslDesignTokens.textSecondary, style = MaterialTheme.typography.bodySmall)
+            OutlinedTextField(
+                value = coinsText,
+                onValueChange = { coinsText = it.filter(Char::isDigit).take(7) },
+                label = { Text("العملات الذهبية") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+            )
+            OutlinedTextField(
+                value = vipDaysText,
+                onValueChange = { vipDaysText = it.filter(Char::isDigit).take(3) },
+                label = { Text("أيام VIP") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+            )
+            OutlinedTextField(
+                value = reason,
+                onValueChange = { reason = it.take(500) },
+                label = { Text("سبب التغيير (4 أحرف على الأقل)") },
+                modifier = Modifier.fillMaxWidth(),
+                minLines = 2,
+            )
+            Button(
+                enabled = saveEnabled && !saving && coins != null && coins in 0..1_000_000 &&
+                    vipDays != null && vipDays in 0..365 && reason.trim().length >= 4,
+                onClick = { onSave(coins!!, vipDays!!, reason.trim()) },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(if (saving) "جارٍ الحفظ…" else "حفظ الجائزة")
             }
         }
     }

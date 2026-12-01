@@ -53,8 +53,8 @@ private data class DiscoveredUser(
     val id: String,
     val name: String,
     val avatar: String?,
-    val level: Int,
-    val rank: String,
+    val level: Int?,
+    val rank: String?,
     val followerCount: Int?,
     val email: String?,
     val isFollowing: Boolean,
@@ -75,10 +75,10 @@ private object MslDiscoveryApi {
             val row = rows.getJSONObject(index)
             DiscoveredUser(
                 id = row.getString("user_id"),
-                name = row.optString("display_name", "قارئ السلايم"),
+                name = row.optString("display_name").takeIf { it.isNotBlank() && it != "null" } ?: "",
                 avatar = row.optString("avatar_data").takeUnless { it.isBlank() || it == "null" },
-                level = row.optInt("level", 1),
-                rank = row.optString("rank", "F"),
+                level = if (row.isNull("level")) null else row.optInt("level").takeIf { it > 0 },
+                rank = row.optString("rank").takeIf { it.isNotBlank() && it != "null" },
                 followerCount = if (row.isNull("follower_count")) null else row.optInt("follower_count"),
                 email = row.optString("email").takeUnless { it.isBlank() || it == "null" },
                 isFollowing = row.optBoolean("is_following"),
@@ -205,8 +205,10 @@ private fun MslUserSearchContent(onBack: () -> Unit, onOpen: (String) -> Unit) {
                             Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 DiscoveryAvatar(user.avatar, user.name)
                                 Column(Modifier.weight(1f).clickable { onOpen(user.id) }) {
-                                    Text(user.name, fontWeight = FontWeight.Bold)
-                                    Text("المستوى ${user.level} • الرتبة ${user.rank}" + (user.followerCount?.let { " • $it متابع" } ?: ""), style = MaterialTheme.typography.bodySmall)
+                                    user.name.takeIf(String::isNotBlank)?.let { Text(it, fontWeight = FontWeight.Bold) }
+                                    val details = listOfNotNull(user.level?.let { "المستوى $it" }, user.rank).toMutableList()
+                                    user.followerCount?.let { details += "$it متابع" }
+                                    if (details.isNotEmpty()) Text(details.joinToString(" • "), style = MaterialTheme.typography.bodySmall)
                                     user.email?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                                 }
                                 if (!isSelf && MslAuth.email(context).isNotBlank()) {

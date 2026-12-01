@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -91,12 +92,12 @@ import eu.kanade.presentation.more.stats.RankSection
 import eu.kanade.presentation.more.stats.StatsScreenState
 import eu.kanade.presentation.util.Tab
 import eu.kanade.tachiyomi.R
-import eu.kanade.tachiyomi.mslime.MslCloudSync
 import eu.kanade.tachiyomi.mslime.MslAchievements
 import eu.kanade.tachiyomi.mslime.MslAchievementsScreen
+import eu.kanade.tachiyomi.mslime.MslCloudSync
 import eu.kanade.tachiyomi.mslime.MslDesignTokens
-import eu.kanade.tachiyomi.mslime.MslSupabase
 import eu.kanade.tachiyomi.mslime.MslShopScreen
+import eu.kanade.tachiyomi.mslime.MslSupabase
 import eu.kanade.tachiyomi.mslime.MslWalletScreen
 import eu.kanade.tachiyomi.novel.NovelHistoryEntry
 import eu.kanade.tachiyomi.novel.NovelHistoryStore
@@ -110,6 +111,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.automirroredrounded.ArrowBack
 import mihon.icons.materialsymbols.rounded.AttachMoney
 import mihon.icons.materialsymbols.rounded.Person
 import mihon.icons.materialsymbols.rounded.Search
@@ -622,7 +624,28 @@ private fun UnifiedReadingHistorySection(
     }
 }
 
-private val ProfileBackgroundColor = Color(0xFF010512)
+private val ProfileCoverShape = GenericShape { size, _ ->
+    moveTo(0f, 0f)
+    lineTo(size.width, 0f)
+    lineTo(size.width, size.height * 0.78f)
+    cubicTo(
+        size.width * 0.80f,
+        size.height * 0.98f,
+        size.width * 0.65f,
+        size.height * 0.94f,
+        size.width * 0.47f,
+        size.height * 0.91f,
+    )
+    cubicTo(
+        size.width * 0.27f,
+        size.height * 0.87f,
+        size.width * 0.18f,
+        size.height * 0.98f,
+        0f,
+        size.height * 0.82f,
+    )
+    close()
+}
 
 /** Per-asset outer-frame/avatar ratios; 1.7 is the fallback for an unlisted frame. */
 private fun profileFrameRatio(frameId: String?): Float = when (frameId) {
@@ -647,7 +670,7 @@ data object ProfileTab : Tab {
 
     @Composable
     override fun Content() {
-        eu.kanade.tachiyomi.mslime.MslThemed { ProfileContent() }
+        eu.kanade.tachiyomi.mslime.MslThemed { eu.kanade.tachiyomi.mslime.MslSelfProfileTabContent() }
     }
 
     @Composable
@@ -676,7 +699,7 @@ data object ProfileTab : Tab {
         var socialProfile by remember { mutableStateOf<eu.kanade.tachiyomi.mslime.MslFollowGraph.Profile?>(null) }
         val socialRevision by eu.kanade.tachiyomi.mslime.MslFollowGraph.revision.collectAsState()
         var name by remember {
-            mutableStateOf(prefs(ctx).getString("name", "قارئ السلايم") ?: "قارئ السلايم")
+            mutableStateOf(prefs(ctx).getString("name", "") ?: "")
         }
         val joined = remember {
             val p = prefs(ctx)
@@ -783,7 +806,7 @@ data object ProfileTab : Tab {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(ProfileBackgroundColor)
+                    .background(MslDesignTokens.background)
                     .verticalScroll(rememberScrollState(), overscrollEffect = null),
             ) {
                 val avatarSize = 88.dp
@@ -797,9 +820,10 @@ data object ProfileTab : Tab {
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(280.dp)
+                        .clip(ProfileCoverShape)
                         .background(
                             Brush.verticalGradient(
-                                listOf(MslDesignTokens.surfaceHighest, ProfileBackgroundColor),
+                                listOf(MslDesignTokens.surfaceHighest, MslDesignTokens.background),
                             ),
                         )
                         .clickable { coverPicker.launch("image/*") },
@@ -810,20 +834,20 @@ data object ProfileTab : Tab {
                             contentDescription = null,
                             modifier = Modifier
                                 .fillMaxSize()
-                                .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)),
+                                .clip(ProfileCoverShape),
                             contentScale = ContentScale.Crop,
                         )
                     }
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
+                            .clip(ProfileCoverShape)
                             .background(
                                 Brush.verticalGradient(
                                     listOf(
                                         Color.Transparent,
-                                        ProfileBackgroundColor.copy(alpha = 0.16f),
-                                        ProfileBackgroundColor,
+                                        MslDesignTokens.background.copy(alpha = 0.16f),
+                                        MslDesignTokens.background,
                                     ),
                                 ),
                             ),
@@ -835,6 +859,16 @@ data object ProfileTab : Tab {
                         Icon(
                             imageVector = MaterialSymbols.Rounded.Settings,
                             contentDescription = "الإعدادات",
+                            tint = MslDesignTokens.textPrimary,
+                        )
+                    }
+                    IconButton(
+                        onClick = { tabNavigator.current = eu.kanade.tachiyomi.ui.home.HomeDashboardTab },
+                        modifier = Modifier.align(Alignment.TopStart).padding(10.dp).size(48.dp),
+                    ) {
+                        Icon(
+                            imageVector = MaterialSymbols.AutoMirroredRounded.ArrowBack,
+                            contentDescription = "العودة إلى الرئيسية",
                             tint = MslDesignTokens.textPrimary,
                         )
                     }
@@ -939,17 +973,20 @@ data object ProfileTab : Tab {
                                 color = MslDesignTokens.accentBright,
                             )
                         }
-                        Surface(shape = MslDesignTokens.pillShape, color = Color(0xFFFFC857).copy(alpha = 0.16f)) {
+                        Surface(shape = MslDesignTokens.pillShape, color = MslDesignTokens.accent.copy(alpha = 0.12f)) {
                             Text(
                                 text = "الرتبة $rank",
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                 style = MaterialTheme.typography.labelLarge,
-                                color = Color(0xFFFFD978),
+                                color = MslDesignTokens.accentBright,
                             )
                         }
                     }
                     equippedTitle?.takeIf(String::isNotBlank)?.let { title ->
-                        Surface(shape = MslDesignTokens.pillShape, color = MslDesignTokens.warning.copy(alpha = 0.16f)) {
+                        Surface(
+                            shape = MslDesignTokens.pillShape,
+                            color = MslDesignTokens.warning.copy(alpha = 0.16f),
+                        ) {
                             Text(
                                 text = "اللقب: $title",
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -1031,7 +1068,7 @@ data object ProfileTab : Tab {
                         ProfileStatTile(
                             "المستوى",
                             level.toString(),
-                            Color(0xFFFF83D5),
+                            MslDesignTokens.accentBright,
                             Modifier.weight(1f),
                         )
                     }

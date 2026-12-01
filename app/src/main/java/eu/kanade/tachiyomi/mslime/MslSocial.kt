@@ -17,15 +17,20 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -57,18 +62,22 @@ import eu.kanade.presentation.util.Screen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Person
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicInteger
 
+private const val PUBLIC_COMMENTS_PAGE_SIZE = 20
+
 object MslFollowGraph {
     data class Profile(
         val userId: String,
-        val displayName: String,
+        val displayName: String?,
         val avatarData: String?,
         val coverData: String?,
-        val level: Int,
-        val rank: String,
+        val level: Int?,
+        val rank: String?,
         val followerCount: Int?,
         val followingCount: Int?,
         val isFollowing: Boolean,
@@ -79,17 +88,25 @@ object MslFollowGraph {
 
     data class User(
         val userId: String,
-        val displayName: String,
+        val displayName: String?,
         val avatarData: String?,
-        val level: Int,
-        val rank: String,
+        val level: Int?,
+        val rank: String?,
     )
 
     data class FavoriteItem(val title: String, val cover: String?)
 
     data class ReadingStats(val titlesViewed: Int, val activeDays: Int, val ratingsCount: Int)
 
-    data class PublicComment(val body: String, val titleKey: String, val isSpoiler: Boolean)
+    data class PublicComment(
+        val id: String,
+        val body: String,
+        val titleKey: String,
+        val createdAt: String,
+        val isSpoiler: Boolean,
+        val likes: Int,
+        val dislikes: Int,
+    )
 
     enum class ListKind(val label: String, val rpc: String) {
         FOLLOWERS("المتابعون", "list_followers"),
@@ -114,11 +131,11 @@ object MslFollowGraph {
             val row = JSONArray(result.second).optJSONObject(0) ?: return null
             Profile(
                 userId = row.optString("user_id", userId),
-                displayName = row.optString("display_name", "قارئ السلايم").ifBlank { "قارئ السلايم" },
+                displayName = row.optString("display_name").takeIf { it.isNotBlank() && it != "null" },
                 avatarData = row.optString("avatar_data").takeIf { it.isNotBlank() && it != "null" },
                 coverData = row.optString("cover_data").takeIf { it.isNotBlank() && it != "null" },
-                level = row.optInt("level", 1).coerceAtLeast(1),
-                rank = row.optString("rank", "F").ifBlank { "F" },
+                level = if (row.isNull("level")) null else row.optInt("level").takeIf { it > 0 },
+                rank = row.optString("rank").takeIf { it.isNotBlank() && it != "null" },
                 followerCount = if (row.isNull(
                         "follower_count",
                     )
@@ -168,10 +185,10 @@ object MslFollowGraph {
                 val row = rows.getJSONObject(index)
                 User(
                     userId = row.getString("user_id"),
-                    displayName = row.optString("display_name", "قارئ السلايم").ifBlank { "قارئ السلايم" },
+                    displayName = row.optString("display_name").takeIf { it.isNotBlank() && it != "null" },
                     avatarData = row.optString("avatar_data").takeIf { it.isNotBlank() && it != "null" },
-                    level = row.optInt("level", 1).coerceAtLeast(1),
-                    rank = row.optString("rank", "F").ifBlank { "F" },
+                    level = if (row.isNull("level")) null else row.optInt("level").takeIf { it > 0 },
+                    rank = row.optString("rank").takeIf { it.isNotBlank() && it != "null" },
                 )
             }
         }.getOrNull()
@@ -187,13 +204,33 @@ object MslFollowGraph {
                     .put("p_limit", 20).put("p_offset", 0).toString(),
                 accessToken,
             )
-            if (result.first !in 200..299) return null
+            if (result.first !in 200..299) {
+                // RLS permits a user to read only their own rows; never use this path for another profile.
+                val ownId = MslSupabase.uid(ctx)
+                if (userId != ownId || itemType !in setOf("manga", "novel")) return null
+                val ownRows = MslSupabase.call(
+                    "GET",
+                    "/rest/v1/user_favorites?select=title,cover&user_id=eq.$ownId&item_type=eq.$itemType&order=added_at.desc&limit=20",
+                    null,
+                    accessToken,
+                )
+                if (ownRows.first !in 200..299) return null
+                val ownItems = JSONArray(ownRows.second)
+                val items = List(ownItems.length()) { i ->
+                    val row = ownItems.getJSONObject(i)
+                    FavoriteItem(
+                        row.optString("title").takeIf { it.isNotBlank() && it != "null" } ?: "",
+                        row.optString("cover").takeUnless { it.isBlank() || it == "null" },
+                    )
+                }
+                return true to items
+            }
             val json = JSONObject(result.second)
             val rows = json.optJSONArray("items") ?: JSONArray()
             val items = List(rows.length()) { i ->
                 val row = rows.getJSONObject(i)
                 FavoriteItem(
-                    row.optString("title", "مانهوا"),
+                    row.optString("title").takeIf { it.isNotBlank() && it != "null" } ?: "",
                     row.optString("cover").takeUnless { it.isBlank() || it == "null" },
                 )
             }
@@ -224,20 +261,37 @@ object MslFollowGraph {
         }.getOrNull()
     }
 
-    fun comments(ctx: android.content.Context, userId: String): Pair<Boolean, List<PublicComment>>? {
+    fun comments(
+        ctx: android.content.Context,
+        userId: String,
+        offset: Int = 0,
+        limit: Int = 20,
+    ): Pair<Boolean, List<PublicComment>>? {
         return runCatching {
             val accessToken = token(ctx) ?: return null
             val result = MslSupabase.call(
                 "POST",
                 "/rest/v1/rpc/get_public_user_comments",
-                JSONObject().put("p_user_id", userId).put("p_limit", 10).put("p_offset", 0).toString(),
+                JSONObject()
+                    .put("p_user_id", userId)
+                    .put("p_limit", limit.coerceIn(1, 50))
+                    .put("p_offset", offset.coerceAtLeast(0))
+                    .toString(),
                 accessToken,
             )
             if (result.first !in 200..299) return null
             val rows = JSONArray(result.second)
             true to List(rows.length()) { i ->
                 val row = rows.getJSONObject(i)
-                PublicComment(row.optString("body"), row.optString("title_key"), row.optBoolean("is_spoiler"))
+                PublicComment(
+                    id = row.optString("id"),
+                    body = row.optString("body"),
+                    titleKey = row.optString("title_key"),
+                    createdAt = row.optString("created_at"),
+                    isSpoiler = row.optBoolean("is_spoiler"),
+                    likes = row.optInt("likes").coerceAtLeast(0),
+                    dislikes = row.optInt("dislikes").coerceAtLeast(0),
+                )
             }
         }.getOrNull()
     }
@@ -279,7 +333,7 @@ class MslSocialProfileScreen(
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         MslThemed {
-            MslSocialProfileContent(
+            MslUnifiedProfileContent(
                 userId = userId,
                 onOpenList = { kind -> navigator.push(MslSocialListScreen(userId, kind)) },
                 onBack = navigator::pop,
@@ -321,6 +375,11 @@ private fun MslSocialProfileContent(
     var message by remember { mutableStateOf("") }
     var refresh by remember { mutableIntStateOf(0) }
     var resumed by remember { mutableIntStateOf(0) }
+    var profileTab by remember(userId) { mutableIntStateOf(0) }
+    var commentsLoadingMore by remember { mutableStateOf(false) }
+    var commentsLoadFailed by remember { mutableStateOf(false) }
+    var hasMoreComments by remember { mutableStateOf(false) }
+    var revealedSpoilers by remember(userId) { mutableStateOf(emptySet<String>()) }
     var mangaFavorites by remember(userId) { mutableStateOf<Pair<Boolean, List<MslFollowGraph.FavoriteItem>>?>(null) }
     var novelFavorites by remember(userId) { mutableStateOf<Pair<Boolean, List<MslFollowGraph.FavoriteItem>>?>(null) }
     var readingStats by remember(userId) { mutableStateOf<Pair<Boolean, MslFollowGraph.ReadingStats?>?>(null) }
@@ -358,7 +417,36 @@ private fun MslSocialProfileContent(
         @Suppress("UNCHECKED_CAST")
         readingStats = content[2] as Pair<Boolean, MslFollowGraph.ReadingStats?>?
         @Suppress("UNCHECKED_CAST")
-        publicComments = content[3] as Pair<Boolean, List<MslFollowGraph.PublicComment>>?
+        val firstCommentsPage = content[3] as Pair<Boolean, List<MslFollowGraph.PublicComment>>?
+        publicComments = firstCommentsPage
+        hasMoreComments = firstCommentsPage?.second?.size == PUBLIC_COMMENTS_PAGE_SIZE
+        commentsLoadFailed = firstCommentsPage == null
+    }
+
+    fun loadMoreComments() {
+        val current = publicComments ?: return
+        if (commentsLoadingMore || !hasMoreComments) return
+        commentsLoadingMore = true
+        commentsLoadFailed = false
+        scope.launch {
+            val nextPage = withContext(Dispatchers.IO) {
+                MslFollowGraph.comments(
+                    context,
+                    userId,
+                    offset = current.second.size,
+                    limit = PUBLIC_COMMENTS_PAGE_SIZE,
+                )
+            }
+            if (nextPage == null) {
+                commentsLoadFailed = true
+            } else {
+                val existingIds = current.second.mapTo(mutableSetOf()) { it.id }
+                val newItems = nextPage.second.filter { existingIds.add(it.id) }
+                publicComments = nextPage.first to (current.second + newItems)
+                hasMoreComments = nextPage.second.size == PUBLIC_COMMENTS_PAGE_SIZE
+            }
+            commentsLoadingMore = false
+        }
     }
 
     val isMe = userId == MslSupabase.uid(context)
@@ -367,7 +455,8 @@ private fun MslSocialProfileContent(
         modifier = Modifier
             .fillMaxSize()
             .background(MslDesignTokens.background)
-            .padding(horizontal = 18.dp),
+            .padding(horizontal = 18.dp)
+            .verticalScroll(rememberScrollState()),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
@@ -388,16 +477,22 @@ private fun MslSocialProfileContent(
         }
         MslSocialAvatar(
             user.avatarData,
-            user.displayName,
+            user.displayName.orEmpty(),
             100.dp,
             user.equippedFrameId,
         )
         Spacer(Modifier.height(12.dp))
-        Text(user.displayName, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = MslDesignTokens.textPrimary)
+        user.displayName?.takeIf(String::isNotBlank)?.let {
+            Text(it, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = MslDesignTokens.textPrimary)
+        }
         if (user.isPrivate) {
             Text("هذه البيانات خاصة من إعدادات صاحب الحساب.", color = MslDesignTokens.textSecondary)
         } else {
-            Text("المستوى ${user.level} • الرتبة ${user.rank}", color = MslDesignTokens.textSecondary)
+            val rankSummary = listOfNotNull(
+                user.level?.let { "المستوى $it" },
+                user.rank?.let { "الرتبة $it" },
+            ).joinToString(" • ")
+            if (rankSummary.isNotBlank()) Text(rankSummary, color = MslDesignTokens.textSecondary)
         }
         Spacer(Modifier.height(18.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
@@ -477,27 +572,89 @@ private fun MslSocialProfileContent(
                 color = MslDesignTokens.textSecondary,
             )
         }
-        ProfileContentSection("مانهوا مفضلة", mangaFavorites)
-        ProfileContentSection("روايات مفضلة", novelFavorites)
-        readingStats?.let { (allowed, stats) ->
-            Text("إحصائيات القراءة", fontWeight = FontWeight.Bold, color = MslDesignTokens.textPrimary)
-            Text(
-                if (!allowed || stats == null) "الإحصائيات خاصة" else
-                    "${stats.titlesViewed} عنواناً • ${stats.activeDays} أيام نشاط • ${stats.ratingsCount} تقييماً",
-                color = MslDesignTokens.textSecondary,
-            )
+        TabRow(
+            selectedTabIndex = profileTab,
+            containerColor = MslDesignTokens.background,
+            contentColor = MslDesignTokens.accentBright,
+        ) {
+            Tab(selected = profileTab == 0, onClick = { profileTab = 0 }, text = { Text("المكتبة") })
+            Tab(selected = profileTab == 1, onClick = { profileTab = 1 }, text = { Text("التعليقات") })
+            Tab(selected = profileTab == 2, onClick = { profileTab = 2 }, text = { Text("الإحصاءات") })
         }
-        publicComments?.let { (allowed, comments) ->
-            Text("تعليقات عامة", fontWeight = FontWeight.Bold, color = MslDesignTokens.textPrimary)
-            when {
-                !allowed -> Text("التعليقات خاصة", color = MslDesignTokens.textSecondary)
-                comments.isEmpty() -> Text("لا توجد تعليقات عامة لعرضها.", color = MslDesignTokens.textSecondary)
-                else -> comments.forEach { comment ->
-                    Text(
-                        if (comment.isSpoiler) "تنبيه حرق: افتح التعليقات لقراءة المحتوى" else comment.body,
-                        color = MslDesignTokens.textSecondary,
-                        modifier = Modifier.padding(vertical = 4.dp),
-                    )
+        Spacer(Modifier.height(12.dp))
+        when (profileTab) {
+            0 -> {
+                ProfileContentSection("مانهوا مفضلة", mangaFavorites)
+                ProfileContentSection("روايات مفضلة", novelFavorites)
+            }
+            1 -> {
+                Text("تعليقات عامة", fontWeight = FontWeight.Bold, color = MslDesignTokens.textPrimary)
+                when {
+                    publicComments == null && !commentsLoadFailed -> CircularProgressIndicator()
+                    commentsLoadFailed && publicComments == null -> {
+                        Text("تعذّر تحميل التعليقات. تحقق من الاتصال.", color = MslDesignTokens.textSecondary)
+                        Button(onClick = { refresh++ }) { Text("إعادة المحاولة") }
+                    }
+                    publicComments?.first == false -> Text("التعليقات خاصة.", color = MslDesignTokens.textSecondary)
+                    publicComments?.second.isNullOrEmpty() -> Text("لا توجد تعليقات عامة لعرضها.", color = MslDesignTokens.textSecondary)
+                    else -> publicComments?.second.orEmpty().forEach { comment ->
+                        Surface(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            shape = MslDesignTokens.compactCardShape,
+                            color = MslDesignTokens.surface,
+                            border = androidx.compose.foundation.BorderStroke(1.dp, MslDesignTokens.border),
+                        ) {
+                            Column(Modifier.padding(12.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    comment.titleKey.takeIf(String::isNotBlank)?.let { title ->
+                                        Text(
+                                            title,
+                                            modifier = Modifier.weight(1f),
+                                            color = MslDesignTokens.accentBright,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                    }
+                                    Text(comment.createdAt.take(10), color = MslDesignTokens.textMuted, fontSize = 10.sp)
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                val spoilerRevealed = comment.id in revealedSpoilers
+                                if (comment.isSpoiler && !spoilerRevealed) {
+                                    Text(
+                                        "محتوى حارق — اضغط للعرض",
+                                        color = MslDesignTokens.warning,
+                                        modifier = Modifier.clickable { revealedSpoilers = revealedSpoilers + comment.id },
+                                    )
+                                } else {
+                                    Text(comment.body, color = MslDesignTokens.textPrimary)
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    "إعجاب ${comment.likes} • عدم إعجاب ${comment.dislikes}",
+                                    color = MslDesignTokens.textMuted,
+                                    fontSize = 11.sp,
+                                )
+                            }
+                        }
+                    }
+                }
+                if (publicComments != null && (hasMoreComments || commentsLoadFailed)) {
+                    Button(onClick = { loadMoreComments() }, enabled = !commentsLoadingMore) {
+                        if (commentsLoadingMore) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        else Text(if (commentsLoadFailed) "إعادة المحاولة" else "عرض المزيد")
+                    }
+                }
+            }
+            else -> {
+                Text("إحصائيات القراءة", fontWeight = FontWeight.Bold, color = MslDesignTokens.textPrimary)
+                when {
+                    readingStats == null -> CircularProgressIndicator()
+                    readingStats?.first == false || readingStats?.second == null -> Text("الإحصائيات خاصة.", color = MslDesignTokens.textSecondary)
+                    else -> readingStats?.second?.let { stats ->
+                        Text(
+                            "${stats.titlesViewed} عنواناً • ${stats.activeDays} أيام نشاط • ${stats.ratingsCount} تقييماً",
+                            color = MslDesignTokens.textSecondary,
+                        )
+                    }
                 }
             }
         }
@@ -581,18 +738,18 @@ private fun MslSocialListContent(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            MslSocialAvatar(user.avatarData, user.displayName, 48.dp)
+                            MslSocialAvatar(user.avatarData, user.displayName.orEmpty(), 48.dp)
                             Column {
-                                Text(
-                                    user.displayName,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MslDesignTokens.textPrimary,
-                                )
-                                Text(
-                                    "المستوى ${user.level} • ${user.rank}",
-                                    color = MslDesignTokens.textSecondary,
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
+                                user.displayName?.takeIf(String::isNotBlank)?.let { name ->
+                                    Text(name, fontWeight = FontWeight.Bold, color = MslDesignTokens.textPrimary)
+                                }
+                                val rankSummary = listOfNotNull(
+                                    user.level?.let { "المستوى $it" },
+                                    user.rank,
+                                ).joinToString(" • ")
+                                if (rankSummary.isNotBlank()) {
+                                    Text(rankSummary, color = MslDesignTokens.textSecondary, style = MaterialTheme.typography.bodySmall)
+                                }
                             }
                         }
                     }
@@ -618,7 +775,7 @@ private fun MslSocialListContent(
 }
 
 @Composable
-private fun MslSocialCount(
+    internal fun MslSocialCount(
     count: Int,
     label: String,
     modifier: Modifier = Modifier,
@@ -652,7 +809,7 @@ internal fun MslSocialAvatar(
         frameId?.let { context.resources.getIdentifier(it, "drawable", context.packageName) } ?: 0
     }
     val avatarFraction = if (frameResource != 0) MslShop.frameAvatarFraction(frameId) else 1f
-    val color = Color(0xFF6452C8)
+    val color = MslDesignTokens.accentBright.copy(alpha = 0.12f)
     Box(
         modifier = Modifier.size(size),
         contentAlignment = Alignment.Center,
@@ -674,7 +831,12 @@ internal fun MslSocialAvatar(
                     contentScale = ContentScale.Crop,
                 )
             } else {
-                Text(name.take(1).ifBlank { "؟" }, fontSize = 25.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                Icon(
+                    imageVector = MaterialSymbols.Rounded.Person,
+                    contentDescription = null,
+                    modifier = Modifier.size(size * 0.48f),
+                    tint = MslDesignTokens.accentBright,
+                )
             }
         }
         if (frameResource != 0) {
@@ -689,7 +851,7 @@ internal fun MslSocialAvatar(
 }
 
 @Composable
-private fun MslSocialImage(data: String, modifier: Modifier = Modifier) {
+internal fun MslSocialImage(data: String, modifier: Modifier = Modifier) {
     var bitmap by remember(data) { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(data) { bitmap = withContext(Dispatchers.IO) { decodeSocialImage(data) } }
     bitmap?.let {

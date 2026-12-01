@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -23,7 +24,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Badge
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -41,8 +44,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -70,8 +75,13 @@ import eu.kanade.presentation.util.Screen
 import eu.kanade.presentation.util.Tab
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.mslime.MslDesignTokens
+import eu.kanade.tachiyomi.mslime.MslBestReadersScreen
+import eu.kanade.tachiyomi.mslime.MslAchievementsScreen
 import eu.kanade.tachiyomi.mslime.MslFavoriteKind
 import eu.kanade.tachiyomi.mslime.MslFavorites
+import eu.kanade.tachiyomi.mslime.MslNotificationsScreen
+import eu.kanade.tachiyomi.mslime.MslShopScreen
+import eu.kanade.tachiyomi.mslime.MslWalletScreen
 import eu.kanade.tachiyomi.mslime.CommunityReaderChromeState
 import eu.kanade.tachiyomi.ui.home.DownloadedNovelsTab
 import eu.kanade.tachiyomi.ui.browse.BrowseTab
@@ -83,6 +93,8 @@ import eu.kanade.tachiyomi.ui.home.NovelTab
 import eu.kanade.tachiyomi.ui.profile.ProfileTab
 import eu.kanade.tachiyomi.ui.more.MoreTab
 import eu.kanade.tachiyomi.ui.updates.UpdatesTab
+import eu.kanade.tachiyomi.util.system.activeNetworkState
+import eu.kanade.tachiyomi.util.system.networkStateFlow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -91,9 +103,11 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.ChromeReaderMode
 import mihon.icons.materialsymbols.rounded.CollectionsBookmark
 import mihon.icons.materialsymbols.rounded.Download
+import mihon.icons.materialsymbols.rounded.AttachMoney
 import mihon.icons.materialsymbols.rounded.Explore
 import mihon.icons.materialsymbols.rounded.LocalLibrary
 import mihon.icons.materialsymbols.rounded.Person
+import mihon.icons.materialsymbols.rounded.Settings
 import soup.compose.material.motion.animation.materialFadeThroughIn
 import soup.compose.material.motion.animation.materialFadeThroughOut
 import mihon.app.di.appGraph
@@ -102,17 +116,22 @@ object HomeScreen : Screen() {
     private val librarySearchEvent = Channel<String>()
     private val openTabEvent = Channel<Tab>()
     internal val downloadedRefreshEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    private const val TabFadeDuration = 200
-    private const val TabNavigatorKey = "HomeTabs"
+    private const val TAB_FADE_DURATION = 200
+    private const val TAB_NAVIGATOR_KEY = "HomeTabs"
 
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
+        var networkState by remember(context) { mutableStateOf(context.activeNetworkState()) }
         val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
 
-        TabNavigator(tab = HomeDashboardTab, key = TabNavigatorKey) { tabNavigator ->
+        LaunchedEffect(context) {
+            context.networkStateFlow().collect { networkState = it }
+        }
+
+        TabNavigator(tab = HomeDashboardTab, key = TAB_NAVIGATOR_KEY) { tabNavigator ->
             CompositionLocalProvider(LocalNavigator provides navigator) {
                 val favorites by MslFavorites.snapshot.collectAsState()
                 LaunchedEffect(Unit) {
@@ -127,7 +146,7 @@ object HomeScreen : Screen() {
                     drawerContent = {
                         ModalDrawerSheet(
                             modifier = Modifier.widthIn(max = 292.dp),
-                            drawerContainerColor = Color(0xFF0B1124),
+                            drawerContainerColor = MslDesignTokens.surface,
                             drawerShape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp),
                         ) {
                             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -142,6 +161,30 @@ object HomeScreen : Screen() {
                                         if (destination == DownloadedNovelsTab) downloadedRefreshEvents.tryEmit(Unit)
                                         scope.launch { drawerState.close() }
                                     },
+                                    openShop = {
+                                        scope.launch {
+                                            drawerState.close()
+                                            navigator.push(MslShopScreen())
+                                        }
+                                    },
+                                    openWallet = {
+                                        scope.launch {
+                                            drawerState.close()
+                                            navigator.push(MslWalletScreen())
+                                        }
+                                    },
+                                    openBestReaders = {
+                                        scope.launch {
+                                            drawerState.close()
+                                            navigator.push(MslBestReadersScreen())
+                                        }
+                                    },
+                                    openAchievements = {
+                                        scope.launch {
+                                            drawerState.close()
+                                            navigator.push(MslAchievementsScreen())
+                                        }
+                                    },
                                 )
                             }
                         }
@@ -154,14 +197,39 @@ object HomeScreen : Screen() {
                             ),
                             containerColor = MslDesignTokens.background,
                             topBar = {
-                                if (!CommunityReaderChromeState.readerVisible && tabNavigator.current != NovelTab) {
-                                    RootTopBar(onOpenMenu = { scope.launch { drawerState.open() } })
+                                if (!CommunityReaderChromeState.readerVisible && tabNavigator.current == HomeDashboardTab) {
+                                    RootTopBar(
+                                        onOpenMenu = { scope.launch { drawerState.open() } },
+                                        onOpenNotifications = { navigator.push(MslNotificationsScreen()) },
+                                    )
+                                }
+                            },
+                            bottomBar = {
+                                val current = tabNavigator.current
+                                if (!CommunityReaderChromeState.readerVisible &&
+                                    current != ProfileTab &&
+                                    isPrimaryDestination(current)
+                                ) {
+                                    MainBottomNavigationBar(current) { tabNavigator.current = it }
                                 }
                             },
                         ) { contentPadding ->
-                            Box(Modifier.fillMaxSize().padding(contentPadding)) {
-                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                                    HomeTabContent()
+                            Column(Modifier.fillMaxSize().padding(contentPadding)) {
+                                if (!networkState.isOnline) {
+                                    OfflineStatusBanner {
+                                        networkState = context.activeNetworkState()
+                                        if (networkState.isOnline) {
+                                            scope.launch {
+                                                MslFavorites.load(context)
+                                                downloadedRefreshEvents.tryEmit(Unit)
+                                            }
+                                        }
+                                    }
+                                }
+                                Box(Modifier.weight(1f).fillMaxWidth()) {
+                                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                        HomeTabContent()
+                                    }
                                 }
                             }
                         }
@@ -209,38 +277,29 @@ object HomeScreen : Screen() {
     }
 
     @Composable
-    private fun RootTopBar(onOpenMenu: () -> Unit) {
+    private fun RootTopBar(onOpenMenu: () -> Unit, onOpenNotifications: () -> Unit) {
         Surface(color = MslDesignTokens.background, shadowElevation = 2.dp) {
             Row(
                 modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Surface(
-                    modifier = Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(22.dp)).clickable(onClick = onOpenMenu),
-                    shape = RoundedCornerShape(22.dp),
-                    color = MslDesignTokens.surface,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, MslDesignTokens.border),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        androidx.compose.foundation.Image(painter = painterResource(R.drawable.ic_msl_menu), contentDescription = null, modifier = Modifier.size(20.dp))
-                        Text("المزيد", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                    }
-                }
-                Spacer(Modifier.weight(1f))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(0.dp)) {
-                        Text("SLIME", color = Color(0xFF9B6BFF), fontWeight = FontWeight.Black, fontSize = 18.sp, letterSpacing = 0.5.sp)
-                        Text("MANHWA", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Black, fontSize = 18.sp, letterSpacing = 0.5.sp)
+                        Text("Manhwa", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Black, fontSize = 18.sp, letterSpacing = 0.5.sp)
+                        Text(" Slime", color = MslDesignTokens.accentBright, fontWeight = FontWeight.Black, fontSize = 18.sp, letterSpacing = 0.5.sp)
                     }
                     androidx.compose.foundation.Image(
                         painter = painterResource(R.drawable.ic_msl_fg),
-                        contentDescription = "شعار التطبيق الأصلي",
+                        contentDescription = "شعار Manhwa Slime",
                         modifier = Modifier.size(34.dp).clip(RoundedCornerShape(11.dp)),
                     )
+                }
+                Spacer(Modifier.weight(1f))
+                IconButton(onClick = onOpenNotifications, modifier = Modifier.size(44.dp).semantics { contentDescription = "الإشعارات" }) {
+                    Icon(painterResource(R.drawable.ic_notification_bell), contentDescription = null, tint = MslDesignTokens.accentBright)
+                }
+                IconButton(onClick = onOpenMenu, modifier = Modifier.size(44.dp).semantics { contentDescription = "القائمة الجانبية" }) {
+                    androidx.compose.foundation.Image(painter = painterResource(R.drawable.ic_msl_menu), contentDescription = null, modifier = Modifier.size(22.dp))
                 }
             }
         }
@@ -252,8 +311,12 @@ object HomeScreen : Screen() {
         favoriteCounts: Map<MslFavoriteKind, Int>,
         close: () -> Unit,
         navigate: (cafe.adriel.voyager.navigator.tab.Tab) -> Unit,
+        openShop: () -> Unit,
+        openWallet: () -> Unit,
+        openBestReaders: () -> Unit,
+        openAchievements: () -> Unit,
     ) {
-        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 18.dp)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 18.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -267,11 +330,17 @@ object HomeScreen : Screen() {
 
             DrawerItem("الشاشة الرئيسية", MaterialSymbols.Rounded.LocalLibrary, current == HomeDashboardTab) { navigate(HomeDashboardTab) }
             DrawerItem("المكتبة", MaterialSymbols.Rounded.CollectionsBookmark, current == LibraryTab) { navigate(LibraryTab) }
-            DrawerItem("تصفح", MaterialSymbols.Rounded.Explore, current == BrowseTab) { navigate(BrowseTab) }
+            DrawerItem("المانهوا والمانغا", MaterialSymbols.Rounded.Explore, current == BrowseTab) { navigate(BrowseTab) }
             DrawerItem("الروايات", MaterialSymbols.AutoMirroredRounded.ChromeReaderMode, current == NovelTab) { navigate(NovelTab) }
             DrawerItem("الروايات المحملة", MaterialSymbols.Rounded.Download, current == DownloadedNovelsTab) { navigate(DownloadedNovelsTab) }
             DrawerItem("روايات المجتمع", MaterialSymbols.Rounded.CollectionsBookmark, current == CommunityNovelTab) { navigate(CommunityNovelTab) }
-
+            HorizontalDivider(color = MslDesignTokens.border, modifier = Modifier.padding(vertical = 8.dp, horizontal = 8.dp))
+            Text("المزيد", modifier = Modifier.padding(start = 14.dp, top = 4.dp, bottom = 6.dp), color = MslDesignTokens.textMuted, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            DrawerItem("أفضل القراء", MaterialSymbols.Rounded.Person, false, onClick = openBestReaders)
+            DrawerItem("المتجر", MaterialSymbols.Rounded.AttachMoney, false, onClick = openShop)
+            DrawerItem("العملات", MaterialSymbols.Rounded.AttachMoney, false, onClick = openWallet)
+            DrawerItem("الإنجازات", MaterialSymbols.Rounded.CollectionsBookmark, false, onClick = openAchievements)
+            DrawerItem("الإعدادات", MaterialSymbols.Rounded.Settings, current == MoreTab) { navigate(MoreTab) }
             HorizontalDivider(color = MslDesignTokens.border, modifier = Modifier.padding(vertical = 8.dp, horizontal = 8.dp))
             Text("المفضلة", modifier = Modifier.padding(start = 14.dp, top = 4.dp, bottom = 6.dp), color = MslDesignTokens.textMuted, fontWeight = FontWeight.Bold, fontSize = 13.sp)
             DrawerItem(
@@ -332,14 +401,88 @@ object HomeScreen : Screen() {
         }
     }
 
+    private data class BottomDestination(
+        val title: String,
+        val icon: ImageVector,
+        val tab: cafe.adriel.voyager.navigator.tab.Tab,
+    )
+
+    private fun isPrimaryDestination(tab: cafe.adriel.voyager.navigator.tab.Tab): Boolean =
+        tab == HomeDashboardTab || tab == LibraryTab || tab == NovelTab || tab == BrowseTab || tab == ProfileTab
+
+    @Composable
+    private fun MainBottomNavigationBar(
+        current: cafe.adriel.voyager.navigator.tab.Tab,
+        onSelect: (cafe.adriel.voyager.navigator.tab.Tab) -> Unit,
+    ) {
+        val destinations = listOf(
+            BottomDestination("الرئيسية", MaterialSymbols.Rounded.LocalLibrary, HomeDashboardTab),
+            BottomDestination("المكتبة", MaterialSymbols.Rounded.CollectionsBookmark, LibraryTab),
+            BottomDestination("الروايات", MaterialSymbols.AutoMirroredRounded.ChromeReaderMode, NovelTab),
+            BottomDestination("المانهوا", MaterialSymbols.Rounded.Explore, BrowseTab),
+            BottomDestination("حسابي", MaterialSymbols.Rounded.Person, ProfileTab),
+        )
+
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            color = MslDesignTokens.surface,
+            shadowElevation = 8.dp,
+        ) {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 6.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    destinations.forEach { destination ->
+                        val selected = current == destination.tab
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable { onSelect(destination.tab) }
+                                .semantics {
+                                    this.selected = selected
+                                    role = Role.Button
+                                    contentDescription = destination.title
+                                }
+                                .padding(vertical = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(
+                                imageVector = destination.icon,
+                                contentDescription = null,
+                                modifier = Modifier.size(24.dp),
+                                tint = if (selected) MslDesignTokens.accentBright else MslDesignTokens.textMuted,
+                            )
+                            Text(
+                                text = destination.title,
+                                color = if (selected) MslDesignTokens.accentBright else MslDesignTokens.textSecondary,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     @Composable
     private fun HomeTabContent() {
         val tabNavigator = LocalTabNavigator.current
         AnimatedContent(
             targetState = tabNavigator.current,
             transitionSpec = {
-                materialFadeThroughIn(initialScale = 1f, durationMillis = TabFadeDuration) togetherWith
-                    materialFadeThroughOut(durationMillis = TabFadeDuration)
+                materialFadeThroughIn(initialScale = 1f, durationMillis = TAB_FADE_DURATION) togetherWith
+                    materialFadeThroughOut(durationMillis = TAB_FADE_DURATION)
             },
             label = "tabContent",
         ) { tab ->
@@ -367,5 +510,35 @@ object HomeScreen : Screen() {
         data object History : Tab
         data class Browse(val toExtensions: Boolean = false) : Tab
         data class More(val toDownloads: Boolean) : Tab
+    }
+}
+
+@Composable
+private fun OfflineStatusBanner(onCheckConnection: () -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+        color = MslDesignTokens.warning.copy(alpha = 0.12f),
+        shape = RoundedCornerShape(12.dp),
+    ) {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "لا يوجد اتصال بالإنترنت. تعرض البيانات المحفوظة على جهازك وقد لا تكون محدّثة.",
+                    modifier = Modifier.weight(1f),
+                    color = MslDesignTokens.textPrimary,
+                    fontSize = 12.sp,
+                )
+                Text(
+                    "تحقق مجددًا",
+                    modifier = Modifier.clickable(onClick = onCheckConnection).padding(8.dp),
+                    color = MslDesignTokens.accentBright,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
+                )
+            }
+        }
     }
 }

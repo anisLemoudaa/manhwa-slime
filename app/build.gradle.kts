@@ -47,7 +47,7 @@ val unityAdsS2sEnabled = providers.gradleProperty("unityAdsS2sEnabled").getOrEls
 val coinWalletEnabled = providers.gradleProperty("coinWalletEnabled").getOrElse("true").toBoolean()
 val coinPlayPurchasesEnabled = providers.gradleProperty("coinPlayPurchasesEnabled").getOrElse("false").toBoolean()
 val interstitialChapterInterval = providers.gradleProperty("interstitialChapterInterval")
-    .getOrElse("10")
+    .getOrElse("4")
     .toIntOrNull()
     ?.coerceAtLeast(1) ?: 10
 val releaseStoreFile = providers.gradleProperty("releaseStoreFile")
@@ -82,8 +82,8 @@ android {
         buildConfigField("boolean", "COIN_PLAY_PURCHASES_ENABLED", "$coinPlayPurchasesEnabled")
         buildConfigField("int", "INTERSTITIAL_CHAPTER_INTERVAL", "$interstitialChapterInterval")
 
-        versionCode = 49
-        versionName = "v1.1.4"
+        versionCode = 50
+        versionName = "V1.1.5"
 
         buildConfigField("boolean", "TELEMETRY_INCLUDED", "${Config.includeTelemetry}")
         buildConfigField("boolean", "UPDATER_ENABLED", "${Config.enableUpdater}")

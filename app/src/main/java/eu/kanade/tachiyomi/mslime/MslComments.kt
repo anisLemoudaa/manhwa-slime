@@ -465,10 +465,12 @@ private fun CommentMenu(mine: Boolean, onAction: () -> Unit) {
 }
 
 @Composable
-fun MslCommentsDialog(title: String, onDismiss: () -> Unit) {
+fun MslCommentsDialog(title: String, onDismiss: () -> Unit, discussionKey: String? = null) {
     val ctx = LocalContext.current
     val navigator = LocalNavigator.currentOrThrow
-    val key = remember(title) { MslSupabase.titleKey(title) }
+    val key = remember(title, discussionKey) {
+        discussionKey?.takeIf(String::isNotBlank)?.take(200) ?: MslSupabase.titleKey(title)
+    }
     val scope = rememberCoroutineScope()
     var items by remember { mutableStateOf<List<MslComment>?>(null) }
     var votes by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
@@ -490,7 +492,7 @@ fun MslCommentsDialog(title: String, onDismiss: () -> Unit) {
     val prof = ctx.getSharedPreferences("msl_profile", Context.MODE_PRIVATE)
     val signedIn = !auth.getString("email", "").isNullOrEmpty()
     val myPicture = if (signedIn) auth.getString("picture", "") ?: "" else ""
-    val myName = prof.getString("name", "قارئ السلايم") ?: "قارئ السلايم"
+    val myName = prof.getString("name", "")?.takeIf { it.isNotBlank() } ?: ""
     val me = MslSupabase.uid(ctx)
 
     LaunchedEffect(refresh, sort) {
@@ -624,7 +626,9 @@ fun MslCommentsDialog(title: String, onDismiss: () -> Unit) {
                         shape = RoundedCornerShape(24.dp),
                         onClick = {
                             val body = text.trim()
-                            if (body.isNotEmpty()) {
+                            if (myName.isBlank()) {
+                                msg = "أضف اسمًا ظاهرًا إلى ملفك الشخصي قبل نشر التعليق."
+                            } else if (body.isNotEmpty()) {
                                 val read = prof.getInt("read", 0)
                                 scope.launch {
                                     val err = withContext(Dispatchers.IO) {

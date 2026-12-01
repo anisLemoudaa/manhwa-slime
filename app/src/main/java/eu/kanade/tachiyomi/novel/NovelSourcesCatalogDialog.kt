@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -21,6 +22,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
 
 @Composable
@@ -37,7 +40,6 @@ fun NovelSourcesCatalogDialog(
     onReload: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var query by remember { mutableStateOf("") }
     val languageEntries = entries.filter { entry ->
         when (languageFilter) {
             "ar" -> entry.lang.toNovelLanguageCode() == "ar"
@@ -45,55 +47,34 @@ fun NovelSourcesCatalogDialog(
             else -> entry.lang.toNovelLanguageCode() != null
         }
     }
-    val visibleEntries = languageEntries.filter { entry ->
-        query.isBlank() || listOf(entry.name, entry.site, entry.lang, entry.id)
-            .filterNotNull()
-            .any { it.contains(query.trim(), ignoreCase = true) }
-    }
-    val groupedEntries = visibleEntries.groupBy { it.repositoryUrl ?: "مستودع غير معروف" }
 
-    ModalBottomSheet(
+    Dialog(
         onDismissRequest = onDismiss,
-        containerColor = NovelColors.surface,
-        contentColor = NovelColors.textPrimary,
-        shape = MaterialTheme.shapes.extraLarge,
-        dragHandle = {
-            Box(
-                Modifier
-                    .padding(top = 12.dp, bottom = 8.dp)
-                    .size(width = 38.dp, height = 4.dp)
-                    .clip(CircleShape)
-                    .background(NovelColors.divider),
-            )
-        },
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth().fillMaxHeight(0.92f).padding(horizontal = 16.dp),
+            shape = RoundedCornerShape(26.dp),
+            color = NovelColors.surface,
+            contentColor = NovelColors.textPrimary,
+            shadowElevation = 12.dp,
+        ) {
         Column(
             Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(0.92f)
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp),
+                .fillMaxSize()
+                .imePadding()
+                .padding(horizontal = 20.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("مصادر الروايات", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                    Text(
-                        "${visibleEntries.size} مصدرًا من ${languageEntries.size} المعروضة من أصل ${entries.size}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = NovelColors.textSecondary,
-                    )
                 }
-                IconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.size(48.dp).semantics { contentDescription = "إغلاق مصادر الروايات" },
-                ) { Text("×", color = NovelColors.textSecondary, fontSize = 26.dp.value.sp) }
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(
-                    "supported" to "عربية + إنجليزية",
+                    "supported" to "الكل",
                     "ar" to "العربية",
                     "en" to "الإنجليزية",
                 ).forEach { (key, label) ->
@@ -112,25 +93,6 @@ fun NovelSourcesCatalogDialog(
                 }
             }
 
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                shape = CircleShape,
-                placeholder = { Text("ابحث عن مصدر…", color = NovelColors.textMuted) },
-                leadingIcon = { Text("⌕", color = NovelColors.accent, fontSize = 22.dp.value.sp) },
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = NovelColors.textPrimary,
-                    unfocusedTextColor = NovelColors.textPrimary,
-                    focusedContainerColor = NovelColors.surface,
-                    unfocusedContainerColor = NovelColors.surface,
-                    focusedBorderColor = NovelColors.accent,
-                    unfocusedBorderColor = NovelColors.divider,
-                    cursorColor = NovelColors.accent,
-                ),
-            )
-
             if (!error.isNullOrBlank()) {
                 Text(error, color = NovelColors.danger, style = MaterialTheme.typography.bodySmall)
             }
@@ -139,13 +101,13 @@ fun NovelSourcesCatalogDialog(
                 loading -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = NovelColors.accent)
                 }
-                visibleEntries.isEmpty() -> Column(
+                languageEntries.isEmpty() -> Column(
                     Modifier.weight(1f).fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Text(
-                        if (entries.isEmpty()) "تعذّر تحميل الفهرس أو أنه فارغ." else "لا توجد مصادر تطابق هذا البحث.",
+                        if (entries.isEmpty()) "تعذّر تحميل الفهرس أو أنه فارغ." else "لا توجد مصادر ضمن هذا المرشح.",
                         color = NovelColors.textSecondary,
                     )
                     if (entries.isEmpty()) {
@@ -157,33 +119,7 @@ fun NovelSourcesCatalogDialog(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     contentPadding = PaddingValues(bottom = 12.dp),
                 ) {
-                    groupedEntries.forEach { (repositoryUrl, repoEntries) ->
-                        item(key = "repository:$repositoryUrl") {
-                            val repoLabel = repositoryUrl
-                                .substringAfter("raw.githubusercontent.com/", repositoryUrl)
-                                .split('/')
-                                .take(2)
-                                .joinToString("/")
-                            Row(
-                                Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    repoLabel,
-                                    Modifier.weight(1f),
-                                    color = NovelColors.accent,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    "${repoEntries.size} مصدر",
-                                    color = NovelColors.textMuted,
-                                    style = MaterialTheme.typography.labelSmall,
-                                )
-                            }
-                        }
-                        items(repoEntries, key = { "$repositoryUrl:${it.id}:${it.url}" }) { entry ->
+                    items(languageEntries, key = { "${it.id}:${it.url}" }) { entry ->
                             val installed = installedSources.firstOrNull { it.id == entry.id }
                             val updateAvailable =
                                 installed != null &&
@@ -282,7 +218,6 @@ fun NovelSourcesCatalogDialog(
                                     }
                                 }
                             }
-                        }
                     }
                 }
             }
@@ -298,11 +233,17 @@ fun NovelSourcesCatalogDialog(
                     style = MaterialTheme.typography.labelSmall,
                 )
             }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 44.dp)) {
+                    Text("إغلاق", color = NovelColors.accent, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
         }
     }
 }
 
-private fun isNovelVersionNewer(candidate: String?, installed: String?): Boolean {
+internal fun isNovelVersionNewer(candidate: String?, installed: String?): Boolean {
     if (candidate.isNullOrBlank() || candidate == installed) return false
     if (installed.isNullOrBlank()) return true
     val candidateParts = Regex("\\d+").findAll(candidate).map { it.value.toIntOrNull() ?: 0 }.toList()

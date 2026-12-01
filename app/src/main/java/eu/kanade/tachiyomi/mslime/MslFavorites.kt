@@ -139,11 +139,12 @@ object MslFavorites {
                                 "community_novel" -> MslFavoriteKind.COMMUNITY
                                 else -> null
                             } ?: continue
+                            val title = row.optString("title").takeIf(String::isNotBlank) ?: continue
                             add(
                                 MslFavoriteItem(
                                     kind = kind,
                                     itemKey = row.optString("item_key"),
-                                    title = row.optString("title").ifBlank { "عمل محفوظ" },
+                                    title = title,
                                     cover = row.optString("cover").takeIf(String::isNotBlank),
                                     sourceId = row.optString("source_id").takeIf(String::isNotBlank),
                                     addedAt = row.optLong("added_at", System.currentTimeMillis()),

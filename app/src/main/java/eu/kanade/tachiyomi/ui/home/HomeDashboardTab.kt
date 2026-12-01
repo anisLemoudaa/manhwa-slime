@@ -127,113 +127,35 @@ private fun HomeDashboardContent() {
     val updates = remember(updatesState.items) {
         updatesState.items.distinctBy { it.update.mangaId }.take(10)
     }
+    var toolsExpanded by remember { mutableStateOf(false) }
+
+    val heroTitle = latestHistory?.title ?: firstLibraryItem?.libraryManga?.manga?.title
+    val heroCover = latestHistory?.coverData ?: firstLibraryItem?.libraryManga?.manga?.thumbnailUrl
+    val heroSubtitle = latestHistory?.let {
+        if (it.chapterNumber >= 0) "تابع من الفصل ${it.chapterNumber}" else "تابع قراءتك الأخيرة"
+    } ?: if (firstLibraryItem != null) "من مكتبتك" else "اكتشف عناوين جديدة من مصادرك"
+    val heroAction: () -> Unit = {
+        when {
+            latestHistory != null -> context.startActivity(ReaderActivity.newIntent(context, latestHistory.mangaId, latestHistory.chapterId))
+            firstLibraryItem != null -> navigator.push(MangaScreen(firstLibraryItem.libraryManga.manga.id))
+            else -> tabNavigator.current = BrowseTab
+        }
+    }
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(bottom = 16.dp),
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 16.dp),
     ) {
-        OutlinedTextField(
-            value = searchQuery,
-            onValueChange = { searchQuery = it },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            singleLine = true,
-            shape = RoundedCornerShape(20.dp),
-            placeholder = { Text("ابحث عن مانهوا أو رواية...") },
-            leadingIcon = { Icon(MaterialSymbols.Rounded.Search, contentDescription = null) },
-            trailingIcon = {
-                IconButton(onClick = { navigator.push(GlobalSearchScreen(searchQuery)) }) {
-                    Icon(MaterialSymbols.AutoMirroredRounded.ArrowForward, contentDescription = "تنفيذ البحث")
-                }
-            },
-        )
-        Spacer(Modifier.height(16.dp))
-        eu.kanade.tachiyomi.mslime.MslDailyRewardCard()
-        MslReadingTasksCard()
-
-        val heroTitle = latestHistory?.title
-            ?: firstLibraryItem?.libraryManga?.manga?.title
-        val heroCover = latestHistory?.coverData
-            ?: firstLibraryItem?.libraryManga?.manga?.thumbnailUrl
-        val heroSubtitle = latestHistory?.let {
-            if (it.chapterNumber >= 0) "تابع من الفصل ${it.chapterNumber}" else "تابع قراءتك الأخيرة"
-        } ?: if (firstLibraryItem != null) "من مكتبتك" else "اكتشف عناوين جديدة من مصادرك"
-        val heroAction: () -> Unit = {
-            when {
-                latestHistory != null -> {
-                    context.startActivity(
-                        ReaderActivity.newIntent(context, latestHistory.mangaId, latestHistory.chapterId),
-                    )
-                }
-                firstLibraryItem != null -> navigator.push(MangaScreen(firstLibraryItem.libraryManga.manga.id))
-                else -> tabNavigator.current = BrowseTab
-            }
-        }
-
         HomeHeroCard(
-            title = heroTitle ?: "مرحبًا بك في ManhwaSlime",
+            title = heroTitle ?: "اكتشف عناوين جديدة",
             subtitle = heroSubtitle,
             cover = heroCover,
             actionLabel = if (latestHistory != null) "تابع القراءة" else "ابدأ الاستكشاف",
             onClick = heroAction,
         )
 
-        Spacer(Modifier.height(20.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            DashboardShortcut(
-                title = "المكتبة",
-                icon = MaterialSymbols.Rounded.CollectionsBookmark,
-                modifier = Modifier.weight(1f),
-                onClick = { tabNavigator.current = LibraryTab },
-            )
-            DashboardShortcut(
-                title = "اكتشف",
-                icon = MaterialSymbols.Rounded.Explore,
-                modifier = Modifier.weight(1f),
-                onClick = { tabNavigator.current = BrowseTab },
-            )
-            DashboardShortcut(
-                title = "الروايات",
-                icon = MaterialSymbols.AutoMirroredRounded.ChromeReaderMode,
-                modifier = Modifier.weight(1f),
-                onClick = { tabNavigator.current = NovelTab },
-            )
-            DashboardShortcut(
-                title = "التحديثات",
-                icon = MaterialSymbols.Rounded.NewReleases,
-                modifier = Modifier.weight(1f),
-                onClick = { tabNavigator.current = UpdatesTab },
-            )
-        }
+        eu.kanade.tachiyomi.mslime.MslBestReadersPreview()
 
-        Surface(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)
-                .clickable { navigator.push(MslVipScreen()) },
-            shape = MslDesignTokens.cardShape,
-            color = MslDesignTokens.surfaceRaised,
-            tonalElevation = 2.dp,
-        ) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Surface(shape = RoundedCornerShape(50), color = MslDesignTokens.accent.copy(alpha = 0.2f)) {
-                    Text("VIP", modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp), color = MslDesignTokens.accentBright, fontWeight = FontWeight.Bold)
-                }
-                Column(Modifier.weight(1f)) {
-                    Text("اشتراك VIP", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Bold)
-                    Text("افتح جميع الفصول واستفد من مزايا العضوية", color = MslDesignTokens.textSecondary, style = MaterialTheme.typography.bodySmall)
-                }
-                Text("اشترك ›", color = MslDesignTokens.accentBright, fontWeight = FontWeight.Bold)
-            }
-        }
-
-        Spacer(Modifier.height(22.dp))
+        Spacer(Modifier.height(8.dp))
         DashboardSectionHeader(
             title = "أحدث التحديثات",
             actionLabel = "عرض الكل",
@@ -241,22 +163,14 @@ private fun HomeDashboardContent() {
         )
         if (updates.isEmpty()) {
             EmptyDashboardCard(
-                message = if (updatesState.isLoading) {
-                    "جارٍ تحميل تحديثات مكتبتك..."
-                } else {
-                    "لا توجد تحديثات جديدة في مكتبتك حاليًا."
-                },
+                message = if (updatesState.isLoading) "جارٍ تحميل تحديثات مكتبتك..." else "لا توجد تحديثات جديدة في مكتبتك حاليًا.",
                 actionLabel = if (updatesState.isLoading) null else "فتح التحديثات",
                 onAction = { tabNavigator.current = UpdatesTab },
             )
         } else {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                items(updates, key = { it.update.chapterId }) { update ->
-                    val libraryItem = libraryState.libraryData.favoritesById[update.update.mangaId]
-                    val manga = libraryItem?.libraryManga?.manga
+            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(updates.take(5), key = { it.update.chapterId }) { update ->
+                    val manga = libraryState.libraryData.favoritesById[update.update.mangaId]?.libraryManga?.manga
                     DashboardTitleCard(
                         title = update.update.mangaTitle,
                         subtitle = update.update.chapterName,
@@ -267,63 +181,85 @@ private fun HomeDashboardContent() {
             }
         }
 
-        Spacer(Modifier.height(22.dp))
-        DashboardSectionHeader(
-            title = "تصنيفات مكتبتك",
-            actionLabel = "عرض الكل",
-            onAction = { navigator.push(CategoryScreen()) },
-        )
-        val categories = libraryState.displayedCategories
-        if (categories.isEmpty()) {
-            EmptyDashboardCard(
-                message = "ستظهر هنا مجموعاتك بعد إضافة عناوين إلى المكتبة.",
-                actionLabel = "إدارة التصنيفات",
-                onAction = { navigator.push(CategoryScreen()) },
-            )
-        } else {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                items(categories, key = { it.id }) { category ->
-                    val categoryItems = libraryState.getItemsForCategory(category)
-                    val cover = categoryItems.firstOrNull()?.libraryManga?.manga?.thumbnailUrl
-                    CategoryTile(
-                        category = category,
-                        count = categoryItems.size,
-                        cover = cover,
-                        onClick = {
-                            val index = categories.indexOf(category)
-                            if (index >= 0) libraryViewModel.updateActiveCategoryIndex(index)
-                            tabNavigator.current = LibraryTab
-                        },
-                    )
-                }
+        Surface(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp).clickable { toolsExpanded = !toolsExpanded },
+            shape = MslDesignTokens.compactCardShape,
+            color = MslDesignTokens.surface,
+            border = androidx.compose.foundation.BorderStroke(1.dp, MslDesignTokens.border),
+        ) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (toolsExpanded) "إخفاء الأدوات" else "أدوات القراءة والمكتبة", modifier = Modifier.weight(1f), color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Bold)
+                Text(if (toolsExpanded) "−" else "+", color = MslDesignTokens.accentBright, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             }
         }
 
-        if (recentHistory.size > 1) {
-            Spacer(Modifier.height(22.dp))
-            DashboardSectionHeader(
-                title = "تابع القراءة",
-                actionLabel = "سجل القراءة",
-                onAction = { tabNavigator.current = HistoryTab },
-            )
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                items(recentHistory.drop(1), key = { it.chapterId }) { history ->
-                    DashboardTitleCard(
-                        title = history.title,
-                        subtitle = if (history.chapterNumber >= 0) "الفصل ${history.chapterNumber}" else "آخر قراءة",
-                        cover = history.coverData,
-                        onClick = {
-                            context.startActivity(
-                                ReaderActivity.newIntent(context, history.mangaId, history.chapterId),
-                            )
-                        },
-                    )
+        if (toolsExpanded) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    singleLine = true,
+                    shape = RoundedCornerShape(20.dp),
+                    placeholder = { Text("ابحث عن مانهوا أو رواية...") },
+                    leadingIcon = { Icon(MaterialSymbols.Rounded.Search, contentDescription = null) },
+                    trailingIcon = {
+                        IconButton(onClick = { navigator.push(GlobalSearchScreen(searchQuery)) }) {
+                            Icon(MaterialSymbols.AutoMirroredRounded.ArrowForward, contentDescription = "تنفيذ البحث")
+                        }
+                    },
+                )
+                eu.kanade.tachiyomi.mslime.MslDailyRewardCard()
+                MslReadingTasksCard()
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    DashboardShortcut("المكتبة", MaterialSymbols.Rounded.CollectionsBookmark, Modifier.weight(1f)) { tabNavigator.current = LibraryTab }
+                    DashboardShortcut("اكتشف", MaterialSymbols.Rounded.Explore, Modifier.weight(1f)) { tabNavigator.current = BrowseTab }
+                    DashboardShortcut("الروايات", MaterialSymbols.AutoMirroredRounded.ChromeReaderMode, Modifier.weight(1f)) { tabNavigator.current = NovelTab }
+                    DashboardShortcut("التحديثات", MaterialSymbols.Rounded.NewReleases, Modifier.weight(1f)) { tabNavigator.current = UpdatesTab }
+                }
+                Surface(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).clickable { navigator.push(MslVipScreen()) },
+                    shape = MslDesignTokens.cardShape,
+                    color = MslDesignTokens.surfaceRaised,
+                    tonalElevation = 2.dp,
+                ) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Surface(shape = RoundedCornerShape(50), color = MslDesignTokens.accent.copy(alpha = 0.2f)) {
+                            Text("VIP", modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp), color = MslDesignTokens.accentBright, fontWeight = FontWeight.Bold)
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text("اشتراك VIP", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Bold)
+                            Text("افتح جميع الفصول واستفد من مزايا العضوية", color = MslDesignTokens.textSecondary, style = MaterialTheme.typography.bodySmall)
+                        }
+                        Text("اشترك", color = MslDesignTokens.accentBright, fontWeight = FontWeight.Bold)
+                    }
+                }
+                DashboardSectionHeader("تصنيفات مكتبتك", "عرض الكل") { navigator.push(CategoryScreen()) }
+                val categories = libraryState.displayedCategories
+                if (categories.isEmpty()) {
+                    EmptyDashboardCard("ستظهر هنا مجموعاتك بعد إضافة عناوين إلى المكتبة.", "إدارة التصنيفات") { navigator.push(CategoryScreen()) }
+                } else {
+                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(categories, key = { it.id }) { category ->
+                            val categoryItems = libraryState.getItemsForCategory(category)
+                            val cover = categoryItems.firstOrNull()?.libraryManga?.manga?.thumbnailUrl
+                            CategoryTile(category, categoryItems.size, cover) {
+                                val index = categories.indexOf(category)
+                                if (index >= 0) libraryViewModel.updateActiveCategoryIndex(index)
+                                tabNavigator.current = LibraryTab
+                            }
+                        }
+                    }
+                }
+                if (recentHistory.size > 1) {
+                    DashboardSectionHeader("تابع القراءة", "سجل القراءة") { tabNavigator.current = HistoryTab }
+                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(recentHistory.drop(1), key = { it.chapterId }) { history ->
+                            DashboardTitleCard(history.title, if (history.chapterNumber >= 0) "الفصل ${history.chapterNumber}" else "آخر قراءة", history.coverData) {
+                                context.startActivity(ReaderActivity.newIntent(context, history.mangaId, history.chapterId))
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -438,58 +374,33 @@ private fun HomeHeroCard(
     actionLabel: String,
     onClick: () -> Unit,
 ) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .height(220.dp)
-            .clip(MslDesignTokens.cardShape)
-            .background(MslDesignTokens.surfaceRaised)
-            .clickable(onClick = onClick),
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).height(104.dp).clickable(onClick = onClick),
+        shape = RoundedCornerShape(18.dp),
+        color = MslDesignTokens.surface,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MslDesignTokens.border),
+        shadowElevation = 2.dp,
     ) {
-        if (cover != null) {
-            AsyncImage(
-                model = cover,
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop,
-            )
-        }
-        Box(Modifier.fillMaxSize().background(MslDesignTokens.heroGradient))
-        Column(
-            modifier = Modifier.align(Alignment.BottomStart).padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+        Row(
+            modifier = Modifier.fillMaxSize().padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                text = if (cover == null) "اكتشف عالمك التالي" else "اختيارك الحالي",
-                style = MaterialTheme.typography.labelLarge,
-                color = MslDesignTokens.textSecondary,
-            )
-            Text(
-                text = title,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                color = MslDesignTokens.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MslDesignTokens.textSecondary,
-            )
-            Surface(
-                shape = MslDesignTokens.pillShape,
-                color = MslDesignTokens.accent,
-                modifier = Modifier.padding(top = 4.dp),
-            ) {
-                Text(
-                    text = actionLabel,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
-                    color = MslDesignTokens.textPrimary,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                )
+            if (cover != null) {
+                MangaCover.Book(data = cover, modifier = Modifier.width(60.dp).height(84.dp), contentDescription = title, shape = RoundedCornerShape(8.dp))
+            } else {
+                Box(
+                    Modifier.width(60.dp).height(84.dp).clip(RoundedCornerShape(8.dp)).background(MslDesignTokens.accent.copy(alpha = 0.12f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(MaterialSymbols.Rounded.Explore, contentDescription = null, tint = MslDesignTokens.accentBright)
+                }
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(if (cover == null) "اكتشف عناوين جديدة" else "تابع القراءة", color = MslDesignTokens.accentBright, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(title, color = MslDesignTokens.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(subtitle, color = MslDesignTokens.textSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(actionLabel, color = MslDesignTokens.accentBright, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -550,18 +461,18 @@ private fun DashboardTitleCard(
     onClick: () -> Unit,
 ) {
     Column(
-        modifier = Modifier.width(122.dp).clickable(onClick = onClick),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.width(78.dp).clickable(onClick = onClick),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         MangaCover.Book(
             data = cover,
-            modifier = Modifier.width(122.dp),
+            modifier = Modifier.width(78.dp),
             contentDescription = title,
-            shape = MslDesignTokens.compactCardShape,
+            shape = RoundedCornerShape(8.dp),
         )
         Text(
             text = title,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,

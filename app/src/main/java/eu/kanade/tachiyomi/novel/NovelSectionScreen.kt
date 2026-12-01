@@ -69,12 +69,12 @@ import eu.kanade.tachiyomi.mslime.MslAds
 import eu.kanade.tachiyomi.mslime.MslAdultContentFilter
 import eu.kanade.tachiyomi.mslime.MslChapterAccess
 import eu.kanade.tachiyomi.mslime.MslCommentsDialog
+import eu.kanade.tachiyomi.mslime.MslChatIcon
 import eu.kanade.tachiyomi.mslime.MslFavoriteItem
 import eu.kanade.tachiyomi.mslime.MslFavoriteKind
 import eu.kanade.tachiyomi.mslime.MslFavorites
 import eu.kanade.tachiyomi.mslime.MslTranslate
 import eu.kanade.tachiyomi.mslime.MslWallet
-import eu.kanade.tachiyomi.ui.home.HomeScreen
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -87,6 +87,9 @@ import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import java.util.UUID
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Favorite
+import mihon.icons.materialsymbols.roundedfilled.Favorite
 
 internal suspend fun <T> runCatchingCancellable(block: suspend () -> T): Result<T> =
     try {
@@ -96,6 +99,9 @@ internal suspend fun <T> runCatchingCancellable(block: suspend () -> T): Result<
     } catch (failure: Exception) {
         Result.failure(failure)
     }
+
+private fun WebView.scrollableRange(): Int =
+    (contentHeight * scale - height).toInt().coerceAtLeast(1)
 
 @Composable
 private fun NovelToolbar(
@@ -353,7 +359,15 @@ private fun NovelSectionContentBody() {
                 state = state.copy(
                     novels = (state.novels + additions)
                         .distinctBy { "${it.sourceId}:${it.path}" }
-                        .let { items -> if (snapshot.sortMode == "rating") items.sortedByDescending { it.ratingValue() ?: -1.0 } else items },
+                        .let { items ->
+                            if (snapshot.sortMode ==
+                                "rating"
+                            ) {
+                                items.sortedByDescending { it.ratingValue() ?: -1.0 }
+                            } else {
+                                items
+                            }
+                        },
                     page = nextPage,
                     loadingMore = false,
                     hasMore = responses.any { it.first.isNotEmpty() },
@@ -527,16 +541,6 @@ private fun NovelSectionContentBody() {
                 }
             }
         },
-        onNavigate = { destination ->
-            val target = when (destination) {
-                "home" -> HomeScreen.Tab.Home
-                "library" -> HomeScreen.Tab.Library()
-                "browse" -> HomeScreen.Tab.Browse(false)
-                "account" -> HomeScreen.Tab.Account
-                else -> null
-            }
-            if (target != null) scope.launch { HomeScreen.openTab(target) }
-        },
         onCloseRepo = { state = state.copy(repoDialog = false, error = null) },
         onLoadRepo = {
             val url = state.repoUrl.trim()
@@ -631,18 +635,16 @@ private fun NovelShell(
     onInstallDirect: () -> Unit,
     onRemoveRepository: (String) -> Unit,
     onRemoveSource: (String) -> Unit,
-    onNavigate: (String) -> Unit,
     onOpen: (NovelItem) -> Unit,
     onContinueRead: (NovelItem) -> Unit,
     onCloseRepo: () -> Unit,
     onLoadRepo: () -> Unit,
 ) {
     var showAll by remember(state.selectedSource, state.query, state.allSources) {
-        mutableStateOf(state.query.isNotBlank())
+        mutableStateOf(true)
     }
     val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-    val hero = state.latestNovel?.takeIf { state.query.isBlank() && !state.showFavorites && !state.allSources && !showAll }
     val visibleNovels = if (state.showFavorites) {
         state.novels.filter { item ->
             val resultSource = item.sourceId ?: state.selectedSource
@@ -651,11 +653,7 @@ private fun NovelShell(
     } else {
         state.novels
     }
-    val feedNovels = if (hero != null) {
-        visibleNovels.filterNot { it.sourceId == hero.sourceId && it.path == hero.path }
-    } else {
-        visibleNovels
-    }
+    val feedNovels = visibleNovels
     val displayedNovels = if (showAll) feedNovels else feedNovels.take(4)
 
     LaunchedEffect(
@@ -690,16 +688,11 @@ private fun NovelShell(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                androidx.compose.foundation.Image(
-                    painter = painterResource(R.drawable.ic_slime_logo),
-                    contentDescription = "شعار التطبيق",
-                    modifier = Modifier.size(42.dp),
-                )
                 Column(Modifier.weight(1f)) {
                     Text(
                         "الروايات",
                         color = NovelColors.textPrimary,
-                        fontSize = 26.sp,
+                        fontSize = 24.sp,
                         fontWeight = FontWeight.ExtraBold,
                     )
                     Text(
@@ -797,10 +790,6 @@ private fun NovelShell(
             }
         }
 
-        if (hero != null) {
-            NovelHeroBanner(item = hero, onOpen = { onOpen(hero) }, onContinue = { onContinueRead(hero) })
-        }
-
         Row(
             Modifier.fillMaxWidth().padding(start = 18.dp, end = 12.dp, top = 12.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -884,7 +873,7 @@ private fun NovelShell(
                 state.showFavorites && visibleNovels.isEmpty() -> EmptyFavorites()
                 displayedNovels.isEmpty() -> EmptyNovelResults(state.query, state.error != null, onRetry)
                 state.layoutMode == "grid" -> LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
+                    columns = GridCells.Fixed(3),
                     state = gridState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
@@ -949,8 +938,6 @@ private fun NovelShell(
                 }
             }
         }
-
-        NovelBottomNavigation(onNavigate = onNavigate)
     }
 
     if (state.repoDialog) {
@@ -1000,7 +987,7 @@ private fun NovelHeroBanner(item: NovelItem, onOpen: () -> Unit, onContinue: () 
             }
             Box(
                 Modifier.fillMaxSize().background(
-                    Brush.horizontalGradient(listOf(Color(0xEE251A55), Color(0xAA33216F), Color.Transparent)),
+                    Brush.horizontalGradient(listOf(Color(0xEE17375D), Color(0xAA287BEA), Color.Transparent)),
                 ),
             )
             Column(
@@ -1044,49 +1031,6 @@ private fun NovelHeroBanner(item: NovelItem, onOpen: () -> Unit, onContinue: () 
                         maxLines = 1,
                     )
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun NovelBottomNavigation(onNavigate: (String) -> Unit) {
-    Surface(
-        color = NovelColors.surface,
-        border = BorderStroke(1.dp, NovelColors.divider),
-        tonalElevation = 0.dp,
-    ) {
-        NavigationBar(
-            containerColor = NovelColors.surface,
-            contentColor = NovelColors.textSecondary,
-            tonalElevation = 0.dp,
-        ) {
-            val items = listOf(
-                Triple("home", "الرئيسية", mihon.icons.materialsymbols.MaterialSymbols.Rounded.LocalLibrary),
-                Triple("library", "المكتبة", mihon.icons.materialsymbols.MaterialSymbols.Rounded.CollectionsBookmark),
-                Triple(
-                    "novels",
-                    "الروايات",
-                    mihon.icons.materialsymbols.MaterialSymbols.AutoMirroredRounded.ChromeReaderMode,
-                ),
-                Triple("browse", "تصفّح", mihon.icons.materialsymbols.MaterialSymbols.Rounded.Explore),
-                Triple("account", "حسابي", mihon.icons.materialsymbols.MaterialSymbols.Rounded.Person),
-            )
-            items.forEach { (route, label, icon) ->
-                NavigationBarItem(
-                    selected = route == "novels",
-                    onClick = { if (route != "novels") onNavigate(route) },
-                    icon = { Icon(icon, contentDescription = null) },
-                    label = { Text(label, maxLines = 1) },
-                    alwaysShowLabel = true,
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = NovelColors.accent,
-                        selectedTextColor = NovelColors.accent,
-                        indicatorColor = NovelColors.accent.copy(alpha = 0.12f),
-                        unselectedIconColor = NovelColors.textSecondary,
-                        unselectedTextColor = NovelColors.textSecondary,
-                    ),
-                )
             }
         }
     }
@@ -1400,6 +1344,27 @@ private fun NovelCover(
 }
 
 @Composable
+private fun NovelFavoriteButton(
+    isFavorite: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    IconButton(
+        onClick = onClick,
+        modifier = modifier.size(42.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.94f)).semantics {
+            contentDescription = if (isFavorite) "إزالة الرواية من المفضلة" else "إضافة الرواية إلى المفضلة"
+        },
+    ) {
+        Icon(
+            imageVector = if (isFavorite) MaterialSymbols.RoundedFilled.Favorite else MaterialSymbols.Rounded.Favorite,
+            contentDescription = null,
+            tint = if (isFavorite) NovelColors.accent else NovelColors.textSecondary,
+            modifier = Modifier.size(23.dp),
+        )
+    }
+}
+
+@Composable
 private fun NovelCard(
     item: NovelItem,
     onOpen: (NovelItem) -> Unit,
@@ -1436,6 +1401,11 @@ private fun NovelCard(
                         )
                     }
                 }
+                NovelFavoriteButton(
+                    isFavorite = isFavorite,
+                    onClick = { onToggleFavorite(item) },
+                    modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+                )
             }
             Column(
                 Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 9.dp),
@@ -1510,7 +1480,7 @@ private fun NovelListRow(
                     )
                 }
             }
-            if (isFavorite) Text("✓", color = NovelColors.accent, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+            NovelFavoriteButton(isFavorite = isFavorite, onClick = { onToggleFavorite(item) })
         }
     }
 }
@@ -1625,6 +1595,20 @@ private fun EmptyNovelResults(query: String, hasError: Boolean, onRetry: () -> U
             Text("جرّب عنوانًا آخر أو تحقق من المصدر المحدد.", color = NovelColors.textSecondary)
         }
     }
+}
+
+private fun novelDiscussionKey(sourceId: String, path: String): String {
+    val digest = java.security.MessageDigest.getInstance("SHA-256")
+        .digest("$sourceId\u0000$path".toByteArray(Charsets.UTF_8))
+    val hex = buildString(digest.size * 2) {
+        val digits = "0123456789abcdef"
+        digest.forEach { byte ->
+            val value = byte.toInt() and 0xff
+            append(digits[value ushr 4])
+            append(digits[value and 0x0f])
+        }
+    }
+    return "novel $hex"
 }
 
 class NovelDetailsScreen(
@@ -1866,6 +1850,12 @@ class NovelDetailsScreen(
                     },
                     actions = {
                         IconButton(
+                            onClick = { showNovelComments = true },
+                            modifier = Modifier.size(48.dp).semantics { contentDescription = "تعليقات الرواية" },
+                        ) {
+                            Icon(MslChatIcon, contentDescription = null, tint = NovelColors.textSecondary, modifier = Modifier.size(22.dp))
+                        }
+                        IconButton(
                             onClick = {
                                 val current = details
                                 val text = listOfNotNull(
@@ -1891,10 +1881,11 @@ class NovelDetailsScreen(
                             },
                             onClick = { toggleNovelFavorite() },
                         ) {
-                            Text(
-                                if (isFavorite) "▣" else "▢",
-                                fontSize = 23.sp,
-                                color = if (isFavorite) NovelColors.accent else NovelColors.textSecondary,
+                            Icon(
+                                imageVector = if (isFavorite) MaterialSymbols.RoundedFilled.Favorite else MaterialSymbols.Rounded.Favorite,
+                                contentDescription = null,
+                                tint = if (isFavorite) NovelColors.accent else NovelColors.textSecondary,
+                                modifier = Modifier.size(24.dp),
                             )
                         }
                     },
@@ -2323,6 +2314,7 @@ class NovelDetailsScreen(
             MslCommentsDialog(
                 title = details?.name ?: fallbackName,
                 onDismiss = { showNovelComments = false },
+                discussionKey = novelDiscussionKey(sourceId, path),
             )
         }
         if (showDownloadAllConfirm) {
@@ -2457,9 +2449,10 @@ class NovelReaderScreen(
         var fontFamily by remember {
             mutableStateOf(readerPrefs.getString("font_family", "default") ?: "default")
         }
+        val defaultPageTheme = if (isSystemInDarkTheme()) "night" else "paper"
         var pageTheme by remember {
             mutableStateOf(
-                readerPrefs.getString("page_theme", if (isSystemInDarkTheme()) "night" else "paper") ?: "paper",
+                readerPrefs.getString("page_theme", defaultPageTheme) ?: defaultPageTheme,
             )
         }
         var textAlignment by remember {
@@ -2533,7 +2526,7 @@ class NovelReaderScreen(
                 delay(2_000)
                 readerWebView?.let { webView ->
                     readerPrefs.edit().putInt(currentScrollKey, webView.scrollY).apply()
-                    val range = (webView.computeVerticalScrollRange() - webView.height).coerceAtLeast(1)
+                    val range = webView.scrollableRange()
                     scrollProgress = (webView.scrollY.toFloat() / range).coerceIn(0f, 1f)
                 }
             }
@@ -2911,9 +2904,7 @@ class NovelReaderScreen(
                                         view.post {
                                             val savedScroll = readerPrefs.getInt(currentScrollKey, 0)
                                             view.scrollTo(0, savedScroll)
-                                            val range = (view.computeVerticalScrollRange() - view.height).coerceAtLeast(
-                                                1,
-                                            )
+                                            val range = view.scrollableRange()
                                             scrollProgress = (savedScroll.toFloat() / range).coerceIn(0f, 1f)
                                         }
                                     }
@@ -2950,7 +2941,7 @@ class NovelReaderScreen(
                                     view.post {
                                         val savedScroll = readerPrefs.getInt(currentScrollKey, 0)
                                         view.scrollTo(0, savedScroll)
-                                        val range = (view.computeVerticalScrollRange() - view.height).coerceAtLeast(1)
+                                        val range = view.scrollableRange()
                                         scrollProgress = (savedScroll.toFloat() / range).coerceIn(0f, 1f)
                                         if (!view.canScrollVertically(1) && !loading) markCurrentChapterRead()
                                     }
@@ -2968,7 +2959,7 @@ class NovelReaderScreen(
                                 else -> "MslDefault"
                             }
                             webView.setOnScrollChangeListener { view, _, scrollY, _, _ ->
-                                val range = (view.computeVerticalScrollRange() - view.height).coerceAtLeast(1)
+                                val range = webView.scrollableRange()
                                 scrollProgress = (scrollY.toFloat() / range).coerceIn(0f, 1f)
                                 if (scrollY > 0 && !view.canScrollVertically(1) && !loading) markCurrentChapterRead()
                             }

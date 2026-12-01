@@ -7,6 +7,7 @@ import android.util.Base64
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -23,6 +24,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
@@ -47,20 +50,28 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.novel.NovelOfflineStore
-import coil3.compose.AsyncImage
+import coil3.compose.SubcomposeAsyncImage
+import coil3.compose.SubcomposeAsyncImageContent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.util.UUID
 
-private val PdfBg = Color(0xFF030611)
-private val PdfSurface = Color(0xFF11132F)
-private val PdfSurface2 = Color(0xFF191A40)
-private val PdfPurple = Color(0xFF8538F2)
-private val PdfPurpleSoft = Color(0xFFBD75F7)
-private val PdfMuted = Color(0xFF9290AB)
-private val PdfLine = Color(0xFF292650)
+private val PdfBg: Color
+    @Composable get() = MslDesignTokens.background
+private val PdfSurface: Color
+    @Composable get() = MslDesignTokens.surface
+private val PdfSurface2: Color
+    @Composable get() = MslDesignTokens.surfaceRaised
+private val PdfAccent: Color
+    @Composable get() = MslDesignTokens.accent
+private val PdfAccentSoft: Color
+    @Composable get() = MslDesignTokens.accentBright
+private val PdfMuted: Color
+    @Composable get() = MslDesignTokens.textMuted
+private val PdfLine: Color
+    @Composable get() = MslDesignTokens.border
 private enum class CommunityPage { HOME, DETAILS, READER, EDIT_NOVEL, EDIT_CHAPTER }
 
 object CommunityReaderChromeState {
@@ -88,10 +99,10 @@ class CommunityNovelOpenScreen(private val novelId: String) : Screen() {
         val current = novel
         when {
             !loaded -> Box(Modifier.fillMaxSize().background(PdfBg), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = PdfPurpleSoft)
+                CircularProgressIndicator(color = PdfAccentSoft)
             }
             current == null -> Column(Modifier.fillMaxSize().background(PdfBg), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                Text("تعذّر فتح الرواية، أو أنها محجوبة لمحتوى +18.", color = Color.White)
+                Text("تعذّر فتح الرواية، أو أنها محجوبة لمحتوى +18.", color = MslDesignTokens.textPrimary)
                 PdfButton("رجوع", { navigator.pop() }, modifier = Modifier.padding(top = 12.dp), compact = true)
             }
             reading -> CommunityReader(current, selectedChapter) { reading = false }
@@ -153,11 +164,13 @@ fun CommunityNovelsScreen() {
     val context = LocalContext.current
     Column(Modifier.fillMaxSize().background(PdfBg).padding(horizontal = 12.dp)) {
         Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (back != null) Text("‹", color = Color.White, fontSize = 30.sp, modifier = Modifier.clickable { back() }.padding(horizontal = 6.dp))
-            Text(title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), textAlign = if (back == null) TextAlign.End else TextAlign.Center)
-            Text("⌕", color = Color.White, fontSize = 25.sp, modifier = Modifier.clickable { (onSearch ?: { Toast.makeText(context, "استخدم خانة البحث أسفل الصفحة", Toast.LENGTH_SHORT).show() })() }.padding(horizontal = 6.dp))
-            Text("♧", color = PdfPurpleSoft, fontSize = 24.sp, modifier = Modifier.clickable { (onNotifications ?: { Toast.makeText(context, "لا توجد إشعارات جديدة", Toast.LENGTH_SHORT).show() })() }.padding(horizontal = 6.dp))
-            Text("▱", color = PdfPurpleSoft, fontSize = 22.sp, modifier = Modifier.clickable { (onLibrary ?: { Toast.makeText(context, "المكتبة متاحة عبر زر الحفظ في تفاصيل الرواية", Toast.LENGTH_SHORT).show() })() }.padding(horizontal = 6.dp))
+            if (back != null) Text("‹", color = MslDesignTokens.textPrimary, fontSize = 30.sp, modifier = Modifier.clickable { back() }.padding(horizontal = 6.dp))
+            Text(title, color = MslDesignTokens.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), textAlign = if (back == null) TextAlign.End else TextAlign.Center)
+            Text("⌕", color = MslDesignTokens.textPrimary, fontSize = 25.sp, modifier = Modifier.clickable { (onSearch ?: { Toast.makeText(context, "استخدم خانة البحث أسفل الصفحة", Toast.LENGTH_SHORT).show() })() }.padding(horizontal = 6.dp))
+            if (onNotifications != null) {
+                Text("♧", color = PdfAccentSoft, fontSize = 24.sp, modifier = Modifier.clickable { onNotifications() }.padding(horizontal = 6.dp))
+            }
+            Text("▱", color = PdfAccentSoft, fontSize = 22.sp, modifier = Modifier.clickable { (onLibrary ?: { Toast.makeText(context, "المكتبة متاحة عبر زر الحفظ في تفاصيل الرواية", Toast.LENGTH_SHORT).show() })() }.padding(horizontal = 6.dp))
         }
         HorizontalDivider(color = PdfLine, thickness = 1.dp)
         Column(Modifier.fillMaxSize().padding(top = 10.dp), content = content)
@@ -165,11 +178,64 @@ fun CommunityNovelsScreen() {
 }
 
 @Composable private fun PdfButton(text: String, onClick: () -> Unit, primary: Boolean = false, modifier: Modifier = Modifier, compact: Boolean = false, enabled: Boolean = true) {
-    val colors = if (primary) ButtonDefaults.buttonColors(containerColor = PdfPurple, contentColor = Color.White) else ButtonDefaults.outlinedButtonColors(contentColor = PdfPurpleSoft)
-    val border = if (primary) null else BorderStroke(1.dp, PdfPurpleSoft.copy(alpha = .7f))
+    val colors = if (primary) ButtonDefaults.buttonColors(containerColor = PdfAccent, contentColor = Color.White) else ButtonDefaults.outlinedButtonColors(contentColor = PdfAccentSoft)
+    val border = if (primary) null else BorderStroke(1.dp, PdfAccentSoft.copy(alpha = .7f))
     if (primary) Button(onClick, modifier.height(if (compact) 34.dp else 42.dp), enabled = enabled, shape = RoundedCornerShape(11.dp), colors = colors, contentPadding = PaddingValues(horizontal = 14.dp)) { Text(text, fontSize = if (compact) 11.sp else 14.sp, fontWeight = FontWeight.Bold) }
     else OutlinedButton(onClick, modifier.height(if (compact) 32.dp else 40.dp), enabled = enabled, shape = RoundedCornerShape(11.dp), border = border, colors = colors, contentPadding = PaddingValues(horizontal = 12.dp)) { Text(text, fontSize = if (compact) 11.sp else 13.sp) }
 }
+
+@Composable
+private fun CommunityCoverImage(
+    data: String?,
+    title: String,
+    modifier: Modifier = Modifier,
+) {
+    val source = data?.takeIf(String::isNotBlank)
+    val bitmap = remember(source) {
+        source?.takeIf { it.startsWith("data:image/") }?.let(::decodeCommunityCoverData)
+    }
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(MslDesignTokens.surfaceHighest),
+        contentAlignment = Alignment.Center,
+    ) {
+        when {
+            bitmap != null -> Image(
+                bitmap = bitmap.asImageBitmap(),
+                contentDescription = title.takeIf(String::isNotBlank),
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+            )
+            source?.startsWith("https://") == true || source?.startsWith("http://") == true ->
+                SubcomposeAsyncImage(
+                    model = source,
+                    contentDescription = title.takeIf(String::isNotBlank),
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                    loading = { CommunityCoverFallback() },
+                    error = { CommunityCoverFallback() },
+                    success = { SubcomposeAsyncImageContent() },
+                )
+            else -> CommunityCoverFallback()
+        }
+    }
+}
+
+@Composable
+private fun CommunityCoverFallback() {
+    Box(
+        Modifier.fillMaxSize().background(MslDesignTokens.surfaceHighest),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text("▣", color = MslDesignTokens.accentBright, fontSize = 26.sp)
+    }
+}
+
+private fun decodeCommunityCoverData(data: String): Bitmap? = runCatching {
+    val bytes = Base64.decode(data.substringAfter("base64,"), Base64.DEFAULT)
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+}.getOrNull()
 
 @Composable
 private fun CommunityFavoriteButton(novel: CommunityNovelApi.Novel, modifier: Modifier = Modifier) {
@@ -211,39 +277,39 @@ private fun CommunityFavoriteButton(novel: CommunityNovelApi.Novel, modifier: Mo
         Spacer(Modifier.height(9.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("all" to "الكل", "latest" to "الأحدث", "popular" to "الأكثر قراءة", "liked" to "الأكثر إعجابًا").forEach { (value, label) ->
-                FilterChip(selected = (value == "all" && filter == "latest") || filter == value, onClick = { onFilter(if (value == "all") "latest" else value) }, label = { Text(label, fontSize = 10.sp, maxLines = 1) }, modifier = Modifier.weight(1f), colors = FilterChipDefaults.filterChipColors(selectedContainerColor = PdfPurple, containerColor = PdfSurface, labelColor = Color.White, selectedLabelColor = Color.White))
+                FilterChip(selected = (value == "all" && filter == "latest") || filter == value, onClick = { onFilter(if (value == "all") "latest" else value) }, label = { Text(label, fontSize = 10.sp, maxLines = 1) }, modifier = Modifier.weight(1f), colors = FilterChipDefaults.filterChipColors(selectedContainerColor = PdfAccent, containerColor = PdfSurface, labelColor = MslDesignTokens.textPrimary, selectedLabelColor = Color.White))
             }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 15.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) { Text("روايات مميزة", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp); Spacer(Modifier.weight(1f)); Text("عرض الكل", color = PdfPurpleSoft, fontSize = 11.sp, modifier = Modifier.clickable { onFilter("latest") }) }
+        Row(Modifier.fillMaxWidth().padding(top = 15.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) { Text("روايات مميزة", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp); Spacer(Modifier.weight(1f)); Text("عرض الكل", color = PdfAccentSoft, fontSize = 11.sp, modifier = Modifier.clickable { onFilter("latest") }) }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { (novels.ifEmpty { mine }).take(3).forEach { FeaturedCard(it, onOpen) } }
-        Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) { Text("${if (category == null) "الأحدث" else categoryLabel(category)}", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp); Spacer(Modifier.weight(1f)); Text("⌄ التصنيفات", color = PdfMuted, fontSize = 11.sp, modifier = Modifier.clickable { showCategories = true }) }
-        OutlinedTextField(query, onQuery, modifier = Modifier.fillMaxWidth().height(48.dp), singleLine = true, placeholder = { Text("ابحث عن رواية", color = PdfMuted) }, textStyle = LocalTextStyle.current.copy(color = Color.White, fontSize = 12.sp), colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = PdfLine, focusedBorderColor = PdfPurple, unfocusedContainerColor = PdfSurface, focusedContainerColor = PdfSurface))
+        Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) { Text("${if (category == null) "الأحدث" else categoryLabel(category)}", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp); Spacer(Modifier.weight(1f)); Text("⌄ التصنيفات", color = PdfMuted, fontSize = 11.sp, modifier = Modifier.clickable { showCategories = true }) }
+        OutlinedTextField(query, onQuery, modifier = Modifier.fillMaxWidth().height(48.dp), singleLine = true, placeholder = { Text("ابحث عن رواية", color = PdfMuted) }, textStyle = LocalTextStyle.current.copy(color = MslDesignTokens.textPrimary, fontSize = 12.sp), colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = PdfLine, focusedBorderColor = PdfAccent, unfocusedContainerColor = PdfSurface, focusedContainerColor = PdfSurface))
         Spacer(Modifier.height(8.dp))
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 16.dp)) { items(novels, key = { it.id }) { NovelRow(it, onOpen) } }
-        if (mine.isNotEmpty()) { Text("مسوداتي", color = PdfPurpleSoft, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)); mine.filter { it.status != "published" }.forEach { NovelRow(it, onOpen) } }
+        if (mine.isNotEmpty()) { Text("مسوداتي", color = PdfAccentSoft, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)); mine.filter { it.status != "published" }.forEach { NovelRow(it, onOpen) } }
         if (showCategories) AlertDialog(onDismissRequest = { showCategories = false }, confirmButton = { PdfButton("إغلاق", { showCategories = false }, compact = true) }, title = { Text("اختر التصنيف") }, text = { Column { Text("الكل", modifier = Modifier.fillMaxWidth().clickable { onCategory(null); showCategories = false }.padding(vertical = 10.dp)); listOf("fantasy" to "فانتازيا", "romance" to "رومانسية", "action" to "أكشن", "mystery" to "غموض", "horror" to "رعب", "adventure" to "مغامرة", "drama" to "دراما").forEach { (value, label) -> Text(label, modifier = Modifier.fillMaxWidth().clickable { onCategory(value); showCategories = false }.padding(vertical = 10.dp)) } } })
     }
 }
 
 @Composable private fun FeaturedCard(novel: CommunityNovelApi.Novel, onOpen: (CommunityNovelApi.Novel) -> Unit) {
     Column(Modifier.width(84.dp).clickable { onOpen(novel) }) {
-        Box(Modifier.fillMaxWidth().height(168.dp).clip(RoundedCornerShape(8.dp)).background(when (novel.category) { "fantasy" -> Color(0xFF3A3154); "romance" -> Color(0xFF2C594D); else -> Color(0xFF283A57) }), contentAlignment = Alignment.Center) {
-            if (novel.coverPath != null) AsyncImage(novel.coverPath, novel.title, Modifier.fillMaxSize()) else Text("▣", color = Color.White.copy(alpha = .8f), fontSize = 25.sp)
+        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f)) {
+            CommunityCoverImage(novel.coverPath, novel.title, Modifier.fillMaxSize())
             CommunityFavoriteButton(novel, Modifier.align(Alignment.TopEnd))
         }
-        Text(novel.title.ifBlank { "عنوان الرواية" }, color = Color.White, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 5.dp))
-        Text(novel.authorName.ifBlank { "قارئ السلايم" }, color = PdfMuted, fontSize = 9.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        if (novel.title.isNotBlank()) Text(novel.title, color = MslDesignTokens.textPrimary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 5.dp))
+        if (novel.authorName.isNotBlank()) Text(novel.authorName, color = PdfMuted, fontSize = 9.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
     }
 }
 
 @Composable private fun NovelRow(novel: CommunityNovelApi.Novel, onOpen: (CommunityNovelApi.Novel) -> Unit) {
     Card(Modifier.fillMaxWidth().clickable { onOpen(novel) }, colors = CardDefaults.cardColors(containerColor = PdfSurface), shape = RoundedCornerShape(11.dp)) {
         Row(Modifier.padding(9.dp), horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(84.dp, 120.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF51402B)), contentAlignment = Alignment.Center) { if (novel.coverPath != null) AsyncImage(novel.coverPath, novel.title, Modifier.fillMaxSize()) else Text("▣", color = Color.White.copy(alpha = .8f), fontSize = 22.sp) }
+            CommunityCoverImage(novel.coverPath, novel.title, Modifier.width(84.dp).aspectRatio(2f / 3f))
             Column(Modifier.weight(1f)) {
-                Text(novel.title.ifBlank { "عنوان الرواية" }, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(novel.authorName.ifBlank { "قارئ السلايم" }, color = PdfMuted, fontSize = 10.sp)
-                Text(novel.description.ifBlank { "وصف مختصر للرواية يظهر هنا في سطرين كحد أقصى." }, color = PdfMuted, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(vertical = 5.dp))
+                if (novel.title.isNotBlank()) Text(novel.title, color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (novel.authorName.isNotBlank()) Text(novel.authorName, color = PdfMuted, fontSize = 10.sp)
+                if (novel.description.isNotBlank()) Text(novel.description, color = PdfMuted, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(vertical = 5.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { PdfTag(categoryLabel(novel.category)); PdfTag(if (novel.completionStatus == "completed") "مكتملة" else "مستمرة") }
                 Text("♡  ${novel.likeCount}    ◉  ${novel.viewCount}    ▫  ${novel.chapterCount} فصل", color = PdfMuted, fontSize = 9.sp, modifier = Modifier.padding(top = 4.dp))
             }
@@ -252,7 +318,7 @@ private fun CommunityFavoriteButton(novel: CommunityNovelApi.Novel, modifier: Mo
     }
 }
 
-@Composable private fun PdfTag(text: String) { Box(Modifier.background(PdfSurface2, RoundedCornerShape(6.dp)).padding(horizontal = 7.dp, vertical = 4.dp)) { Text(text, color = PdfPurpleSoft, fontSize = 9.sp) } }
+@Composable private fun PdfTag(text: String) { Box(Modifier.background(PdfSurface2, RoundedCornerShape(6.dp)).padding(horizontal = 7.dp, vertical = 4.dp)) { Text(text, color = PdfAccentSoft, fontSize = 9.sp) } }
 
 private suspend fun downloadCommunityNovelChapter(context: android.content.Context, novel: CommunityNovelApi.Novel, chapter: CommunityNovelApi.Chapter, order: Int): String? {
     val store = NovelOfflineStore(context)
@@ -356,8 +422,8 @@ private suspend fun downloadCommunityNovelChapter(context: android.content.Conte
     }
     PdfPage("عنوان الرواية", onBack) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.size(118.dp, 168.dp).clip(RoundedCornerShape(9.dp)).background(Color(0xFF5A4028)), contentAlignment = Alignment.Center) { if (novel.coverPath != null) AsyncImage(novel.coverPath, novel.title, Modifier.fillMaxSize()) else Text("▣", color = Color.White, fontSize = 28.sp) }
-            Column(Modifier.weight(1f)) { Text(novel.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp); Text(novel.authorName.ifBlank { "قارئ السلايم" }, color = PdfMuted, fontSize = 11.sp, modifier = Modifier.padding(vertical = 6.dp)); Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { PdfTag(categoryLabel(novel.category)); PdfTag(if (novel.completionStatus == "completed") "مكتملة" else "مستمرة") }; Spacer(Modifier.height(8.dp)); PdfButton(if (following) "✓ متابَع" else "＋ متابعة المؤلف", { following = !following; scope.launch { withContext(Dispatchers.IO) { CommunityNovelApi.toggleAuthorFollow(context, novel.authorId, following) } } }, compact = true) }
+            CommunityCoverImage(novel.coverPath, novel.title, Modifier.width(118.dp).aspectRatio(2f / 3f))
+            Column(Modifier.weight(1f)) { if (novel.title.isNotBlank()) Text(novel.title, color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp); if (novel.authorName.isNotBlank()) Text(novel.authorName, color = PdfMuted, fontSize = 11.sp, modifier = Modifier.padding(vertical = 6.dp)); Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { PdfTag(categoryLabel(novel.category)); PdfTag(if (novel.completionStatus == "completed") "مكتملة" else "مستمرة") }; Spacer(Modifier.height(8.dp)); PdfButton(if (following) "✓ متابَع" else "＋ متابعة المؤلف", { following = !following; scope.launch { withContext(Dispatchers.IO) { CommunityNovelApi.toggleAuthorFollow(context, novel.authorId, following) } } }, compact = true) }
         }
         HorizontalDivider(color = PdfLine, modifier = Modifier.padding(vertical = 10.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -406,31 +472,30 @@ private suspend fun downloadCommunityNovelChapter(context: android.content.Conte
                     )
                 }
             }
-            if (ratingSummary.myRating > 0) Text("تقييمك: ${ratingSummary.myRating}/10", color = PdfPurpleSoft, fontSize = 10.sp)
+            if (ratingSummary.myRating > 0) Text("تقييمك: ${ratingSummary.myRating}/10", color = PdfAccentSoft, fontSize = 10.sp)
         }
-        Text(novel.description.ifBlank { "وصف الرواية الكامل يظهر هنا." }, color = Color.White, fontSize = 12.sp, lineHeight = 21.sp, maxLines = if (expanded) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis)
-        Text(if (expanded) "أقل" else "المزيد", color = PdfPurpleSoft, fontSize = 11.sp, modifier = Modifier.clickable { expanded = !expanded }.padding(vertical = 5.dp))
+        Text(novel.description.ifBlank { "وصف الرواية الكامل يظهر هنا." }, color = MslDesignTokens.textPrimary, fontSize = 12.sp, lineHeight = 21.sp, maxLines = if (expanded) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis)
+        Text(if (expanded) "أقل" else "المزيد", color = PdfAccentSoft, fontSize = 11.sp, modifier = Modifier.clickable { expanded = !expanded }.padding(vertical = 5.dp))
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("تعليقات الرواية", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Text("تعليقات الرواية", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
             Spacer(Modifier.weight(1f))
-            Text("${novelComments.size}", color = PdfPurpleSoft, fontSize = 11.sp)
+            Text("${novelComments.size}", color = PdfAccentSoft, fontSize = 11.sp)
         }
         when {
             novelCommentsLoading && novelComments.isEmpty() -> Text("جارٍ تحميل التعليقات…", color = PdfMuted, fontSize = 11.sp)
             novelComments.isEmpty() -> Text("لا توجد تعليقات بعد. اضغط «التعليقات» لإضافة أول تعليق.", color = PdfMuted, fontSize = 11.sp)
             else -> novelComments.takeLast(2).forEach { comment ->
                 Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                    Text("قارئ ${comment.userId.take(8)}", color = PdfPurpleSoft, fontSize = 10.sp)
-                    Text(comment.content, color = Color.White, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(comment.content, color = MslDesignTokens.textPrimary, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("آخر تحديث: ${novel.updatedAt.take(10)}", color = PdfMuted, fontSize = 10.sp)
-            Text("⚑ إبلاغ عن العمل", color = PdfPurpleSoft, fontSize = 10.sp, modifier = Modifier.clickable { showReportDialog = true })
+            Text("⚑ إبلاغ عن العمل", color = PdfAccentSoft, fontSize = 10.sp, modifier = Modifier.clickable { showReportDialog = true })
         }
         if (novel.authorId == MslSupabase.uid(context)) { Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.End) { PdfButton("تعديل", onEdit, compact = true); Spacer(Modifier.width(6.dp)); PdfButton("＋ فصل", onNewChapter, compact = true); if (novel.status != "published") { Spacer(Modifier.width(6.dp)); PdfButton("نشر", { scope.launch { withContext(Dispatchers.IO) { CommunityNovelApi.setNovelStatus(context, novel.id, "published") }; onRefresh() } }, true, compact = true) } } }
-        Text("الفصول المنشورة (${chapters.count { it.status == "published" }})", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.padding(vertical = 8.dp))
+        Text("الفصول المنشورة (${chapters.count { it.status == "published" }})", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.padding(vertical = 8.dp))
         val visibleChapters = chapters.filter { if (isOwner) it.status != "hidden" else it.status == "published" }
         LazyColumn { itemsIndexed(visibleChapters, key = { _, c -> c.id }) { index, chapter ->
             val accessKey = MslChapterAccess.communityKey(novel.id, chapter.id)
@@ -441,11 +506,11 @@ private suspend fun downloadCommunityNovelChapter(context: android.content.Conte
                 Text("${chapter.number}", color = PdfMuted, fontSize = 12.sp, modifier = Modifier.width(25.dp))
                 Text(
                     chapter.title + if (chapter.status == "published") "" else " · مسودة",
-                    color = if (chapter.status == "published") Color.White else PdfMuted,
+                    color = if (chapter.status == "published") MslDesignTokens.textPrimary else PdfMuted,
                     fontSize = 12.sp,
                     modifier = Modifier.weight(1f).clickable(enabled = chapter.status == "published") { onRead(chapter) }.padding(vertical = 10.dp),
                 )
-                if (isOwner) IconButton(onClick = { onEditChapter(chapter) }, modifier = Modifier.size(42.dp).semantics { contentDescription = "تعديل الفصل ${chapter.number}" }) { Text("✎", color = PdfPurpleSoft) }
+                if (isOwner) IconButton(onClick = { onEditChapter(chapter) }, modifier = Modifier.size(42.dp).semantics { contentDescription = "تعديل الفصل ${chapter.number}" }) { Text("✎", color = PdfAccentSoft) }
                 if (!chapterUnlocked) IconButton(
                     onClick = {
                         val key = accessKey ?: return@IconButton
@@ -474,7 +539,7 @@ private suspend fun downloadCommunityNovelChapter(context: android.content.Conte
                     },
                     enabled = chapter.status == "published" && (chapter.id in downloadedIds || MslWallet.enabled),
                     modifier = Modifier.size(48.dp).semantics { contentDescription = if (chapter.id in downloadedIds) "${chapter.title} محمل" else "تحميل ${chapter.title}" },
-                ) { Text(if (chapter.id in downloadedIds) "✓" else "⇩", color = PdfPurpleSoft, fontSize = 21.sp, fontWeight = FontWeight.Bold) }
+                ) { Text(if (chapter.id in downloadedIds) "✓" else "⇩", color = PdfAccentSoft, fontSize = 21.sp, fontWeight = FontWeight.Bold) }
             }
             HorizontalDivider(color = PdfLine)
         } }
@@ -538,17 +603,16 @@ private suspend fun downloadCommunityNovelChapter(context: android.content.Conte
                 Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text("تعليقات رواية ${novel.title}", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                Text("تعليقات رواية ${novel.title}", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                 when {
                     novelCommentsLoading && novelComments.isEmpty() -> Box(Modifier.fillMaxWidth().height(72.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = PdfPurpleSoft)
+                        CircularProgressIndicator(color = PdfAccentSoft)
                     }
                     novelComments.isEmpty() -> Text("لا توجد تعليقات بعد.", color = PdfMuted)
                     else -> LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp)) {
                         items(novelComments, key = { it.id }) { comment ->
                             Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                                Text("قارئ ${comment.userId.take(8)}", color = PdfPurpleSoft, fontSize = 11.sp)
-                                Text(comment.content, color = Color.White, fontSize = 14.sp)
+                                Text(comment.content, color = MslDesignTokens.textPrimary, fontSize = 14.sp)
                                 HorizontalDivider(color = PdfLine, modifier = Modifier.padding(top = 8.dp))
                             }
                         }
@@ -600,7 +664,7 @@ private suspend fun downloadCommunityNovelChapter(context: android.content.Conte
     }
 }
 
-@Composable private fun PdfStat(label: String, value: String) { Column(horizontalAlignment = Alignment.CenterHorizontally) { Text(value, color = Color.White, fontSize = 15.sp); Text(label, color = PdfMuted, fontSize = 10.sp) } }
+@Composable private fun PdfStat(label: String, value: String) { Column(horizontalAlignment = Alignment.CenterHorizontally) { Text(value, color = MslDesignTokens.textPrimary, fontSize = 15.sp); Text(label, color = PdfMuted, fontSize = 10.sp) } }
 
 @Composable private fun CommunityReader(novel: CommunityNovelApi.Novel, initial: CommunityNovelApi.Chapter?, onBack: () -> Unit) {
     val context = LocalContext.current
@@ -616,7 +680,7 @@ private suspend fun downloadCommunityNovelChapter(context: android.content.Conte
     var lineSpacing by remember { mutableFloatStateOf(readerPrefs.getFloat("line_spacing", 1.8f).coerceIn(1.2f, 3f)) }
     var readingMargin by remember { mutableFloatStateOf(readerPrefs.getFloat("reading_margin", 20f).coerceIn(8f, 40f)) }
     var textAlignment by remember { mutableStateOf(readerPrefs.getString("text_alignment", "right") ?: "right") }
-    var paper by remember { mutableStateOf(readerPrefs.getBoolean("community_paper", false)) }
+    var paper by remember { mutableStateOf(readerPrefs.getBoolean("community_paper", true)) }
     var amiri by remember { mutableStateOf(readerPrefs.getBoolean("community_amiri", true)) }
     var fullscreen by remember { mutableStateOf(false) }
     var settings by remember { mutableStateOf(false) }
@@ -673,7 +737,7 @@ private suspend fun downloadCommunityNovelChapter(context: android.content.Conte
         }
         chapterLoading = false
     }
-    val readerBg = if (paper) Color(0xFFF4ECD8) else PdfBg
+    val readerBg = if (paper) Color(0xFFF4ECD8) else Color(0xFF101820)
     val readerText = if (paper) Color(0xFF26201A) else Color(0xFFE6E8EC)
     Box(Modifier.fillMaxSize().background(readerBg)) {
         Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
@@ -682,16 +746,16 @@ private suspend fun downloadCommunityNovelChapter(context: android.content.Conte
                     Text("‹", color = if (paper) Color.DarkGray else Color.White, fontSize = 30.sp, modifier = Modifier.clickable { onBack() }.padding(horizontal = 6.dp))
                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(novel.title, color = if (paper) Color.DarkGray else PdfMuted, fontSize = 11.sp, maxLines = 1)
-                        Text("الفصل ${chapter?.number ?: "٠٠"}", color = if (paper) Color.DarkGray else Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Text(chapter?.let { "الفصل ${it.number}" } ?: "لم يتم اختيار فصل", color = if (paper) Color.DarkGray else Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     }
-                    Text("☷", color = PdfPurpleSoft, fontSize = 21.sp, modifier = Modifier.clickable { indexSheet = true }.padding(8.dp))
-                    Text("Aa", color = PdfPurpleSoft, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { settings = true }.padding(8.dp))
-                    Text("⛶", color = PdfPurpleSoft, fontSize = 20.sp, modifier = Modifier.clickable { fullscreen = true }.padding(8.dp))
+                    Text("☷", color = PdfAccentSoft, fontSize = 21.sp, modifier = Modifier.clickable { indexSheet = true }.padding(8.dp))
+                    Text("Aa", color = PdfAccentSoft, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { settings = true }.padding(8.dp))
+                    Text("⛶", color = PdfAccentSoft, fontSize = 20.sp, modifier = Modifier.clickable { fullscreen = true }.padding(8.dp))
                 }
                 HorizontalDivider(color = if (paper) Color(0xFFCCC2AE) else PdfLine)
             }
             if (chapter == null || chapterLoading) {
-                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = PdfPurpleSoft) }
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = PdfAccentSoft) }
             } else {
                 LazyColumn(
                     modifier = Modifier.weight(1f).pointerInput(Unit) {
@@ -733,7 +797,7 @@ private suspend fun downloadCommunityNovelChapter(context: android.content.Conte
                                 modifier = Modifier.padding(horizontal = readingMargin.dp),
                             )
                             Text(
-                                novel.authorName.ifBlank { "قارئ السلايم" },
+                                novel.authorName,
                                 color = if (paper) Color.Gray else PdfMuted,
                                 fontSize = 13.sp,
                                 modifier = Modifier.padding(horizontal = readingMargin.dp).padding(top = 6.dp),
@@ -786,26 +850,25 @@ private suspend fun downloadCommunityNovelChapter(context: android.content.Conte
         }
         if (settings) ModalBottomSheet(onDismissRequest = { settings = false }, containerColor = PdfSurface) {
             Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text("إعدادات القراءة", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                Text("حجم الخط  ${fontSize.toInt()}", color = PdfMuted); Slider(value = fontSize, onValueChange = { fontSize = it; readerPrefs.edit().putFloat("font_size", it).apply() }, valueRange = 14f..30f, colors = SliderDefaults.colors(thumbColor = PdfPurpleSoft, activeTrackColor = PdfPurpleSoft))
+                Text("إعدادات القراءة", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Text("حجم الخط  ${fontSize.toInt()}", color = PdfMuted); Slider(value = fontSize, onValueChange = { fontSize = it; readerPrefs.edit().putFloat("font_size", it).apply() }, valueRange = 14f..30f, colors = SliderDefaults.colors(thumbColor = PdfAccentSoft, activeTrackColor = PdfAccentSoft))
                 Text("تباعد الأسطر", color = PdfMuted); Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(1.5f to "ضيق", 1.8f to "متوسط", 2.1f to "واسع").forEach { (v, label) -> PdfButton(label, { lineSpacing = v; readerPrefs.edit().putFloat("line_spacing", v).apply() }, lineSpacing == v, modifier = Modifier.weight(1f), compact = true) } }
-                Text("الهامش", color = PdfMuted); Slider(value = readingMargin, onValueChange = { readingMargin = it; readerPrefs.edit().putFloat("reading_margin", it).apply() }, valueRange = 8f..40f, colors = SliderDefaults.colors(thumbColor = PdfPurpleSoft, activeTrackColor = PdfPurpleSoft))
+                Text("الهامش", color = PdfMuted); Slider(value = readingMargin, onValueChange = { readingMargin = it; readerPrefs.edit().putFloat("reading_margin", it).apply() }, valueRange = 8f..40f, colors = SliderDefaults.colors(thumbColor = PdfAccentSoft, activeTrackColor = PdfAccentSoft))
                 Text("محاذاة النص", color = PdfMuted); Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("right" to "يمين", "center" to "وسط", "justify" to "ضبط").forEach { (value, label) -> PdfButton(label, { textAlignment = value; readerPrefs.edit().putString("text_alignment", value).apply() }, textAlignment == value, modifier = Modifier.weight(1f), compact = true) } }
                 Text("الخلفية", color = PdfMuted); Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { PdfButton("داكن", { paper = false; readerPrefs.edit().putBoolean("community_paper", false).apply() }, !paper, compact = true); PdfButton("ورقي", { paper = true; readerPrefs.edit().putBoolean("community_paper", true).apply() }, paper, compact = true); PdfButton("فاتح", { paper = false; readerPrefs.edit().putBoolean("community_paper", false).apply() }, compact = true) }
                 Text("الخط", color = PdfMuted); Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { PdfButton("تاجوال", { amiri = true; readerPrefs.edit().putBoolean("community_amiri", true).apply() }, amiri, modifier = Modifier.weight(1f), compact = true); PdfButton("افتراضي", { amiri = false; readerPrefs.edit().putBoolean("community_amiri", false).apply() }, !amiri, modifier = Modifier.weight(1f), compact = true) }
                 Spacer(Modifier.height(20.dp))
             }
         }
-        if (indexSheet) ModalBottomSheet(onDismissRequest = { indexSheet = false }, containerColor = PdfSurface) { Column(Modifier.padding(20.dp)) { Text("فهرس الفصول", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp); chapters.forEachIndexed { i, ch -> Text("${ch.number}. ${ch.title}", color = if (i == index) PdfPurpleSoft else Color.White, modifier = Modifier.fillMaxWidth().clickable { index = i; indexSheet = false }.padding(vertical = 12.dp)) } } }
+        if (indexSheet) ModalBottomSheet(onDismissRequest = { indexSheet = false }, containerColor = PdfSurface) { Column(Modifier.padding(20.dp)) { Text("فهرس الفصول", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp); chapters.forEachIndexed { i, ch -> Text("${ch.number}. ${ch.title}", color = if (i == index) PdfAccentSoft else MslDesignTokens.textPrimary, modifier = Modifier.fillMaxWidth().clickable { index = i; indexSheet = false }.padding(vertical = 12.dp)) } } }
         if (commentsVisible && chapter != null) ModalBottomSheet(onDismissRequest = { commentsVisible = false }, containerColor = PdfSurface) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("تعليقات الفصل ${chapter.number}", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Text("تعليقات الفصل ${chapter.number}", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 if (chapterComments.isEmpty()) Text("لا توجد تعليقات بعد.", color = PdfMuted)
                 else LazyColumn(Modifier.heightIn(max = 300.dp)) {
                     items(chapterComments, key = { it.id }) { comment ->
                         Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                            Text("قارئ ${comment.userId.take(8)}", color = PdfPurpleSoft, fontSize = 11.sp)
-                            Text(comment.content, color = Color.White, fontSize = 14.sp)
+                            Text(comment.content, color = MslDesignTokens.textPrimary, fontSize = 14.sp)
                             HorizontalDivider(color = PdfLine, modifier = Modifier.padding(top = 8.dp))
                         }
                     }
@@ -879,9 +942,7 @@ private suspend fun downloadCommunityNovelChapter(context: android.content.Conte
     PdfPage(if (initial == null) "إنشاء رواية" else "تعديل الرواية", onBack) {
         Text(if (initial == null) "مسودة · لم يتم الحفظ" else "مسودة · آخر تعديل محفوظ", color = PdfMuted, fontSize = 10.sp, modifier = Modifier.padding(bottom = 8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.Bottom) {
-            Box(Modifier.size(96.dp, 136.dp).clip(RoundedCornerShape(10.dp)).background(PdfSurface2), contentAlignment = Alignment.Center) {
-                if (cover?.startsWith("data:image") == true) Text("▣", color = PdfPurpleSoft, fontSize = 25.sp) else Text("معاينة الغلاف", color = PdfMuted, fontSize = 11.sp, textAlign = TextAlign.Center)
-            }
+            CommunityCoverImage(cover, title, Modifier.width(96.dp).aspectRatio(2f / 3f))
             Spacer(Modifier.width(12.dp)); Column(Modifier.weight(1f)) { PdfButton("اختيار غلاف", { picker.launch("image/*") }, compact = false); Text("JPG أو PNG أو WebP · حد أقصى 1MB", color = PdfMuted, fontSize = 10.sp, modifier = Modifier.padding(top = 6.dp)) }
         }
         PdfInput(title, { title = it.take(120) }, "عنوان الرواية *", "اكتب عنوانًا للرواية", 64)
@@ -890,7 +951,7 @@ private suspend fun downloadCommunityNovelChapter(context: android.content.Conte
         Text("التصنيفات * · يمكنك اختيار أكثر من تصنيف", color = PdfMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             listOf("fantasy" to "فانتازيا", "romance" to "رومانسية", "action" to "أكشن", "mystery" to "غموض", "horror" to "رعب", "adventure" to "مغامرة").forEach { (v, l) ->
-                FilterChip(selected = v in categories, onClick = { categories = if (v in categories) categories - v else categories + v }, label = { Text(l, fontSize = 10.sp) }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = PdfPurple, containerColor = PdfSurface, labelColor = Color.White, selectedLabelColor = Color.White))
+                FilterChip(selected = v in categories, onClick = { categories = if (v in categories) categories - v else categories + v }, label = { Text(l, fontSize = 10.sp) }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = PdfAccent, containerColor = PdfSurface, labelColor = MslDesignTokens.textPrimary, selectedLabelColor = Color.White))
             }
         }
         Text("حالة الرواية", color = PdfMuted, fontSize = 11.sp)
@@ -900,7 +961,7 @@ private suspend fun downloadCommunityNovelChapter(context: android.content.Conte
     }
 }
 
-@Composable private fun PdfInput(value: String, onValueChange: (String) -> Unit, label: String, placeholder: String, height: Int = 52) { OutlinedTextField(value, onValueChange, modifier = Modifier.fillMaxWidth().heightIn(min = height.dp).padding(top = 6.dp), minLines = if (height >= 100) 4 else 1, maxLines = if (height >= 100) 8 else 1, label = if (label.isBlank()) null else ({ Text(label, fontSize = 10.sp) }), placeholder = { Text(placeholder, color = PdfMuted, fontSize = 11.sp) }, textStyle = LocalTextStyle.current.copy(color = Color.White, fontSize = 12.sp), colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = PdfLine, focusedBorderColor = PdfPurple, unfocusedContainerColor = PdfSurface, focusedContainerColor = PdfSurface)) }
+@Composable private fun PdfInput(value: String, onValueChange: (String) -> Unit, label: String, placeholder: String, height: Int = 52) { OutlinedTextField(value, onValueChange, modifier = Modifier.fillMaxWidth().heightIn(min = height.dp).padding(top = 6.dp), minLines = if (height >= 100) 4 else 1, maxLines = if (height >= 100) 8 else 1, label = if (label.isBlank()) null else ({ Text(label, fontSize = 10.sp) }), placeholder = { Text(placeholder, color = PdfMuted, fontSize = 11.sp) }, textStyle = LocalTextStyle.current.copy(color = MslDesignTokens.textPrimary, fontSize = 12.sp), colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = PdfLine, focusedBorderColor = PdfAccent, unfocusedContainerColor = PdfSurface, focusedContainerColor = PdfSurface)) }
 
 @Composable private fun CommunityChapterEditor(novel: CommunityNovelApi.Novel, initial: CommunityNovelApi.Chapter?, onBack: () -> Unit, onSaved: () -> Unit) {
     val context = LocalContext.current
@@ -943,7 +1004,7 @@ private suspend fun downloadCommunityNovelChapter(context: android.content.Conte
         Text("الفصل ${number.ifBlank { "٠٠" }}", color = PdfMuted, fontSize = 11.sp)
         PdfInput(number, { number = it.filter(Char::isDigit) }, "رقم الفصل", "٠٠", 50)
         PdfInput(title, { title = it }, "عنوان الفصل", "عنوان الفصل", 58)
-        OutlinedTextField(content, { previousContent = content; redoContent = null; content = it }, modifier = Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp), placeholder = { Text("ابدأ كتابة فصلك هنا...", color = PdfMuted) }, textStyle = LocalTextStyle.current.copy(color = Color.White, fontSize = 17.sp, lineHeight = 30.sp), colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Color.Transparent, focusedBorderColor = PdfPurple, unfocusedContainerColor = PdfBg, focusedContainerColor = PdfBg))
+        OutlinedTextField(content, { previousContent = content; redoContent = null; content = it }, modifier = Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp), placeholder = { Text("ابدأ كتابة فصلك هنا...", color = PdfMuted) }, textStyle = LocalTextStyle.current.copy(color = MslDesignTokens.textPrimary, fontSize = 17.sp, lineHeight = 30.sp), colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Color.Transparent, focusedBorderColor = PdfAccent, unfocusedContainerColor = PdfBg, focusedContainerColor = PdfBg))
         message?.let { Text(it, color = Color(0xFFFFC857), fontSize = 11.sp) }
         Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             PdfButton("تراجع", { previousContent?.let { redoContent = content; content = it; previousContent = null } }, compact = true, enabled = !saving)
