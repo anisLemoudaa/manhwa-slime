@@ -353,7 +353,7 @@ private fun MslNotificationsContent(
                     )
                 }
                 else -> LazyColumn(
-                    contentPadding = PaddingValues(horizontal = 14.dp, top = 6.dp, bottom = 18.dp),
+                    contentPadding = PaddingValues(start = 14.dp, top = 6.dp, end = 14.dp, bottom = 18.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(filtered, key = { "${it.source.name}:${it.id}" }) { item ->
