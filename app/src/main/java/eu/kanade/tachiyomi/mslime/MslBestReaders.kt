@@ -56,6 +56,8 @@ import org.json.JSONObject
 
 private const val DAILY_PERIOD = "daily"
 private const val MONTHLY_PERIOD = "monthly"
+private const val WEEKLY_PERIOD = "weekly"
+private const val ALL_TIME_PERIOD = "all_time"
 
 object MslBestReaders {
     data class Entry(
@@ -73,6 +75,7 @@ object MslBestReaders {
         val chapterCount: Int,
         val pointsToNext: Int?,
         val nextPosition: Int?,
+        val avatarData: String?,
     )
 
     data class PrizeRule(
@@ -93,7 +96,7 @@ object MslBestReaders {
     )
 
     fun load(context: Context, periodType: String): Snapshot? = runCatching {
-        if (periodType !in setOf(DAILY_PERIOD, MONTHLY_PERIOD)) return null
+        if (periodType !in setOf(DAILY_PERIOD, WEEKLY_PERIOD, MONTHLY_PERIOD, ALL_TIME_PERIOD)) return null
         val token = MslSupabase.token(context)?.takeIf { MslSupabase.uid(context).isNotBlank() } ?: return null
         val response = MslSupabase.call(
             "POST",
@@ -123,6 +126,7 @@ object MslBestReaders {
             chapterCount = meJson.optInt("chapter_count", 0).coerceAtLeast(0),
             pointsToNext = meJson.nullableInt("points_to_next"),
             nextPosition = meJson.nullableInt("next_position"),
+            avatarData = meJson.nullableString("avatar_data"),
         )
         Snapshot(
             periodType = root.optString("period_type", periodType),
@@ -157,10 +161,10 @@ object MslBestReaders {
 
 }
 
-data class MslBestReadersScreen(val initialPeriod: String = MONTHLY_PERIOD) : Screen() {
+data class MslBestReadersScreen(val initialPeriod: String = WEEKLY_PERIOD) : Screen() {
     @Composable
     override fun Content() {
-        MslBestReadersContent(initialPeriod)
+        MslBestReadersRedesignedContent(initialPeriod)
     }
 }
 
@@ -456,7 +460,7 @@ fun MslBestReadersPreview() {
     var snapshot by remember { mutableStateOf<MslBestReaders.Snapshot?>(null) }
     var loading by remember { mutableStateOf(true) }
     LaunchedEffect(context) {
-        snapshot = withContext(Dispatchers.IO) { MslBestReaders.load(context, MONTHLY_PERIOD) }
+        snapshot = withContext(Dispatchers.IO) { MslBestReaders.load(context, WEEKLY_PERIOD) }
         loading = false
     }
     Column(Modifier.fillMaxWidth().padding(top = 18.dp)) {
