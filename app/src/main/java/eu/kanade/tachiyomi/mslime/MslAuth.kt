@@ -106,7 +106,11 @@ object MslAuth {
                         }
                     }
                 } else {
-                    url = "$BASE/auth/v1/authorize?provider=google&redirect_to=$redirect"
+                    url = buildString {
+                        append("$BASE/auth/v1/authorize?provider=google&redirect_to=$redirect")
+                        append("&apikey=")
+                        append(URLEncoder.encode(KEY, "UTF-8"))
+                    }
                 }
             } catch (e: Exception) {
                 err = "تعذّر الاتصال بالإنترنت"

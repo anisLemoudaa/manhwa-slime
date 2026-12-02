@@ -18,6 +18,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -159,7 +160,7 @@ class MslAchievementsScreen : Screen() {
                     title = { Text("الإنجازات والألقاب") },
                     navigationIcon = {
                         androidx.compose.material3.IconButton(onClick = { navigator.pop() }) {
-                            Text("‹", style = MaterialTheme.typography.headlineMedium)
+                            MslSvgIcon(MslSvgIcons.Back, "رجوع")
                         }
                     },
                 )
@@ -170,35 +171,93 @@ class MslAchievementsScreen : Screen() {
                     Modifier.fillMaxSize().padding(padding),
                     contentAlignment = Alignment.Center,
                 ) { CircularProgressIndicator() }
-                snapshot == null -> androidx.compose.foundation.layout.Box(
+                snapshot == null -> Column(
                     Modifier.fillMaxSize().padding(padding).padding(24.dp),
-                    contentAlignment = Alignment.Center,
-                ) { Text("تعذّر تحميل الإنجازات. تحقق من الاتصال ثم أعد المحاولة.") }
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Text("تعذّر تحميل الإنجازات. تحقق من الاتصال ثم أعد المحاولة.")
+                    Button(
+                        onClick = {
+                            scope.launch {
+                                loading = true
+                                reload()
+                                loading = false
+                            }
+                        },
+                        modifier = Modifier.padding(top = 14.dp),
+                    ) {
+                        Text("إعادة المحاولة")
+                    }
+                }
                 else -> LazyColumn(
                     modifier = Modifier.fillMaxSize().padding(padding),
-                    contentPadding = PaddingValues(16.dp),
+                    contentPadding = PaddingValues(start = 0.dp, end = 0.dp, top = 8.dp, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     item {
+                        val achievements = snapshot?.achievements.orEmpty()
+                        val claimedCount = achievements.count { it.claimed }
+                        val equippedTitle = snapshot?.equippedTitle
+                        MslPageIntro(
+                            eyebrow = "رحلة إنجازاتك",
+                            title = "الإنجازات والألقاب",
+                            subtitle = "كل فصل تقرؤه يضيف خطوة إلى رحلتك.",
+                        )
+                        MslMetricRow(
+                            listOf(
+                                MslMetric(achievements.size.toString(), "إنجاز"),
+                                MslMetric(claimedCount.toString(), "مكتمل"),
+                                MslMetric(if (equippedTitle.isNullOrBlank()) "—" else "1", "لقب مجهز"),
+                            ),
+                        )
+                        Spacer(Modifier.height(4.dp))
                         val currentTitle = snapshot?.equippedTitle
                         Text(
                             currentTitle?.let { "اللقب المجهز: $it" } ?: "لا يوجد لقب مجهز حاليًا.",
                             style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = MslDesignTokens.accentBright,
                             fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 16.dp),
                         )
-                        if (!message.isNullOrBlank()) Text(message.orEmpty(), color = MaterialTheme.colorScheme.secondary)
+                        if (!message.isNullOrBlank()) {
+                            Text(message.orEmpty(), color = MslDesignTokens.textSecondary, modifier = Modifier.padding(horizontal = 16.dp))
+                        }
+                    }
+                    if (snapshot?.achievements.isNullOrEmpty()) {
+                        item {
+                            Card(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                                shape = MslDesignTokens.cardShape,
+                                colors = CardDefaults.cardColors(containerColor = MslDesignTokens.surface),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, MslDesignTokens.border),
+                            ) {
+                                Text(
+                                    "لا توجد إنجازات متاحة حاليًا.",
+                                    modifier = Modifier.fillMaxWidth().padding(18.dp),
+                                    color = MslDesignTokens.textSecondary,
+                                )
+                            }
+                        }
                     }
                     items(snapshot?.achievements.orEmpty(), key = { it.id }) { achievement ->
                         Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                            shape = MslDesignTokens.cardShape,
+                            colors = CardDefaults.cardColors(containerColor = MslDesignTokens.surface),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, MslDesignTokens.border),
                         ) {
                             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(achievement.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                Text(achievement.description, style = MaterialTheme.typography.bodyMedium)
-                                Text("التقدم: ${achievement.progress.coerceAtMost(achievement.target)} / ${achievement.target}")
-                                Text("اللقب: ${achievement.title}", color = MaterialTheme.colorScheme.primary)
+                                Text(achievement.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MslDesignTokens.textPrimary)
+                                Text(achievement.description, style = MaterialTheme.typography.bodyMedium, color = MslDesignTokens.textSecondary)
+                                Text("التقدم: ${achievement.progress.coerceAtMost(achievement.target)} / ${achievement.target}", color = MslDesignTokens.textSecondary)
+                                LinearProgressIndicator(
+                                    progress = { (achievement.progress.toFloat() / achievement.target.coerceAtLeast(1)).coerceIn(0f, 1f) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    color = MslDesignTokens.accentBright,
+                                    trackColor = MslDesignTokens.surfaceHighest,
+                                )
+                                Text("اللقب: ${achievement.title}", color = MslDesignTokens.accentBright, fontWeight = FontWeight.SemiBold)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                     if (achievement.claimable) {
                                         Button(

@@ -613,7 +613,7 @@ fun MslCommentsDialog(title: String, onDismiss: () -> Unit, discussionKey: Strin
                         modifier = Modifier.clickable { spoiler = !spoiler },
                     ) {
                         Tx(
-                            "🔥 حرق",
+                            "حرق",
                             14.sp,
                             FontWeight.Bold,
                             Color.Unspecified,
@@ -750,7 +750,7 @@ fun MslCommentsDialog(title: String, onDismiss: () -> Unit, discussionKey: Strin
                                                             color = Color(0xFFFFC857).copy(alpha = 0.18f),
                                                         ) {
                                                             Tx(
-                                                                "👑 VIP",
+                                                                "VIP",
                                                                 11.sp,
                                                                 FontWeight.Bold,
                                                                 Color(0xFFFFC857),
@@ -787,7 +787,7 @@ fun MslCommentsDialog(title: String, onDismiss: () -> Unit, discussionKey: Strin
                                                     },
                                                 ) {
                                                     Tx(
-                                                        "🔥 هذا التعليق يحتوي حرقاً — اضغط لإظهاره",
+                                                        "هذا التعليق يحتوي حرقاً — اضغط لإظهاره",
                                                         13.sp,
                                                         FontWeight.Bold,
                                                         Color.Unspecified,
@@ -802,37 +802,31 @@ fun MslCommentsDialog(title: String, onDismiss: () -> Unit, discussionKey: Strin
                                                 modifier = Modifier.padding(top = 6.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
                                             ) {
+                                                Row(
+                                                    modifier = Modifier.clickable { vote(c, 1) }.padding(end = 24.dp, top = 6.dp, bottom = 6.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                ) {
+                                                    MslSvgIcon(
+                                                        MslSvgIcons.Favorite,
+                                                        null,
+                                                        tint = if (my == 1) Color(0xFFFF4D6D) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                                                        modifier = Modifier.size(15.dp),
+                                                    )
+                                                    Tx(
+                                                        c.likes.toString(),
+                                                        14.sp,
+                                                        if (my == 1) FontWeight.Bold else FontWeight.Normal,
+                                                        if (my == 1) Color(0xFFFF4D6D) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                                                    )
+                                                }
                                                 Tx(
-                                                    "♥ ${c.likes}",
-                                                    14.sp,
-                                                    if (my == 1) FontWeight.Bold else FontWeight.Normal,
-                                                    if (my ==
-                                                        1
-                                                    ) {
-                                                        Color(0xFFFF4D6D)
-                                                    } else {
-                                                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                                                    },
-                                                    1,
-                                                    Modifier.clickable {
-                                                        vote(c, 1)
-                                                    }.padding(end = 24.dp, top = 6.dp, bottom = 6.dp),
-                                                )
-                                                Tx(
-                                                    "👎 ${c.dislikes}",
+                                                    "عدم إعجاب ${c.dislikes}",
                                                     14.sp,
                                                     if (my == -1) FontWeight.Bold else FontWeight.Normal,
-                                                    if (my ==
-                                                        -1
-                                                    ) {
-                                                        Color(0xFFFFB300)
-                                                    } else {
-                                                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                                                    },
+                                                    if (my == -1) Color(0xFFFFB300) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                                                     1,
-                                                    Modifier.clickable {
-                                                        vote(c, -1)
-                                                    }.padding(top = 6.dp, bottom = 6.dp),
+                                                    Modifier.clickable { vote(c, -1) }.padding(top = 6.dp, bottom = 6.dp),
                                                 )
                                                 if (c.parentId == null) {
                                                     Tx(

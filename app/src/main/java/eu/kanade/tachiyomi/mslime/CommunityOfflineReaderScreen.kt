@@ -66,6 +66,7 @@ class CommunityOfflineReaderScreen(
         val store = remember { NovelOfflineStore(context) }
         val background = if (paper) Color(0xFFF4ECD8) else Color(0xFF030611)
         val foreground = if (paper) Color(0xFF26201A) else Color(0xFFE6E8EC)
+        val readerAccent = if (paper) Color(0xFF55751C) else MslDesignTokens.accentBright
 
         DisposableEffect(fullscreen) {
             val decor = context.findCommunityActivity()?.window?.decorView
@@ -87,36 +88,36 @@ class CommunityOfflineReaderScreen(
 
         Column(Modifier.fillMaxSize().background(background).padding(horizontal = 14.dp)) {
             Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("‹", Modifier.clickable { navigator.pop() }.padding(horizontal = 8.dp), color = foreground, fontSize = 28.sp)
+                MslSvgIcon(MslSvgIcons.Back, "رجوع", Modifier.clickable { navigator.pop() }.padding(horizontal = 8.dp), foreground)
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(book.title, color = foreground.copy(alpha = .7f), fontSize = 12.sp, maxLines = 1)
                     Text(chapter?.title.orEmpty(), color = foreground, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
-                Text("Aa", Modifier.clickable { settings = true }.padding(8.dp), color = Color(0xFFBD75F7), fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                Text(if (fullscreen) "⤢" else "⛶", Modifier.clickable { fullscreen = !fullscreen }.padding(8.dp), color = Color(0xFFBD75F7), fontSize = 18.sp)
+                Text("Aa", Modifier.clickable { settings = true }.padding(8.dp), color = readerAccent, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                MslSvgIcon(MslSvgIcons.Fullscreen, "ملء الشاشة", Modifier.clickable { fullscreen = !fullscreen }.padding(8.dp), readerAccent)
             }
             LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 18.dp)) {
                 item {
                     Text(chapter?.title.orEmpty(), color = foreground, fontSize = 24.sp, fontWeight = FontWeight.Bold, fontFamily = if (amiri) MslUiFont else null)
                     when {
-                        loading -> CircularProgressIndicator(color = Color(0xFFBD75F7), modifier = Modifier.padding(top = 22.dp))
+                        loading -> CircularProgressIndicator(color = readerAccent, modifier = Modifier.padding(top = 22.dp))
                         else -> Text(content.ifBlank { "تعذّر العثور على نسخة محفوظة صالحة لهذا الفصل." }, color = foreground, fontSize = fontSize.sp, lineHeight = (fontSize * lineSpacing).sp, fontFamily = if (amiri) MslUiFont else null, modifier = Modifier.padding(top = 22.dp))
                     }
                 }
             }
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("السابق", Modifier.clickable { if (index > 0) index-- }.padding(12.dp), color = if (index > 0) Color(0xFFBD75F7) else foreground.copy(alpha = .4f))
+                Text("السابق", Modifier.clickable { if (index > 0) index-- }.padding(12.dp), color = if (index > 0) readerAccent else foreground.copy(alpha = .4f))
                 Text("${index + 1}/${book.chapters.size}", color = foreground, fontWeight = FontWeight.Bold)
-                Text("التالي", Modifier.clickable { if (index < book.chapters.lastIndex) index++ }.padding(12.dp), color = if (index < book.chapters.lastIndex) Color(0xFFBD75F7) else foreground.copy(alpha = .4f))
+                Text("التالي", Modifier.clickable { if (index < book.chapters.lastIndex) index++ }.padding(12.dp), color = if (index < book.chapters.lastIndex) readerAccent else foreground.copy(alpha = .4f))
             }
         }
         if (settings) ModalBottomSheet(onDismissRequest = { settings = false }, containerColor = Color(0xFF11132F)) {
             Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("إعدادات القراءة", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 Text("حجم الخط: ${fontSize.toInt()}", color = Color(0xFF9290AB))
-                Slider(value = fontSize, onValueChange = { fontSize = it; prefs.edit().putFloat("font_size", it).apply() }, valueRange = 14f..32f, colors = SliderDefaults.colors(thumbColor = Color(0xFFBD75F7), activeTrackColor = Color(0xFFBD75F7)))
+                Slider(value = fontSize, onValueChange = { fontSize = it; prefs.edit().putFloat("font_size", it).apply() }, valueRange = 14f..32f, colors = SliderDefaults.colors(thumbColor = readerAccent, activeTrackColor = readerAccent))
                 Text("تباعد الأسطر: ${String.format(java.util.Locale.US, "%.1f", lineSpacing)}", color = Color(0xFF9290AB))
-                Slider(value = lineSpacing, onValueChange = { lineSpacing = it; prefs.edit().putFloat("line_spacing", it).apply() }, valueRange = 1.2f..3f, colors = SliderDefaults.colors(thumbColor = Color(0xFFBD75F7), activeTrackColor = Color(0xFFBD75F7)))
+                Slider(value = lineSpacing, onValueChange = { lineSpacing = it; prefs.edit().putFloat("line_spacing", it).apply() }, valueRange = 1.2f..3f, colors = SliderDefaults.colors(thumbColor = readerAccent, activeTrackColor = readerAccent))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("تاجوال", Modifier.clickable { amiri = true; prefs.edit().putBoolean("community_amiri", true).apply() }.padding(10.dp), color = Color.White)
                     Text("افتراضي", Modifier.clickable { amiri = false; prefs.edit().putBoolean("community_amiri", false).apply() }.padding(10.dp), color = Color.White)

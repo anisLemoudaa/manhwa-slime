@@ -3,6 +3,11 @@ package eu.kanade.tachiyomi.ui.browse
 import androidx.compose.animation.graphics.res.animatedVectorResource
 import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
 import androidx.compose.animation.graphics.vector.AnimatedImageVector
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.weight
+import androidx.compose.ui.Modifier
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -16,6 +21,7 @@ import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.components.TabbedScreen
 import eu.kanade.presentation.util.Tab
 import eu.kanade.tachiyomi.R
+import eu.kanade.tachiyomi.mslime.MslPageIntro
 import eu.kanade.tachiyomi.ui.browse.extension.ExtensionsViewModel
 import eu.kanade.tachiyomi.ui.browse.extension.extensionsTab
 import eu.kanade.tachiyomi.ui.browse.migration.sources.migrateSourceTab
@@ -69,13 +75,22 @@ data object BrowseTab : Tab {
 
         val state = rememberPagerState { tabs.size }
 
-        TabbedScreen(
-            titleRes = MR.strings.browse,
-            tabs = tabs,
-            state = state,
-            searchQuery = extensionsSearchQuery,
-            onChangeSearchQuery = extensionsViewModel::search,
-        )
+        Column(Modifier.fillMaxSize()) {
+            MslPageIntro(
+                eyebrow = "كتالوج الأعمال",
+                title = "المانهوا والمانغا",
+                subtitle = "اكتشف أعمالاً من مصادر متعددة.",
+            )
+            Box(Modifier.weight(1f).fillMaxSize()) {
+                TabbedScreen(
+                    titleRes = MR.strings.browse,
+                    tabs = tabs,
+                    state = state,
+                    searchQuery = extensionsSearchQuery,
+                    onChangeSearchQuery = extensionsViewModel::search,
+                )
+            }
+        }
         LaunchedEffect(Unit) {
             switchToExtensionTabChannel.receiveAsFlow()
                 .collectLatest { state.scrollToPage(1) }

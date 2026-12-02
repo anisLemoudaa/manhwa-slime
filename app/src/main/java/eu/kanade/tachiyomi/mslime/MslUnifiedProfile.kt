@@ -7,6 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,7 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.GenericShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -30,6 +31,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -50,8 +52,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -64,8 +69,12 @@ import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import cafe.adriel.voyager.navigator.tab.LocalTabNavigator
+import eu.kanade.presentation.history.HistoryUiModel
 import eu.kanade.presentation.more.stats.RankSection
 import eu.kanade.presentation.more.stats.StatsScreenState
+import eu.kanade.tachiyomi.novel.NovelHistoryEntry
+import eu.kanade.tachiyomi.novel.NovelHistoryStore
+import eu.kanade.tachiyomi.ui.history.HistoryViewModel
 import eu.kanade.tachiyomi.ui.history.HistoryTab
 import eu.kanade.tachiyomi.ui.home.HomeDashboardTab
 import eu.kanade.tachiyomi.ui.more.MoreTab
@@ -74,20 +83,26 @@ import dev.zacsweers.metrox.viewmodel.metroViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.automirroredrounded.ArrowBack
+import mihon.icons.materialsymbols.rounded.CollectionsBookmark
+import mihon.icons.materialsymbols.rounded.Edit
+import mihon.icons.materialsymbols.rounded.MoreVert
+import mihon.icons.materialsymbols.rounded.NewReleases
+import mihon.icons.materialsymbols.rounded.Palette
+import mihon.icons.materialsymbols.rounded.RocketLaunch
+import mihon.icons.materialsymbols.rounded.Schedule
+import mihon.icons.materialsymbols.rounded.Search
+import mihon.icons.materialsymbols.rounded.VerifiedUser
+import tachiyomi.domain.manga.model.MangaCover
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 private const val UNIFIED_COMMENTS_PAGE_SIZE = 20
 
-private val MslProfileCoverShape = GenericShape { size, _ ->
-    val width = size.width
-    val height = size.height
-    moveTo(0f, 0f)
-    lineTo(width, 0f)
-    lineTo(width, height * 0.84f)
-    cubicTo(width * 0.78f, height * 0.98f, width * 0.60f, height * 0.83f, width * 0.43f, height * 0.91f)
-    cubicTo(width * 0.27f, height * 0.99f, width * 0.15f, height * 0.84f, 0f, height * 0.94f)
-    close()
-}
+private val MslProfileCoverShape = RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)
 
 @Composable
 fun MslSelfProfileTabContent() {
@@ -143,6 +158,9 @@ internal fun MslUnifiedProfileContent(
     val scope = rememberCoroutineScope()
     val localStatsViewModel = metroViewModel<StatsViewModel>()
     val localStats by localStatsViewModel.state.collectAsState()
+    val historyViewModel = metroViewModel<HistoryViewModel>()
+    val historyState by historyViewModel.state.collectAsState()
+    var novelHistory by remember(userId) { mutableStateOf<List<NovelHistoryEntry>>(emptyList()) }
     var profile by remember(userId) { mutableStateOf<MslFollowGraph.Profile?>(null) }
     var mangaFavorites by remember(userId) { mutableStateOf<Pair<Boolean, List<MslFollowGraph.FavoriteItem>>?>(null) }
     var novelFavorites by remember(userId) { mutableStateOf<Pair<Boolean, List<MslFollowGraph.FavoriteItem>>?>(null) }
@@ -221,6 +239,9 @@ internal fun MslUnifiedProfileContent(
         }
         loading = false
     }
+    LaunchedEffect(userId) {
+        novelHistory = withContext(Dispatchers.IO) { NovelHistoryStore(context).all() }
+    }
     LaunchedEffect(isMe) {
         if (isMe) adminRole = withContext(Dispatchers.IO) { MslAdmin.role(context) }
     }
@@ -285,71 +306,164 @@ internal fun MslUnifiedProfileContent(
 
             val ownStats = localStats as? StatsScreenState.Success
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                Box(Modifier.fillMaxWidth().height(230.dp)) {
+                Column(
+                    Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        "مساحتك الشخصية",
+                        color = MslDesignTokens.accentBright,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.4.sp,
+                    )
+                    Text(
+                        "الملف الشخصي",
+                        color = MslDesignTokens.textPrimary,
+                        fontSize = 25.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                    Text(
+                        "إنجازاتك، قراءاتك، ومكانتك في مجتمع القرّاء.",
+                        color = MslDesignTokens.textSecondary,
+                        fontSize = 12.sp,
+                    )
+                }
+                Box(Modifier.fillMaxWidth().height(226.dp)) {
                     Box(
-                        modifier = Modifier.fillMaxWidth().height(180.dp).clip(MslProfileCoverShape)
-                            .background(Brush.horizontalGradient(listOf(Color(0xFF1454A6), Color(0xFF2B7BEA), Color(0xFF4B9AFF)))),
+                        modifier = Modifier.fillMaxWidth().height(170.dp).clip(MslProfileCoverShape)
+                            .background(
+                                Brush.linearGradient(
+                                    listOf(Color(0xFF14242D), Color(0xFF2D4A42), Color(0xFF52652D)),
+                                ),
+                            ),
                     ) {
+                            Box(
+                                Modifier.size(220.dp).offset(x = (-54).dp, y = (-96).dp)
+                                    .background(MslDesignTokens.accent.copy(alpha = 0.13f), CircleShape),
+                            )
+                            Box(
+                                Modifier.align(Alignment.Center).offset(x = (-22).dp, y = (-12).dp)
+                                    .width(330.dp).height(112.dp).rotate(-22f)
+                                    .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape),
+                            )
+                            Box(
+                                Modifier.align(Alignment.Center).offset(x = 12.dp, y = 2.dp)
+                                    .width(282.dp).height(88.dp).rotate(24f)
+                                    .border(1.dp, MslDesignTokens.accent.copy(alpha = 0.20f), CircleShape),
+                            )
                         user.coverData?.takeIf(String::isNotBlank)?.let { cover ->
                             MslSocialImage(cover, Modifier.fillMaxSize().clip(MslProfileCoverShape))
                         }
-                        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x330B2E54)))))
+                        Box(
+                            Modifier.fillMaxSize().background(
+                                Brush.verticalGradient(
+                                    listOf(Color(0x220A1116), Color(0x5510191E), MslDesignTokens.background.copy(alpha = 0.88f)),
+                                ),
+                            ),
+                        )
+                        Column(
+                            Modifier.align(Alignment.BottomStart).padding(start = 18.dp, bottom = 22.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                "MANHWA SLIME",
+                                color = Color.White.copy(alpha = 0.82f),
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 2.sp,
+                            )
+                            Text(
+                                "READ. EXPLORE. REPEAT.",
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = 0.8.sp,
+                            )
+                        }
                     }
                     Row(
-                        Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 10.dp, vertical = 4.dp),
+                        Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 14.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box {
-                            IconButton(onClick = { menuExpanded = true }) {
-                                Text("⋮", color = Color.White, fontSize = 25.sp)
-                            }
-                            DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                                if (isMe) {
-                                    DropdownMenuItem(text = { Text("تغيير صورة الغلاف") }, onClick = { menuExpanded = false; coverPicker.launch("image/*") })
-                                    DropdownMenuItem(text = { Text("الإنجازات والألقاب") }, onClick = { menuExpanded = false; navigator.push(MslAchievementsScreen()) })
-                                    DropdownMenuItem(text = { Text("المحفظة") }, onClick = { menuExpanded = false; navigator.push(MslWalletScreen()) })
-                                    DropdownMenuItem(text = { Text("المتجر") }, onClick = { menuExpanded = false; navigator.push(MslShopScreen()) })
-                                    DropdownMenuItem(text = { Text("عضوية VIP") }, onClick = { menuExpanded = false; navigator.push(MslVipScreen()) })
-                                    if (adminRole != null && adminRole != "user") {
-                                        DropdownMenuItem(text = { Text("لوحة الإدارة") }, onClick = { menuExpanded = false; navigator.push(MslAdminScreen()) })
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = Color(0xB819252D),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(42.dp)) {
+                                        Icon(MaterialSymbols.Rounded.MoreVert, contentDescription = "المزيد", tint = Color.White)
                                     }
-                                    DropdownMenuItem(text = { Text("البحث عن المستخدمين") }, onClick = { menuExpanded = false; navigator.push(MslUserSearchScreen()) })
-                                    DropdownMenuItem(text = { Text("إعدادات الخصوصية") }, onClick = { menuExpanded = false; navigator.push(MslPrivacySettingsScreen()) })
-                                    DropdownMenuItem(text = { Text("مركز المساعدة") }, onClick = { menuExpanded = false; navigator.push(MslHelpScreen()) })
-                                    onOpenHistory?.let { openHistory ->
-                                        DropdownMenuItem(text = { Text("سجل القراءة") }, onClick = { menuExpanded = false; openHistory() })
+                                    if (isMe) {
+                                        IconButton(onClick = { coverPicker.launch("image/*") }, modifier = Modifier.size(42.dp)) {
+                                            Icon(MaterialSymbols.Rounded.Edit, contentDescription = "تغيير الغلاف", tint = Color.White)
+                                        }
                                     }
-                                    onOpenMore?.let { openMore ->
-                                        DropdownMenuItem(text = { Text("الإعدادات والمزيد") }, onClick = { menuExpanded = false; openMore() })
-                                    }
-                                    DropdownMenuItem(text = { Text("إدارة الحساب") }, onClick = { menuExpanded = false; accountDialog = true })
-                                    DropdownMenuItem(text = { Text("إعدادات القارئ") }, onClick = { menuExpanded = false; readerSettingsDialog = true })
-                                } else {
-                                    DropdownMenuItem(text = { Text("نسخ معرّف الحساب") }, onClick = {
-                                        clipboard.setText(AnnotatedString(userId))
-                                        menuExpanded = false
-                                        Toast.makeText(context, "تم نسخ معرّف الحساب", Toast.LENGTH_SHORT).show()
-                                    })
                                 }
+                            }
+                            DropdownMenu(
+                                expanded = menuExpanded,
+                                onDismissRequest = { menuExpanded = false },
+                            ) {
+                                if (isMe) {
+                                    DropdownMenuItem(
+                                        text = { Text("إدارة الحساب") },
+                                        onClick = { menuExpanded = false; accountDialog = true },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("إعدادات القارئ") },
+                                        onClick = { menuExpanded = false; readerSettingsDialog = true },
+                                    )
+                                }
+                                DropdownMenuItem(
+                                    text = { Text("سجل القراءة") },
+                                    onClick = { menuExpanded = false; onOpenHistory?.invoke() },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("إعدادات التطبيق") },
+                                    onClick = { menuExpanded = false; onOpenMore?.invoke() },
+                                )
                             }
                         }
                         Spacer(Modifier.weight(1f))
                         Surface(
-                            shape = RoundedCornerShape(50),
-                            color = Color.White.copy(alpha = 0.92f),
+                            shape = RoundedCornerShape(14.dp),
+                            color = Color(0xB819252D),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
                         ) {
-                            IconButton(onClick = onBack, modifier = Modifier.size(44.dp)) {
-                                Text("→", color = MslDesignTokens.textPrimary, fontSize = 22.sp)
+                            IconButton(onClick = onBack, modifier = Modifier.size(42.dp)) {
+                                Icon(MaterialSymbols.AutoMirroredRounded.ArrowBack, contentDescription = "رجوع", tint = Color.White)
                             }
                         }
                     }
                     Box(
-                        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 18.dp).size(108.dp)
-                            .clip(RoundedCornerShape(54.dp)).background(MslDesignTokens.surface)
-                            .clickable(enabled = isMe) { avatarPicker.launch("image/*") },
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 2.dp)
+                            .size(108.dp).clip(RoundedCornerShape(30.dp))
+                            .background(MslDesignTokens.surface)
+                            .border(2.dp, MslDesignTokens.accentBright, RoundedCornerShape(30.dp)),
                         contentAlignment = Alignment.Center,
                     ) {
-                        MslSocialAvatar(user.avatarData, user.displayName.orEmpty(), 96.dp, user.equippedFrameId)
+                        MslSocialAvatar(
+                            user.avatarData,
+                            user.displayName.orEmpty(),
+                            96.dp,
+                            user.equippedFrameId,
+                            avatarShape = RoundedCornerShape(24.dp),
+                        )
+                        if (isMe) {
+                            Surface(
+                                modifier = Modifier.align(Alignment.BottomStart).offset(x = 5.dp, y = 4.dp),
+                                shape = CircleShape,
+                                color = MslDesignTokens.accentBright,
+                                border = BorderStroke(2.dp, MslDesignTokens.surface),
+                            ) {
+                                IconButton(onClick = { avatarPicker.launch("image/*") }, modifier = Modifier.size(32.dp)) {
+                                    Icon(MaterialSymbols.Rounded.Edit, contentDescription = "تغيير الصورة الشخصية", tint = MslDesignTokens.background)
+                                }
+                            }
+                        }
                     }
                 }
                 Spacer(Modifier.height(8.dp))
@@ -366,21 +480,26 @@ internal fun MslUnifiedProfileContent(
                     Spacer(Modifier.width(112.dp))
                 }
                 when {
-                    isMe && ownStats != null -> Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        MslProfileStat("ساعات القراءة", "${ownStats.overview.totalReadDuration / 3_600_000}", Modifier.weight(1f))
-                        MslProfileStat("الفصول المقروءة", ownStats.chapters.readChapterCount.toString(), Modifier.weight(1f))
+                    isMe && ownStats != null -> Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    ) {
+                        MslProfileStat("الفصول", ownStats.chapters.readChapterCount.toString(), MaterialSymbols.AutoMirroredRounded.ChromeReaderMode, Modifier.weight(1f))
+                        MslProfileStat("المكتبة", ownStats.overview.libraryMangaCount.toString(), MaterialSymbols.Rounded.CollectionsBookmark, Modifier.weight(1f))
+                        MslProfileStat("ساعات", "${ownStats.overview.totalReadDuration / 3_600_000}", MaterialSymbols.Rounded.Schedule, Modifier.weight(1f))
+                        MslProfileStat("المستوى", (user.level ?: 1).toString(), MaterialSymbols.Rounded.RocketLaunch, Modifier.weight(1f))
                     }
                     !user.isPrivate && readingStats?.first == true && readingStats?.second != null -> readingStats?.second?.let { stats ->
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            MslProfileStat("العناوين", stats.titlesViewed.toString(), Modifier.weight(1f))
-                            MslProfileStat("أيام النشاط", stats.activeDays.toString(), Modifier.weight(1f))
-                            MslProfileStat("التقييمات", stats.ratingsCount.toString(), Modifier.weight(1f))
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            MslProfileStat("العناوين", stats.titlesViewed.toString(), MaterialSymbols.AutoMirroredRounded.ChromeReaderMode, Modifier.weight(1f))
+                            MslProfileStat("أيام النشاط", stats.activeDays.toString(), MaterialSymbols.Rounded.Schedule, Modifier.weight(1f))
+                            MslProfileStat("التقييمات", stats.ratingsCount.toString(), MaterialSymbols.Rounded.NewReleases, Modifier.weight(1f))
                         }
                     }
                 }
                 Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     user.followerCount?.let { value -> MslSocialCount(value, "المتابعون", Modifier.weight(1f)) { onOpenList(MslFollowGraph.ListKind.FOLLOWERS) } }
-                    user.followingCount?.let { value -> MslSocialCount(value, "المتابَعون", Modifier.weight(1f)) { onOpenList(MslFollowGraph.ListKind.FOLLOWING) } }
+                    user.followingCount?.let { value -> MslSocialCount(value, "أتابعهم", Modifier.weight(1f)) { onOpenList(MslFollowGraph.ListKind.FOLLOWING) } }
                     if (isMe) {
                         Button(onClick = { editName = user.displayName.orEmpty(); editDialog = true }, modifier = Modifier.weight(1.25f), enabled = !saving) {
                             Text(if (saving) "جارٍ الحفظ…" else "تعديل الملف")
@@ -403,6 +522,50 @@ internal fun MslUnifiedProfileContent(
                         ) { Text(if (user.isFollowing) "إلغاء المتابعة" else "متابعة") }
                     }
                 }
+                if (isMe) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(9.dp),
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                            MslProfileShortcut(
+                                title = "متجر الملف",
+                                subtitle = "إطارات وعناصر",
+                                icon = MaterialSymbols.Rounded.Palette,
+                                modifier = Modifier.weight(1f),
+                            ) { navigator.push(MslShopScreen()) }
+                            MslProfileShortcut(
+                                title = "الإنجازات",
+                                subtitle = "شارات وتقدمك",
+                                icon = MaterialSymbols.Rounded.VerifiedUser,
+                                modifier = Modifier.weight(1f),
+                            ) { navigator.push(MslAchievementsScreen()) }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                            MslProfileShortcut(
+                                title = "عضوية VIP",
+                                subtitle = "مزايا الحساب",
+                                icon = MaterialSymbols.Rounded.RocketLaunch,
+                                modifier = Modifier.weight(1f),
+                            ) { navigator.push(MslVipScreen()) }
+                            MslProfileShortcut(
+                                title = "اكتشف القراء",
+                                subtitle = "اعثر على مستخدمين",
+                                icon = MaterialSymbols.Rounded.Search,
+                                modifier = Modifier.weight(1f),
+                            ) { navigator.push(MslUserSearchScreen()) }
+                        }
+                    }
+                }
+
+                if (isMe) {
+                    MslProfileRecentReadingSection(
+                        history = historyState.list.orEmpty(),
+                        novels = novelHistory,
+                        onOpenHistory = onOpenHistory,
+                    )
+                }
+
                 Surface(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                     shape = RoundedCornerShape(18.dp),
@@ -461,8 +624,8 @@ internal fun MslUnifiedProfileContent(
                             if (isMe && ownStats != null) {
                                 val stats = ownStats
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    MslProfileStat("الفصول", stats.chapters.readChapterCount.toString(), Modifier.weight(1f))
-                                    MslProfileStat("ساعات القراءة", "${stats.overview.totalReadDuration / 3_600_000}", Modifier.weight(1f))
+                                    MslProfileStat("الفصول", stats.chapters.readChapterCount.toString(), MaterialSymbols.AutoMirroredRounded.ChromeReaderMode, Modifier.weight(1f))
+                                    MslProfileStat("ساعات القراءة", "${stats.overview.totalReadDuration / 3_600_000}", MaterialSymbols.Rounded.Schedule, Modifier.weight(1f))
                                 }
                                 Surface(shape = MslDesignTokens.cardShape, color = MslDesignTokens.surface) {
                                     Column(Modifier.fillMaxWidth().padding(16.dp)) { RankSection(stats.chapters) }
@@ -474,12 +637,39 @@ internal fun MslUnifiedProfileContent(
                                     readingStats?.second == null -> Text("لا تتوفر إحصاءات عامة.", color = MslDesignTokens.textSecondary)
                                     else -> readingStats?.second?.let { stats ->
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            MslProfileStat("العناوين", stats.titlesViewed.toString(), Modifier.weight(1f))
-                                            MslProfileStat("أيام النشاط", stats.activeDays.toString(), Modifier.weight(1f))
-                                            MslProfileStat("التقييمات", stats.ratingsCount.toString(), Modifier.weight(1f))
+                                            MslProfileStat("العناوين", stats.titlesViewed.toString(), MaterialSymbols.AutoMirroredRounded.ChromeReaderMode, Modifier.weight(1f))
+                                            MslProfileStat("أيام النشاط", stats.activeDays.toString(), MaterialSymbols.Rounded.Schedule, Modifier.weight(1f))
+                                            MslProfileStat("التقييمات", stats.ratingsCount.toString(), MaterialSymbols.Rounded.NewReleases, Modifier.weight(1f))
                                         }
                                     }
                                 }
+                            }
+                        }
+                    }
+                }
+                if (isMe) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 22.dp),
+                        verticalArrangement = Arrangement.spacedBy(9.dp),
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("الحساب والإعدادات", color = MslDesignTokens.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                            Text("إدارة تجربتك داخل التطبيق", color = MslDesignTokens.textMuted, fontSize = 11.sp)
+                        }
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = MslDesignTokens.cardShape,
+                            color = MslDesignTokens.surface,
+                            border = BorderStroke(1.dp, MslDesignTokens.border),
+                        ) {
+                            Column {
+                                MslProfileSettingRow("الحساب", "بيانات الحساب والمزامنة", MaterialSymbols.Rounded.VerifiedUser) { accountDialog = true }
+                                MslProfileSettingDivider()
+                                MslProfileSettingRow("إعدادات القارئ", "طريقة العرض وتجربة القراءة", MaterialSymbols.Rounded.Palette) { readerSettingsDialog = true }
+                                MslProfileSettingDivider()
+                                MslProfileSettingRow("سجل القراءة", "المانهوا والروايات التي قرأتها", MaterialSymbols.Rounded.Schedule) { onOpenHistory?.invoke() }
+                                MslProfileSettingDivider()
+                                MslProfileSettingRow("إعدادات التطبيق", "التفضيلات والخيارات العامة", MaterialSymbols.Rounded.MoreVert) { onOpenMore?.invoke() }
                             }
                         }
                     }
@@ -561,13 +751,214 @@ private fun ProfileFavoriteSection(
 }
 
 @Composable
-private fun MslProfileStat(label: String, value: String, modifier: Modifier = Modifier) {
-    Surface(modifier, shape = MslDesignTokens.compactCardShape, color = MslDesignTokens.surface, border = androidx.compose.foundation.BorderStroke(1.dp, MslDesignTokens.border)) {
-        Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(value, color = MslDesignTokens.accentBright, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Text(label, color = MslDesignTokens.textSecondary, fontSize = 11.sp, textAlign = TextAlign.Center)
+private fun MslProfileStat(
+    label: String,
+    value: String,
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier,
+        shape = MslDesignTokens.compactCardShape,
+        color = MslDesignTokens.surfaceRaised,
+        border = BorderStroke(1.dp, MslDesignTokens.border),
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Icon(icon, contentDescription = null, tint = MslDesignTokens.accentBright, modifier = Modifier.size(17.dp))
+            Text(value, color = MslDesignTokens.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(label, color = MslDesignTokens.textSecondary, fontSize = 9.sp, textAlign = TextAlign.Center, maxLines = 1)
         }
     }
+}
+
+private data class MslProfileRecentRead(
+    val title: String,
+    val subtitle: String,
+    val readAt: Long,
+    val mangaCover: MangaCover? = null,
+    val novelCover: String? = null,
+)
+
+@Composable
+private fun MslProfileRecentReadingSection(
+    history: List<HistoryUiModel>,
+    novels: List<NovelHistoryEntry>,
+    onOpenHistory: (() -> Unit)?,
+) {
+    val recentItems = remember(history, novels) {
+        val mangaItems = history.mapNotNull { model ->
+            val item = (model as? HistoryUiModel.Item)?.item ?: return@mapNotNull null
+            MslProfileRecentRead(
+                title = item.title,
+                subtitle = if (item.chapterNumber >= 0) "فصل ${item.chapterNumber}" else "آخر قراءة",
+                readAt = item.readAt?.time ?: 0L,
+                mangaCover = item.coverData,
+            )
+        }
+        val novelItems = novels.map { entry ->
+            MslProfileRecentRead(
+                title = entry.novelTitle,
+                subtitle = "رواية • ${entry.chapterName}",
+                readAt = entry.readAt,
+                novelCover = entry.cover,
+            )
+        }
+        (mangaItems + novelItems)
+            .filter { it.readAt > 0L && it.title.isNotBlank() }
+            .sortedByDescending { it.readAt }
+            .take(3)
+    }
+
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(9.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("متابعة القراءة", color = MslDesignTokens.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text("آخر ما قرأت", color = MslDesignTokens.textMuted, fontSize = 11.sp)
+            }
+            TextButton(onClick = { onOpenHistory?.invoke() }, enabled = onOpenHistory != null) {
+                Text("عرض السجل", color = MslDesignTokens.accentBright, fontSize = 11.sp)
+            }
+        }
+
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MslDesignTokens.cardShape,
+            color = MslDesignTokens.surface,
+            border = BorderStroke(1.dp, MslDesignTokens.border),
+        ) {
+            if (recentItems.isEmpty()) {
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 18.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Text("لا يوجد سجل قراءة بعد", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.SemiBold)
+                    Text("ستظهر هنا آخر المانهوا والروايات التي تتابعها.", color = MslDesignTokens.textMuted, fontSize = 11.sp, textAlign = TextAlign.Center)
+                }
+            } else {
+                Column {
+                    recentItems.forEachIndexed { index, item ->
+                        if (index > 0) {
+                            Box(Modifier.fillMaxWidth().height(1.dp).background(MslDesignTokens.border))
+                        }
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .clickable(enabled = onOpenHistory != null) { onOpenHistory?.invoke() }
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(11.dp),
+                        ) {
+                            when {
+                                item.mangaCover != null -> eu.kanade.presentation.manga.components.MangaCover.Book(
+                                    modifier = Modifier.size(width = 48.dp, height = 66.dp),
+                                    data = item.mangaCover,
+                                    onClick = { onOpenHistory?.invoke() },
+                                )
+                                !item.novelCover.isNullOrBlank() -> MslSocialImage(
+                                    item.novelCover,
+                                    Modifier.size(width = 48.dp, height = 66.dp).clip(RoundedCornerShape(8.dp)),
+                                )
+                                else -> Box(
+                                    Modifier.size(width = 48.dp, height = 66.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(MslDesignTokens.surfaceHighest),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text("قراءة", color = MslDesignTokens.accentBright, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(item.title, color = MslDesignTokens.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 2)
+                                Text(item.subtitle, color = MslDesignTokens.accentBright, fontSize = 11.sp, maxLines = 1)
+                                Text(
+                                    SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date(item.readAt)),
+                                    color = MslDesignTokens.textMuted,
+                                    fontSize = 10.sp,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MslProfileShortcut(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Surface(
+        modifier = modifier.clickable(onClick = onClick),
+        shape = RoundedCornerShape(17.dp),
+        color = MslDesignTokens.surfaceRaised,
+        border = BorderStroke(1.dp, MslDesignTokens.border),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(9.dp),
+        ) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MslDesignTokens.accentBright.copy(alpha = 0.12f),
+                modifier = Modifier.size(36.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(icon, contentDescription = null, tint = MslDesignTokens.accentBright, modifier = Modifier.size(20.dp))
+                }
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
+                Text(subtitle, color = MslDesignTokens.textMuted, fontSize = 9.sp, maxLines = 1)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MslProfileSettingRow(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 13.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(11.dp),
+    ) {
+        Surface(
+            modifier = Modifier.size(36.dp),
+            shape = RoundedCornerShape(11.dp),
+            color = MslDesignTokens.accentBright.copy(alpha = 0.12f),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = null, tint = MslDesignTokens.accentBright, modifier = Modifier.size(19.dp))
+            }
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, color = MslDesignTokens.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+            Text(subtitle, color = MslDesignTokens.textMuted, fontSize = 10.sp)
+        }
+        Icon(MaterialSymbols.AutoMirroredRounded.ArrowBack, contentDescription = null, tint = MslDesignTokens.textMuted, modifier = Modifier.size(17.dp))
+    }
+}
+
+@Composable
+private fun MslProfileSettingDivider() {
+    Box(Modifier.fillMaxWidth().padding(horizontal = 13.dp).height(1.dp).background(MslDesignTokens.border.copy(alpha = 0.75f)))
 }
 
 private fun updateProfileName(context: Context, name: String, fallback: MslFollowGraph.Profile?): MslCloudSync.ProfileSaveResult {

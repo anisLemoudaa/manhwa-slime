@@ -46,6 +46,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -75,6 +76,8 @@ import eu.kanade.presentation.util.Screen
 import eu.kanade.presentation.util.Tab
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.mslime.MslDesignTokens
+import eu.kanade.tachiyomi.mslime.MslSvgIcon
+import eu.kanade.tachiyomi.mslime.MslSvgIcons
 import eu.kanade.tachiyomi.mslime.MslBestReadersScreen
 import eu.kanade.tachiyomi.mslime.MslAchievementsScreen
 import eu.kanade.tachiyomi.mslime.MslFavoriteKind
@@ -126,6 +129,7 @@ object HomeScreen : Screen() {
         val scope = rememberCoroutineScope()
         var networkState by remember(context) { mutableStateOf(context.activeNetworkState()) }
         val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+        var sourceManagementVisible by rememberSaveable { mutableStateOf(false) }
 
         LaunchedEffect(context) {
             context.networkStateFlow().collect { networkState = it }
@@ -152,11 +156,13 @@ object HomeScreen : Screen() {
                             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                                 DrawerContent(
                                     current = tabNavigator.current,
+                                    sourceManagementSelected = sourceManagementVisible,
                                     favoriteCounts = MslFavoriteKind.entries.associateWith { kind ->
                                         favorites.items.count { it.kind == kind }
                                     },
                                     close = { scope.launch { drawerState.close() } },
                                     navigate = { destination ->
+                                        sourceManagementVisible = false
                                         tabNavigator.current = destination
                                         if (destination == DownloadedNovelsTab) downloadedRefreshEvents.tryEmit(Unit)
                                         scope.launch { drawerState.close() }
@@ -185,6 +191,10 @@ object HomeScreen : Screen() {
                                             navigator.push(MslAchievementsScreen())
                                         }
                                     },
+                                    openSourceManagement = {
+                                        sourceManagementVisible = true
+                                        scope.launch { drawerState.close() }
+                                    },
                                 )
                             }
                         }
@@ -197,7 +207,7 @@ object HomeScreen : Screen() {
                             ),
                             containerColor = MslDesignTokens.background,
                             topBar = {
-                                if (!CommunityReaderChromeState.readerVisible && tabNavigator.current == HomeDashboardTab) {
+                                if (!sourceManagementVisible && !CommunityReaderChromeState.readerVisible && tabNavigator.current == HomeDashboardTab) {
                                     RootTopBar(
                                         onOpenMenu = { scope.launch { drawerState.open() } },
                                         onOpenNotifications = { navigator.push(MslNotificationsScreen()) },
@@ -210,7 +220,10 @@ object HomeScreen : Screen() {
                                     current != ProfileTab &&
                                     isPrimaryDestination(current)
                                 ) {
-                                    MainBottomNavigationBar(current) { tabNavigator.current = it }
+                                    MainBottomNavigationBar(current) {
+                                        sourceManagementVisible = false
+                                        tabNavigator.current = it
+                                    }
                                 }
                             },
                         ) { contentPadding ->
@@ -228,7 +241,11 @@ object HomeScreen : Screen() {
                                 }
                                 Box(Modifier.weight(1f).fillMaxWidth()) {
                                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                                        HomeTabContent()
+                                        if (sourceManagementVisible) {
+                                            SourceManagementContent(onBack = { sourceManagementVisible = false })
+                                        } else {
+                                            HomeTabContent()
+                                        }
                                     }
                                 }
                             }
@@ -237,6 +254,7 @@ object HomeScreen : Screen() {
                 }
                 }
 
+                BackHandler(enabled = sourceManagementVisible) { sourceManagementVisible = false }
                 BackHandler(enabled = drawerState.isOpen) { scope.launch { drawerState.close() } }
                 BackHandler(enabled = !drawerState.isOpen && tabNavigator.current != HomeDashboardTab) {
                     tabNavigator.current = HomeDashboardTab
@@ -246,12 +264,14 @@ object HomeScreen : Screen() {
                 LaunchedEffect(Unit) {
                     launch {
                         librarySearchEvent.receiveAsFlow().collect { query ->
+                            sourceManagementVisible = false
                             goToLibraryTab()
                             LibraryTab.search(query)
                         }
                     }
                     launch {
                         openTabEvent.receiveAsFlow().collect { target ->
+                            sourceManagementVisible = false
                             tabNavigator.current = when (target) {
                                 Tab.Home -> HomeDashboardTab
                                 is Tab.Library -> LibraryTab
@@ -308,6 +328,7 @@ object HomeScreen : Screen() {
     @Composable
     private fun DrawerContent(
         current: cafe.adriel.voyager.navigator.tab.Tab,
+        sourceManagementSelected: Boolean,
         favoriteCounts: Map<MslFavoriteKind, Int>,
         close: () -> Unit,
         navigate: (cafe.adriel.voyager.navigator.tab.Tab) -> Unit,
@@ -315,6 +336,7 @@ object HomeScreen : Screen() {
         openWallet: () -> Unit,
         openBestReaders: () -> Unit,
         openAchievements: () -> Unit,
+        openSourceManagement: () -> Unit,
     ) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 18.dp)) {
             Row(
@@ -324,7 +346,7 @@ object HomeScreen : Screen() {
             ) {
                 Text("المزيد", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.ExtraBold, fontSize = 23.sp)
                 IconButton(onClick = close, modifier = Modifier.size(48.dp).semantics { contentDescription = "إغلاق القائمة" }) {
-                    Text("×", color = MslDesignTokens.textPrimary, fontSize = 28.sp)
+                    MslSvgIcon(MslSvgIcons.Close, "إغلاق القائمة", tint = MslDesignTokens.textPrimary, modifier = Modifier.size(22.dp))
                 }
             }
 
@@ -334,6 +356,7 @@ object HomeScreen : Screen() {
             DrawerItem("الروايات", MaterialSymbols.AutoMirroredRounded.ChromeReaderMode, current == NovelTab) { navigate(NovelTab) }
             DrawerItem("الروايات المحملة", MaterialSymbols.Rounded.Download, current == DownloadedNovelsTab) { navigate(DownloadedNovelsTab) }
             DrawerItem("روايات المجتمع", MaterialSymbols.Rounded.CollectionsBookmark, current == CommunityNovelTab) { navigate(CommunityNovelTab) }
+            DrawerItem("إدارة المصادر", MaterialSymbols.Rounded.Settings, sourceManagementSelected, onClick = openSourceManagement)
             HorizontalDivider(color = MslDesignTokens.border, modifier = Modifier.padding(vertical = 8.dp, horizontal = 8.dp))
             Text("المزيد", modifier = Modifier.padding(start = 14.dp, top = 4.dp, bottom = 6.dp), color = MslDesignTokens.textMuted, fontWeight = FontWeight.Bold, fontSize = 13.sp)
             DrawerItem("أفضل القراء", MaterialSymbols.Rounded.Person, false, onClick = openBestReaders)

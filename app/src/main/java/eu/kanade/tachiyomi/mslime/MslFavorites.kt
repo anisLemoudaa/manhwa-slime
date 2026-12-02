@@ -408,7 +408,7 @@ private fun FavoriteRow(item: MslFavoriteItem, onOpen: () -> Unit, onRemove: () 
                 Box(
                     modifier = Modifier.size(width = 58.dp, height = 78.dp).clip(RoundedCornerShape(10.dp)).background(MslDesignTokens.surfaceRaised),
                     contentAlignment = Alignment.Center,
-                ) { Text("✦", color = MslDesignTokens.accentBright, fontSize = 22.sp) }
+                ) { MslSvgIcon(MslSvgIcons.Collections, null, tint = MslDesignTokens.accentBright) }
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
@@ -419,7 +419,7 @@ private fun FavoriteRow(item: MslFavoriteItem, onOpen: () -> Unit, onRemove: () 
                 onClick = onRemove,
                 modifier = Modifier.size(48.dp).semantics { contentDescription = "إزالة ${item.title} من المفضلة" },
             ) {
-                Text("×", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                MslSvgIcon(MslSvgIcons.Close, "إزالة من المفضلة", tint = Color.White, modifier = Modifier.size(22.dp))
             }
         }
     }

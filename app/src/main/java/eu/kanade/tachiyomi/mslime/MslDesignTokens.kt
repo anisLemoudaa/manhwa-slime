@@ -8,50 +8,47 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 
-/**
- * Shared visual tokens for the Manhwa Slime reskin. The light palette is the brand default;
- * dark surfaces follow the active app color scheme while retaining the same blue/red identity.
- */
+/** Shared Manhwa Slime brand tokens: graphite surfaces, lime identity, and restrained blue/red details. */
 object MslDesignTokens {
     private val isDark: Boolean
         @Composable get() = MaterialTheme.colorScheme.background.luminance() < 0.5f
 
     val background: Color
-        @Composable get() = if (isDark) Color(0xFF101820) else Color(0xFFF3F5F8)
+        @Composable get() = if (isDark) Color(0xFF0A0F12) else Color(0xFFF3F6F0)
     val backgroundRaised: Color
-        @Composable get() = if (isDark) Color(0xFF17222E) else Color(0xFFFFFFFF)
+        @Composable get() = if (isDark) Color(0xFF11191E) else Color(0xFFFFFFFF)
     val surface: Color
-        @Composable get() = if (isDark) Color(0xFF1B2734) else Color(0xFFFFFFFF)
+        @Composable get() = if (isDark) Color(0xFF11191E) else Color(0xFFFFFFFF)
     val surfaceRaised: Color
-        @Composable get() = if (isDark) Color(0xFF223141) else Color(0xFFFFFFFF)
+        @Composable get() = if (isDark) Color(0xFF172229) else Color(0xFFFAFCF8)
     val surfaceHighest: Color
-        @Composable get() = if (isDark) Color(0xFF2A3A4B) else Color(0xFFF8FAFC)
+        @Composable get() = if (isDark) Color(0xFF202E36) else Color(0xFFEDF2E9)
     val border: Color
-        @Composable get() = if (isDark) Color(0xFF3C4B5A) else Color(0xFFD8E1EC)
+        @Composable get() = if (isDark) Color(0xFF29363B) else Color(0xFFD8E2D4)
 
-    val accent = Color(0xFF2B7BEA)
+    val accent = Color(0xFFB9E653)
     val accentBright: Color
-        @Composable get() = if (isDark) Color(0xFF8DBBFA) else Color(0xFF2B7BEA)
-    val accentBlue = Color(0xFF2B7BEA)
-    val cyan = Color(0xFF4D9DF5)
-    val rose = Color(0xFFEF777F)
-    val gold = Color(0xFFD6A43A)
-    val success = Color(0xFF25876C)
+        @Composable get() = if (isDark) Color(0xFFD1F47A) else Color(0xFF55751C)
+    val accentBlue = Color(0xFF56AFCF)
+    val cyan = Color(0xFF67C8D5)
+    val rose = Color(0xFFE9828E)
+    val gold = Color(0xFFD7AE4A)
+    val success = Color(0xFF52AD78)
     val warning = Color(0xFFB87512)
     val danger = Color(0xFFCA4651)
 
     val textPrimary: Color
-        @Composable get() = if (isDark) Color(0xFFF2F6FA) else Color(0xFF253142)
+        @Composable get() = if (isDark) Color(0xFFF1F5EF) else Color(0xFF202A22)
     val textSecondary: Color
-        @Composable get() = if (isDark) Color(0xFFC0CAD4) else Color(0xFF526174)
+        @Composable get() = if (isDark) Color(0xFFBDC9C2) else Color(0xFF526052)
     val textMuted: Color
-        @Composable get() = if (isDark) Color(0xFF96A4B3) else Color(0xFF748397)
+        @Composable get() = if (isDark) Color(0xFF91A099) else Color(0xFF748174)
 
     val accentGradient: Brush
-        @Composable get() = Brush.horizontalGradient(listOf(Color(0xFF2B7BEA), Color(0xFF8DBBFA)))
+        @Composable get() = Brush.horizontalGradient(listOf(Color(0xFF9FCB3E), Color(0xFFD0F47A)))
     val heroGradient: Brush
         @Composable get() = Brush.verticalGradient(
-            listOf(Color.Transparent, background.copy(alpha = 0.12f), background),
+            listOf(Color.Transparent, background.copy(alpha = 0.16f), background),
         )
     val cardGradient: Brush
         @Composable get() = Brush.linearGradient(listOf(surfaceRaised, surface))

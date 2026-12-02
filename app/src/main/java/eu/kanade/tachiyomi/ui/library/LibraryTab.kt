@@ -74,6 +74,9 @@ import eu.kanade.presentation.more.onboarding.GETTING_STARTED_URL
 import eu.kanade.presentation.util.Tab
 import eu.kanade.tachiyomi.mslime.CommunityNovelOpenScreen
 import eu.kanade.tachiyomi.mslime.MslDesignTokens
+import eu.kanade.tachiyomi.mslime.MslMetric
+import eu.kanade.tachiyomi.mslime.MslMetricRow
+import eu.kanade.tachiyomi.mslime.MslPageIntro
 import eu.kanade.tachiyomi.mslime.MslFavoriteKind
 import eu.kanade.tachiyomi.mslime.MslFavorites
 import eu.kanade.tachiyomi.mslime.MslAuth
@@ -224,6 +227,19 @@ data object LibraryTab : Tab {
                 }
                 else -> {
                     Column(Modifier.fillMaxSize().padding(contentPadding)) {
+                        MslPageIntro(
+                            eyebrow = "مجموعتك الخاصة",
+                            title = "المكتبة",
+                            subtitle = "كل أعمالك المحفوظة في مكان واحد.",
+                        )
+                        MslMetricRow(
+                            listOf(
+                                MslMetric(state.libraryData.favorites.size.toString(), "مانهوا"),
+                                MslMetric(favorites.items.count { it.kind == MslFavoriteKind.NOVEL }.toString(), "رواية"),
+                                MslMetric(favorites.items.count { it.kind == MslFavoriteKind.COMMUNITY }.toString(), "روايات المجتمع"),
+                            ),
+                            modifier = Modifier.padding(bottom = 10.dp),
+                        )
                         LibraryTypeFilterRow(
                             selected = unifiedLibraryType,
                             enabled = !state.selectionMode,

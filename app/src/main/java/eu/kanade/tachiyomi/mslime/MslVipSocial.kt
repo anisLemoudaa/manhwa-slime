@@ -124,40 +124,6 @@ object MslVip {
     }
 }
 
-data class MslDailyRewardResult(
-    val success: Boolean,
-    val claimed: Boolean,
-    val alreadyClaimed: Boolean,
-    val day: Int,
-    val reward: Int,
-    val balance: Int?,
-)
-
-object MslDailyRewards {
-    val rewards = listOf(30, 45, 60, 90, 120, 165, 200)
-
-    fun claim(context: Context): MslDailyRewardResult? {
-        return try {
-            val token = MslSupabase.token(context) ?: return null
-            val response = MslSupabase.call("POST", "/rest/v1/rpc/claim_daily_login_reward", "{}", token)
-            if (response.first !in 200..299) return null
-            val json = JSONObject(response.second)
-            MslDailyRewardResult(
-                success = json.optBoolean("success"),
-                claimed = json.optBoolean("claimed"),
-                alreadyClaimed = json.optBoolean("already_claimed"),
-                day = json.optInt("day", 0),
-                reward = json.optInt("reward", 0),
-                balance = json.optInt("balance", -1).takeIf { it >= 0 },
-            ).also { result ->
-                if (result.balance != null) MslWallet.updateBalance(result.balance)
-            }
-        } catch (_: Exception) {
-            null
-        }
-    }
-}
-
 data class MslSocialMetrics(
     val average: Double,
     val ratingCount: Int,
@@ -268,11 +234,11 @@ fun MslSocialStats(titleKey: String) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("قيّم هذا العنوان:", color = MslDesignTokens.textSecondary, style = MaterialTheme.typography.labelMedium)
                 (1..5).forEach { value ->
-                    Text(
-                        text = if (value <= (metrics?.myRating ?: 0)) "★" else "☆",
-                        color = Color(0xFFFFC857),
-                        fontSize = 25.sp,
-                        modifier = Modifier.clickable {
+                    MslSvgIcon(
+                        if (value <= (metrics?.myRating ?: 0)) MslSvgIcons.Star else MslSvgIcons.StarOutline,
+                        "تقييم $value من 5 نجوم",
+                        tint = Color(0xFFFFC857),
+                        modifier = Modifier.size(25.dp).clickable {
                             scope.launch {
                                 val updated = withContext(Dispatchers.IO) { MslSocial.rate(context, titleKey, value) }
                                 if (updated != null) {
@@ -288,61 +254,6 @@ fun MslSocialStats(titleKey: String) {
             }
             Text("المشاهدات: مرة واحدة لكل حساب في اليوم؛ التقييم من مستخدمي التطبيق فقط.", color = MslDesignTokens.textMuted, style = MaterialTheme.typography.labelSmall)
             if (message.isNotBlank()) Text(message, color = MslDesignTokens.textSecondary, style = MaterialTheme.typography.labelSmall)
-        }
-    }
-}
-
-@Composable
-fun MslDailyRewardCard() {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var loading by remember { mutableStateOf(true) }
-    var result by remember { mutableStateOf<MslDailyRewardResult?>(null) }
-    var message by remember { mutableStateOf("") }
-
-    LaunchedEffect(context) {
-        loading = true
-        result = withContext(Dispatchers.IO) { MslDailyRewards.claim(context) }
-        loading = false
-        message = when {
-            result?.claimed == true -> "مكافأة اليوم ${result?.day}: +${result?.reward} عملة"
-            result?.alreadyClaimed == true -> "استلمت مكافأة اليوم ${result?.day} بالفعل"
-            else -> "تعذّر التحقق من مكافأة الدخول"
-        }
-    }
-
-    Card(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-        shape = MslDesignTokens.cardShape,
-        colors = CardDefaults.cardColors(containerColor = MslDesignTokens.surfaceRaised),
-        border = BorderStroke(1.dp, MslDesignTokens.border),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(14.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text("مكافأة الدخول اليومية", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Bold)
-                Text("30 • 45 • 60 • 90 • 120 • 165 • 200 عملة", color = MslDesignTokens.textSecondary, style = MaterialTheme.typography.labelSmall)
-                Text(if (loading) "جارٍ التحقق…" else message, color = MslDesignTokens.accentBright, style = MaterialTheme.typography.bodySmall)
-            }
-            if (loading) {
-                CircularProgressIndicator(modifier = Modifier.size(22.dp), color = MslDesignTokens.accentBright)
-            } else if (result == null) {
-                TextButton(onClick = {
-                    scope.launch {
-                        loading = true
-                        result = withContext(Dispatchers.IO) { MslDailyRewards.claim(context) }
-                        loading = false
-                        message = when {
-                            result?.claimed == true -> "مكافأة اليوم ${result?.day}: +${result?.reward} عملة"
-                            result?.alreadyClaimed == true -> "استلمت مكافأة اليوم ${result?.day} بالفعل"
-                            else -> "تعذّر التحقق؛ حاول لاحقًا"
-                        }
-                    }
-                }) { Text("إعادة المحاولة", color = MslDesignTokens.accentBright) }
-            }
         }
     }
 }
@@ -368,12 +279,18 @@ class MslVipScreen : Screen {
         var busy by remember { mutableStateOf(false) }
         var message by remember { mutableStateOf("") }
 
-        LaunchedEffect(context) {
+        suspend fun reloadVipData() {
             loading = true
-            status = withContext(Dispatchers.IO) { MslVip.refresh(context) }
-            balance = withContext(Dispatchers.IO) { MslWallet.refresh(context) }
-            loading = false
+            message = ""
+            try {
+                status = withContext(Dispatchers.IO) { MslVip.refresh(context) }
+                balance = withContext(Dispatchers.IO) { MslWallet.refresh(context) }
+            } finally {
+                loading = false
+            }
         }
+
+        LaunchedEffect(context) { reloadVipData() }
 
         Scaffold(
             topBar = {
@@ -396,7 +313,7 @@ class MslVipScreen : Screen {
                     border = BorderStroke(1.dp, MslDesignTokens.accent.copy(alpha = 0.5f)),
                 ) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(if (status?.active == true) "👑 عضويتك نشطة" else "ارتقِ إلى VIP", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MslDesignTokens.accentBright)
+                        Text(if (status?.active == true) "عضويتك نشطة" else "ارتقِ إلى VIP", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MslDesignTokens.accentBright)
                         Text(
                             when {
                                 loading -> "جارٍ التحقق من العضوية…"
@@ -410,12 +327,21 @@ class MslVipScreen : Screen {
                         Text("الرصيد: ${balance?.let { "$it عملة" } ?: "—"}", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.SemiBold)
                     }
                 }
+                if (!loading && status == null) {
+                    OutlinedButton(
+                        onClick = { scope.launch { reloadVipData() } },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !busy,
+                    ) {
+                        Text("إعادة التحقق من العضوية")
+                    }
+                }
 
                 Text("مزايا VIP", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 Text("فتح جميع الفصول طوال فترة العضوية • شارة VIP بجانب الاسم والتعليقات • تنزيل الفصول بلا عملات • تجاوز الإعلانات المعروضة • تثبيت أحدث تعليق لك على العنوان.", color = MslDesignTokens.textSecondary)
                 Text("الأسعار تُخصم من رصيد العملات: شهر واحد 1000، ستة أشهر 5000، مدى الحياة 10000.", color = MslDesignTokens.textMuted, style = MaterialTheme.typography.labelSmall)
 
-                Text("اختر باقتك", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Text("اختر مدة عضويتك", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 vipPlans.forEach { plan ->
                     val alreadyLifetime = status?.active == true && status?.plan == "lifetime"
                     OutlinedButton(
@@ -435,7 +361,6 @@ class MslVipScreen : Screen {
                         }
                     }
                 }
-                Text("المكافآت الأسبوعية: ${MslDailyRewards.rewards.joinToString(" • ")} عملة، ثم تعود إلى اليوم الأول.", color = MslDesignTokens.textMuted, style = MaterialTheme.typography.labelSmall)
                 if (!MslWallet.enabled) Text("المحفظة غير متاحة في هذا البناء.", color = MaterialTheme.colorScheme.error)
                 if (message.isNotBlank()) Text(message, color = MslDesignTokens.textSecondary)
             }

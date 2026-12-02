@@ -11,6 +11,7 @@ import eu.kanade.presentation.browse.components.GlobalSearchLoadingResultItem
 import eu.kanade.presentation.browse.components.GlobalSearchResultItem
 import eu.kanade.presentation.browse.components.GlobalSearchToolbar
 import eu.kanade.tachiyomi.source.Source
+import eu.kanade.tachiyomi.mslime.MslPageIntro
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.SearchItemResult
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.SearchViewModel
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.SourceFilter
@@ -73,6 +74,13 @@ internal fun GlobalSearchContent(
     LazyColumn(
         contentPadding = contentPadding,
     ) {
+        item(key = "global-search-intro") {
+            MslPageIntro(
+                eyebrow = "بحث موحّد",
+                title = "ابحث عن عمل",
+                subtitle = "ابحث في مصادر المانهوا والروايات.",
+            )
+        }
         items.forEach { (source, result) ->
             item(key = source.id) {
                 GlobalSearchResultItem(

@@ -270,12 +270,24 @@ object CommunityNovelApi {
         return MslSupabase.call("POST", "/rest/v1/community_reading_progress?on_conflict=user_id,novel_id", body.toString(), tok, "resolution=merge-duplicates,return=minimal").first in 200..299
     }
 
-    fun toggleAuthorFollow(ctx: Context, authorId: String, follow: Boolean): Boolean {
+    fun isFollowingAuthor(ctx: Context, authorId: String): Boolean? = runCatching {
+        val currentUserId = uid(ctx).takeIf(String::isNotBlank) ?: return null
+        val rows = get(
+            ctx,
+            "/rest/v1/community_author_follows?select=author_id&follower_id=eq.$currentUserId&author_id=eq.$authorId&limit=1",
+        ) ?: return null
+        rows.length() > 0
+    }.getOrNull()
+
+    fun toggleAuthorFollow(ctx: Context, authorId: String, follow: Boolean): Boolean = runCatching {
         val tok = token(ctx) ?: return false
-        return if (follow) {
-            MslSupabase.call("POST", "/rest/v1/community_author_follows", JSONObject().put("follower_id", uid(ctx)).put("author_id", authorId).toString(), tok, "resolution=ignore-duplicates,return=minimal").first in 200..299
-        } else MslSupabase.call("DELETE", "/rest/v1/community_author_follows?follower_id=eq.${uid(ctx)}&author_id=eq.$authorId", null, tok).first in 200..299
-    }
+        val currentUserId = uid(ctx).takeIf(String::isNotBlank) ?: return false
+        if (follow) {
+            MslSupabase.call("POST", "/rest/v1/community_author_follows", JSONObject().put("follower_id", currentUserId).put("author_id", authorId).toString(), tok, "resolution=ignore-duplicates,return=minimal").first in 200..299
+        } else {
+            MslSupabase.call("DELETE", "/rest/v1/community_author_follows?follower_id=eq.$currentUserId&author_id=eq.$authorId", null, tok).first in 200..299
+        }
+    }.getOrDefault(false)
 
     fun reportNovel(ctx: Context, novelId: String, reason: String = "other", description: String = ""): Result<Unit> = runCatching {
         val tok = token(ctx) ?: error("تعذّر إنشاء جلسة للإبلاغ؛ سجّل الدخول ثم أعد المحاولة.")

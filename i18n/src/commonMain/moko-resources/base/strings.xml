@@ -1117,11 +1117,11 @@
     <!-- Manhwa Slime coin wallet -->
     <string name="coin_wallet_title">Gold coins</string>
     <string name="coin_store_button">Store</string>
-    <string name="coin_store_title">Gold Coin Store</string>
-    <string name="coin_store_choose_method">Choose how to get coins.</string>
+    <string name="coin_store_title">Get Gold Coins</string>
+    <string name="coin_store_choose_method">Watch a rewarded ad to get coins.</string>
     <string name="coin_balance_current">Your balance: %1$d coins</string>
     <string name="coin_balance_unavailable">Your balance is unavailable while disconnected from the server.</string>
-    <string name="coin_reward_description">Complete a rewarded ad to get 15 coins. Coins are added only after Google server verification.</string>
+    <string name="coin_reward_description">Complete a rewarded ad to get 15 coins. Coins are added only after server verification.</string>
     <string name="coin_reward_unlimited">No app-imposed daily limit; ad availability may be limited by the ad network.</string>
     <string name="coin_reward_watch">Watch ad +15</string>
     <string name="coin_reward_checking">Verifying…</string>
@@ -1131,9 +1131,6 @@
     <string name="coin_reward_no_ad">No ad is available right now. Please try again later.</string>
     <string name="coin_reward_start_error">Could not create a reward request. Check the database configuration and connection.</string>
     <string name="coin_reward_checking_server">Ad completed; verifying the reward with the server…</string>
-    <string name="coin_play_title">Google Play purchase packs</string>
-    <string name="coin_play_products_missing">Publish products gold_coins_15 / 40 / 90 / 200 in Play Console.</string>
-    <string name="coin_pack_price">%1$d coins — %2$s</string>
     <string name="coin_close">Close</string>
     <string name="coin_download_button">Download · 1 coin</string>
     <string name="coin_download_saving">Saving…</string>
@@ -1146,21 +1143,6 @@
     <string name="coin_reader_next">Next ›</string>
     <string name="coin_chapter_missing">Chapter not found.</string>
     <string name="coin_chapter_load_failed">Could not load chapter.</string>
-    <string name="coin_purchase_pending">Google Play purchase is pending; coins will be added only after it completes.</string>
-    <string name="coin_purchase_canceled">Purchase canceled.</string>
-    <string name="coin_purchase_failed">Purchase was not completed (%1$d).</string>
-    <string name="coin_purchase_verifying">Payment received; verifying the Google Play receipt on the server…</string>
-    <string name="coin_purchase_verified">Purchase verified and coins added.</string>
-    <string name="coin_purchase_retry">Could not verify now; the purchase will be checked again when you reopen the store.</string>
-    <string name="coin_purchase_unavailable">This product is currently unavailable in Google Play.</string>
-    <string name="coin_purchase_account_error">Could not identify your account. Reopen the store and try again.</string>
-    <string name="coin_purchase_opening">Opening Google Play…</string>
-    <string name="coin_purchase_start_failed">Could not start purchase (%1$d).</string>
-    <string name="coin_billing_products_failed">Could not load products from Google Play (%1$d).</string>
-    <string name="coin_billing_empty">Add the four gold coin products in Play Console and try again.</string>
-    <string name="coin_billing_connect_failed">Could not connect to Google Play Billing (%1$d).</string>
-    <string name="coin_billing_disconnected">Google Play Billing disconnected.</string>
-    <string name="coin_store_disabled">The store is disabled until the coin database is configured.</string>
     <string name="coin_virtual_notice">Gold Coins are virtual in-app credits with no cash value; they cannot be withdrawn.</string>
     <string name="coin_privacy_options">Ad privacy options</string>
     <string name="coin_privacy_options_description">Manage your ad privacy choices.</string>
@@ -1170,7 +1152,7 @@
     <string name="coin_transactions_unavailable">Could not load history from the wallet service. Check the connection and database setup.</string>
     <string name="coin_transactions_empty">There are no transactions recorded for this account yet.</string>
     <string name="coin_transaction_ad_reward">Ad viewing reward</string>
-    <string name="coin_transaction_purchase">Google Play coin purchase</string>
+    <string name="coin_transaction_purchase">Legacy coin purchase</string>
     <string name="coin_transaction_download">Chapter download</string>
     <string name="coin_transaction_refund">Download refund</string>
     <string name="coin_transaction_other">Other transaction</string>

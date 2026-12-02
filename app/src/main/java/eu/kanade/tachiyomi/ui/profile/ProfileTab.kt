@@ -97,6 +97,8 @@ import eu.kanade.tachiyomi.mslime.MslAchievementsScreen
 import eu.kanade.tachiyomi.mslime.MslCloudSync
 import eu.kanade.tachiyomi.mslime.MslDesignTokens
 import eu.kanade.tachiyomi.mslime.MslShopScreen
+import eu.kanade.tachiyomi.mslime.MslSvgIcon
+import eu.kanade.tachiyomi.mslime.MslSvgIcons
 import eu.kanade.tachiyomi.mslime.MslSupabase
 import eu.kanade.tachiyomi.mslime.MslWalletScreen
 import eu.kanade.tachiyomi.novel.NovelHistoryEntry
@@ -459,168 +461,6 @@ private fun UnifiedHistorySection(
         }
 
         Spacer(modifier = Modifier.height(16.dp))
-    }
-}
-
-private data class UnifiedReadingItem(
-    val title: String,
-    val chapter: String,
-    val timestamp: Long,
-    val type: String,
-    val coverUrl: String? = null,
-    val mangaCover: tachiyomi.domain.manga.model.MangaCover? = null,
-)
-
-private fun unifiedHistoryDate(timestamp: Long): String {
-    return runCatching {
-        SimpleDateFormat(
-            "yyyy/MM/dd HH:mm",
-            Locale.getDefault(),
-        ).format(Date(timestamp))
-    }.getOrDefault("")
-}
-
-@Composable
-private fun UnifiedReadingHistorySection(
-    historyState: HistoryViewModel.State,
-    novelHistory: List<NovelHistoryEntry>,
-) {
-    val mangaItems = historyState.list.orEmpty().mapNotNull { model ->
-        val history = (model as? HistoryUiModel.Item)?.item
-            ?: return@mapNotNull null
-
-        UnifiedReadingItem(
-            title = history.title,
-            chapter = if (history.chapterNumber >= 0) {
-                "الفصل ${history.chapterNumber}"
-            } else {
-                "آخر قراءة"
-            },
-            timestamp = history.readAt?.time ?: 0L,
-            type = "مانغا",
-            mangaCover = history.coverData,
-        )
-    }
-
-    val novelItems = novelHistory.map { entry ->
-        UnifiedReadingItem(
-            title = entry.novelTitle,
-            chapter = "الفصل: ${entry.chapterName}",
-            timestamp = entry.readAt,
-            type = "رواية",
-            coverUrl = entry.cover,
-        )
-    }
-
-    val items = (mangaItems + novelItems)
-        .filter { it.timestamp > 0L }
-        .sortedByDescending { it.timestamp }
-        .take(15)
-
-    if (items.isEmpty()) return
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp),
-    ) {
-        Text(
-            text = "📖 سجل القراءة",
-            fontFamily = eu.kanade.tachiyomi.mslime.MslDisplayFont,
-            fontSize = 22.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(bottom = 10.dp),
-        )
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp),
-        ) {
-            Column {
-                items.forEachIndexed { index, item ->
-                    if (index > 0) {
-                        Spacer(
-                            Modifier
-                                .fillMaxWidth()
-                                .height(1.dp)
-                                .background(
-                                    MaterialTheme.colorScheme.surfaceVariant,
-                                ),
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        when {
-                            item.mangaCover != null -> {
-                                eu.kanade.presentation.manga.components.MangaCover.Book(
-                                    modifier = Modifier.size(
-                                        width = 48.dp,
-                                        height = 68.dp,
-                                    ),
-                                    data = item.mangaCover,
-                                    onClick = {},
-                                )
-                            }
-
-                            else -> {
-                                Box(
-                                    modifier = Modifier
-                                        .size(
-                                            width = 48.dp,
-                                            height = 68.dp,
-                                        )
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(
-                                            MaterialTheme.colorScheme
-                                                .secondaryContainer,
-                                        ),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        text = "📖",
-                                        fontSize = 22.sp,
-                                    )
-                                }
-                            }
-                        }
-
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(start = 12.dp),
-                        ) {
-                            Text(
-                                text = item.title,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-
-                            Text(
-                                text = "${item.type} • ${item.chapter}",
-                                color = MaterialTheme.colorScheme.primary,
-                                style = MaterialTheme.typography.bodySmall,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-
-                            Text(
-                                text = unifiedHistoryDate(item.timestamp),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        Spacer(Modifier.height(16.dp))
     }
 }
 
@@ -1026,7 +866,7 @@ data object ProfileTab : Tab {
                         },
                     )
                     ProfileStatTile(
-                        "المتابَعون",
+                        "أتابعهم",
                         socialProfile?.followingCount?.toString() ?: "—",
                         MslDesignTokens.cyan,
                         Modifier.weight(1f).clickable {

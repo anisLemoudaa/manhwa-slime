@@ -59,7 +59,7 @@ import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.util.Tab
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.mslime.MslDesignTokens
-import eu.kanade.tachiyomi.mslime.MslReadingTasks
+import eu.kanade.tachiyomi.mslime.MslPageIntro
 import eu.kanade.tachiyomi.mslime.MslSupabase
 import eu.kanade.tachiyomi.mslime.MslWallet
 import eu.kanade.tachiyomi.mslime.MslVipScreen
@@ -145,6 +145,11 @@ private fun HomeDashboardContent() {
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 16.dp),
     ) {
+        MslPageIntro(
+            eyebrow = "مرحباً بعودتك",
+            title = "ماذا ستقرأ اليوم؟",
+            subtitle = "عالمك من المانهوا والروايات في مكان واحد.",
+        )
         HomeHeroCard(
             title = heroTitle ?: "اكتشف عناوين جديدة",
             subtitle = heroSubtitle,
@@ -209,8 +214,6 @@ private fun HomeDashboardContent() {
                         }
                     },
                 )
-                eu.kanade.tachiyomi.mslime.MslDailyRewardCard()
-                MslReadingTasksCard()
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     DashboardShortcut("المكتبة", MaterialSymbols.Rounded.CollectionsBookmark, Modifier.weight(1f)) { tabNavigator.current = LibraryTab }
                     DashboardShortcut("اكتشف", MaterialSymbols.Rounded.Explore, Modifier.weight(1f)) { tabNavigator.current = BrowseTab }
@@ -268,105 +271,6 @@ private fun HomeDashboardContent() {
 }
 
 @Composable
-private fun MslReadingTasksCard() {
-    if (!MslWallet.enabled) return
-    val context = LocalContext.current
-    if (MslSupabase.uid(context).isBlank()) return
-    val scope = rememberCoroutineScope()
-    val refreshVersion by MslReadingTasks.refreshVersion.collectAsStateWithLifecycle()
-    var snapshot by remember { mutableStateOf<MslReadingTasks.Snapshot?>(null) }
-    var claimingTaskId by remember { mutableStateOf<String?>(null) }
-    var loadFailed by remember { mutableStateOf(false) }
-    var claimFailed by remember { mutableStateOf(false) }
-
-    LaunchedEffect(context, refreshVersion) {
-        val loaded = withContext(Dispatchers.IO) { MslReadingTasks.load(context) }
-        snapshot = loaded
-        loadFailed = loaded == null
-    }
-
-    val current = snapshot
-    if (current == null) {
-        if (!loadFailed) return
-        Card(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-            shape = MslDesignTokens.cardShape,
-            colors = CardDefaults.cardColors(containerColor = MslDesignTokens.surface),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("تعذر تحميل مهام اليوم؛ تحقق من اتصال الإنترنت.", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                TextButton(onClick = MslReadingTasks::invalidate) { Text("إعادة المحاولة") }
-            }
-        }
-        return
-    }
-    if (current.tasks.isEmpty()) return
-    Card(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-        shape = MslDesignTokens.cardShape,
-        colors = CardDefaults.cardColors(containerColor = MslDesignTokens.surface),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Text("مهام القراءة اليومية", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            if (claimFailed) {
-                Text("تعذر استلام المكافأة؛ تحقق من الاتصال ثم أعد المحاولة.", color = MslDesignTokens.warning, style = MaterialTheme.typography.bodySmall)
-            }
-            current.tasks.forEach { task ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(task.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            task.description.ifBlank { "أكمل القراءة لتحصل على عملات." },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MslDesignTokens.textSecondary,
-                        )
-                        Text(
-                            "${task.progress}/${task.targetCount} فصول · ${task.rewardCoins} عملة",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MslDesignTokens.accentBright,
-                        )
-                    }
-                    when {
-                        task.claimed -> Text("تم الاستلام", color = MslDesignTokens.textMuted, style = MaterialTheme.typography.labelMedium)
-                        task.claimable -> TextButton(
-                            enabled = claimingTaskId == null,
-                            onClick = {
-                                claimingTaskId = task.id
-                                claimFailed = false
-                                // The RPC chooses the configured amount and is idempotent per user/day.
-                                scope.launch {
-                                    val result = withContext(Dispatchers.IO) { MslReadingTasks.claim(context, task.id) }
-                                    if (result != null) {
-                                        if (result.claimed || result.alreadyClaimed) {
-                                            snapshot = snapshot?.let { value ->
-                                                value.copy(tasks = value.tasks.map { item ->
-                                                    if (item.id == task.id) item.copy(claimed = true, claimable = false) else item
-                                                })
-                                            }
-                                        }
-                                        withContext(Dispatchers.IO) { MslWallet.refresh(context) }
-                                    } else {
-                                        claimFailed = true
-                                    }
-                                    claimingTaskId = null
-                                }
-                            },
-                        ) { Text("استلام") }
-                        else -> Text("قيد التقدم", color = MslDesignTokens.textMuted, style = MaterialTheme.typography.labelMedium)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun HomeHeroCard(
     title: String,
     subtitle: String,
@@ -375,32 +279,108 @@ private fun HomeHeroCard(
     onClick: () -> Unit,
 ) {
     Surface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).height(104.dp).clickable(onClick = onClick),
-        shape = RoundedCornerShape(18.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 5.dp)
+            .height(178.dp)
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(23.dp),
         color = MslDesignTokens.surface,
-        border = androidx.compose.foundation.BorderStroke(1.dp, MslDesignTokens.border),
-        shadowElevation = 2.dp,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MslDesignTokens.accent.copy(alpha = 0.22f)),
+        shadowElevation = 3.dp,
     ) {
-        Row(
-            modifier = Modifier.fillMaxSize().padding(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.linearGradient(
+                        listOf(Color(0xFF1E3024), Color(0xFF14231F), Color(0xFF16222B)),
+                    ),
+                ),
         ) {
-            if (cover != null) {
-                MangaCover.Book(data = cover, modifier = Modifier.width(60.dp).height(84.dp), contentDescription = title, shape = RoundedCornerShape(8.dp))
-            } else {
-                Box(
-                    Modifier.width(60.dp).height(84.dp).clip(RoundedCornerShape(8.dp)).background(MslDesignTokens.accent.copy(alpha = 0.12f)),
-                    contentAlignment = Alignment.Center,
+            Box(
+                Modifier
+                    .size(220.dp)
+                    .align(Alignment.TopEnd)
+                    .background(
+                        Brush.radialGradient(
+                            listOf(MslDesignTokens.accent.copy(alpha = 0.18f), Color.Transparent),
+                        ),
+                    ),
+            )
+            Column(
+                Modifier
+                    .fillMaxWidth(0.65f)
+                    .align(Alignment.CenterStart)
+                    .padding(start = 16.dp, end = 4.dp, top = 14.dp, bottom = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = MslDesignTokens.accent.copy(alpha = 0.12f),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, MslDesignTokens.accent.copy(alpha = 0.22f)),
                 ) {
-                    Icon(MaterialSymbols.Rounded.Explore, contentDescription = null, tint = MslDesignTokens.accentBright)
+                    Text(
+                        if (cover == null) "اكتشاف اليوم" else "اختيار اليوم",
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                        color = MslDesignTokens.accentBright,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                Text(
+                    title,
+                    color = Color.White,
+                    fontSize = 17.sp,
+                    lineHeight = 23.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    subtitle,
+                    color = Color(0xFFBDC9C2),
+                    fontSize = 10.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Surface(
+                    shape = RoundedCornerShape(11.dp),
+                    color = MslDesignTokens.accent,
+                ) {
+                    Text(
+                        actionLabel,
+                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+                        color = Color(0xFF17200D),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
                 }
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(if (cover == null) "اكتشف عناوين جديدة" else "تابع القراءة", color = MslDesignTokens.accentBright, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                Text(title, color = MslDesignTokens.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(subtitle, color = MslDesignTokens.textSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(actionLabel, color = MslDesignTokens.accentBright, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            if (cover != null) {
+                MangaCover.Book(
+                    data = cover,
+                    modifier = Modifier
+                        .width(112.dp)
+                        .height(160.dp)
+                        .align(Alignment.CenterEnd)
+                        .padding(end = 8.dp),
+                    contentDescription = title,
+                    shape = RoundedCornerShape(12.dp),
+                )
+            } else {
+                Box(
+                    Modifier
+                        .width(112.dp)
+                        .height(160.dp)
+                        .align(Alignment.CenterEnd)
+                        .padding(end = 8.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MslDesignTokens.accent.copy(alpha = 0.1f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(MaterialSymbols.Rounded.Explore, contentDescription = null, tint = MslDesignTokens.accentBright, modifier = Modifier.size(44.dp))
+                }
             }
         }
     }

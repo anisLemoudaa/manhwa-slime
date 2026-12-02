@@ -10,6 +10,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -22,6 +23,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,6 +34,7 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.util.Screen
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.ArrowBack
@@ -48,16 +51,18 @@ class MslWalletScreen(private val openEarnOnOpen: Boolean = false) : Screen() {
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         val context = LocalContext.current
+        val scope = rememberCoroutineScope()
         var transactions by remember { mutableStateOf<List<MslWallet.CoinTransaction>?>(null) }
         var loading by remember { mutableStateOf(MslWallet.enabled) }
 
-        LaunchedEffect(context) {
-            if (MslWallet.enabled) {
-                loading = true
-                transactions = withContext(Dispatchers.IO) { MslWallet.transactions(context) }
-                loading = false
-            }
+        suspend fun reloadTransactions() {
+            if (!MslWallet.enabled) return
+            loading = true
+            transactions = withContext(Dispatchers.IO) { MslWallet.transactions(context) }
+            loading = false
         }
+
+        LaunchedEffect(context) { reloadTransactions() }
 
         Scaffold(
             topBar = {
@@ -80,8 +85,13 @@ class MslWalletScreen(private val openEarnOnOpen: Boolean = false) : Screen() {
                     .verticalScroll(rememberScrollState())
                     .padding(contentPadding)
                     .padding(bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                MslPageIntro(
+                    eyebrow = "رصيدك",
+                    title = "المحفظة",
+                    subtitle = "إدارة العملات وسجل العمليات.",
+                )
                 if (MslWallet.enabled) {
                     MslCoinWalletHeader(openStoreInitially = openEarnOnOpen)
                 } else {
@@ -92,16 +102,14 @@ class MslWalletScreen(private val openEarnOnOpen: Boolean = false) : Screen() {
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Text(
-                        text = stringResource(MR.strings.coin_transactions_title),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MslDesignTokens.textPrimary,
-                    )
+                    MslSectionHeading(stringResource(MR.strings.coin_transactions_title))
                     when {
                         !MslWallet.enabled -> StatusCard(stringResource(MR.strings.coin_transactions_unavailable))
                         loading -> StatusCard(stringResource(MR.strings.coin_transactions_loading))
-                        transactions == null -> StatusCard(stringResource(MR.strings.coin_transactions_unavailable))
+                        transactions == null -> StatusCard(
+                            stringResource(MR.strings.coin_transactions_unavailable),
+                            onRetry = { scope.launch { reloadTransactions() } },
+                        )
                         transactions!!.isEmpty() -> StatusCard(stringResource(MR.strings.coin_transactions_empty))
                         else -> transactions!!.forEach { transaction ->
                             WalletTransactionRow(transaction)
@@ -114,18 +122,25 @@ class MslWalletScreen(private val openEarnOnOpen: Boolean = false) : Screen() {
 }
 
 @Composable
-private fun StatusCard(message: String) {
+private fun StatusCard(message: String, onRetry: (() -> Unit)? = null) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = MslDesignTokens.cardShape,
         colors = CardDefaults.cardColors(containerColor = MslDesignTokens.surface),
     ) {
-        Text(
-            text = message,
-            modifier = Modifier.padding(18.dp),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MslDesignTokens.textSecondary,
-        )
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MslDesignTokens.textSecondary,
+            )
+            if (onRetry != null) {
+                Button(onClick = onRetry) { Text("إعادة المحاولة") }
+            }
+        }
     }
 }
 
@@ -142,7 +157,10 @@ private fun WalletTransactionRow(transaction: MslWallet.CoinTransaction) {
             "lifetime" -> "اشتراك VIP مدى الحياة"
             else -> "اشتراك VIP"
         }
-        "daily_login_reward" -> "مكافأة الدخول اليومية — اليوم ${transaction.referenceId?.substringBefore(':') ?: ""}"
+        "daily_login_reward" -> "مكافأة دخول سابقة — اليوم ${transaction.referenceId?.substringBefore(':') ?: ""}"
+        "welcome_bonus" -> "رصيد ترحيبي سابق"
+        "reading_task_reward" -> "مكافأة مهام قراءة سابقة"
+        "competition_reward" -> "جائزة ترتيب سابقة"
         else -> stringResource(MR.strings.coin_transaction_other)
     }
     val date = remember(transaction.createdAt) {

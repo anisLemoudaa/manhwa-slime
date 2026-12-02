@@ -45,7 +45,12 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import coil3.compose.AsyncImage
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.mslime.MslAdultContentFilter
+import eu.kanade.tachiyomi.mslime.MslMetric
+import eu.kanade.tachiyomi.mslime.MslMetricRow
+import eu.kanade.tachiyomi.mslime.MslPageIntro
 import eu.kanade.tachiyomi.mslime.MslDesignTokens
+import eu.kanade.tachiyomi.mslime.MslSvgIcon
+import eu.kanade.tachiyomi.mslime.MslSvgIcons
 import eu.kanade.tachiyomi.mslime.CommunityOfflineReaderScreen
 import eu.kanade.tachiyomi.ui.home.HomeScreen
 import kotlinx.coroutines.Dispatchers
@@ -91,14 +96,23 @@ fun DownloadedNovelsContent() {
             Modifier.fillMaxSize().background(MslDesignTokens.background).padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                selected?.title ?: "الروايات المحملة",
-                color = MslDesignTokens.textPrimary,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.ExtraBold,
+            MslPageIntro(
+                eyebrow = "مكتبتك دون اتصال",
+                title = selected?.title ?: "الروايات المحمّلة",
+                subtitle = selected?.let { "${it.chapters.size} فصل محفوظ وجاهز للقراءة دون إنترنت." }
+                    ?: "تابع قراءة الروايات التي حفظتها على جهازك.",
             )
+            if (selected == null) {
+                MslMetricRow(
+                    listOf(
+                        MslMetric(books.size.toString(), "رواية محفوظة"),
+                        MslMetric(books.sumOf { it.chapters.size }.toString(), "فصل محفوظ"),
+                        MslMetric(books.count { it.isCommunity }.toString(), "من المجتمع"),
+                    ),
+                    modifier = Modifier.padding(bottom = 4.dp),
+                )
+            }
             selected?.let { book ->
-                Text("${book.chapters.size} فصل محمّل", color = MslDesignTokens.textSecondary)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Spacer(Modifier.weight(1f))
                     Text("رجوع", Modifier.clickable { selected = null }.padding(12.dp), color = MslDesignTokens.accentBright)
@@ -173,7 +187,7 @@ fun DownloadedNovelsContent() {
                                         Text("${book.chapters.size} فصل محمّل", color = MslDesignTokens.accentBright, fontSize = 12.sp)
                                     }
                                     IconButton(onClick = { selected = book }, modifier = Modifier.size(48.dp).semantics { contentDescription = "فتح ${book.title} والفصول المحملة" }) {
-                                        Text("›", color = MslDesignTokens.accentBright, fontSize = 28.sp)
+                                        MslSvgIcon(MslSvgIcons.Forward, "فتح الفصول", tint = MslDesignTokens.accentBright)
                                     }
                                 }
                             }

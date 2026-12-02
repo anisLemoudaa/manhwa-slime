@@ -4,7 +4,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
-import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Brush
@@ -19,29 +19,29 @@ import eu.kanade.tachiyomi.R
 
 /** Design tokens for the redesigned novels area. Keep feature styling scoped to this theme. */
 internal object NovelColors {
-    val background = Color(0xFFFBF8F3)
-    val backgroundRaised = Color(0xFFFFFEFC)
-    val surface = Color(0xFFFFFEFC)
-    val surfaceRaised = Color(0xFFF5F1EA)
-    val surfaceHighest = Color(0xFFEDE8DF)
-    val textPrimary = Color(0xFF1D1B2E)
-    val textSecondary = Color(0xFF6B6880)
-    val textMuted = Color(0xFF888497)
-    val accent = Color(0xFF5B3DF5)
-    val accentBright = Color(0xFF745EF7)
-    val divider = Color(0xFFE9E4DA)
+    val background = Color(0xFF0A0F12)
+    val backgroundRaised = Color(0xFF11191E)
+    val surface = Color(0xFF11191E)
+    val surfaceRaised = Color(0xFF172229)
+    val surfaceHighest = Color(0xFF202E36)
+    val textPrimary = Color(0xFFF1F5EF)
+    val textSecondary = Color(0xFFBEC9C0)
+    val textMuted = Color(0xFF8E9D98)
+    val accent = Color(0xFFB9E653)
+    val accentBright = Color(0xFFD1F47A)
+    val divider = Color(0xFF29363B)
     val border = divider
     val star = Color(0xFFF0A81C)
-    val success = Color(0xFF37845E)
-    val error = Color(0xFFB3261E)
+    val success = Color(0xFF52AD78)
+    val error = Color(0xFFE16B72)
     val danger = error
     val coverFallback = Brush.linearGradient(
-        colors = listOf(Color(0xFFECE6FF), Color(0xFFF7E9DC), Color(0xFFE3E9FF)),
+        colors = listOf(Color(0xFF202E36), Color(0xFF172229), Color(0xFF24333D)),
     )
     val heroGradient = Brush.linearGradient(
-        colors = listOf(Color(0xFF33216F), Color(0xFF6246D8), Color(0xFFBAA8FF)),
+        colors = listOf(Color(0xFF243B25), Color(0xFFB9E653), Color(0xFFB7D978)),
     )
-    val skeleton = Color(0xFFE9E4DA)
+    val skeleton = Color(0xFF26343D)
     val cardShape = RoundedCornerShape(20.dp)
     val compactCardShape = RoundedCornerShape(16.dp)
     val pillShape = RoundedCornerShape(50)
@@ -87,10 +87,10 @@ private val novelTypography: Typography = Typography().let { base ->
     )
 }
 
-private val novelColorScheme = lightColorScheme(
+private val novelColorScheme = darkColorScheme(
     primary = NovelColors.accent,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFEAE4FF),
+    primaryContainer = Color(0xFF35451F),
     onPrimaryContainer = NovelColors.textPrimary,
     secondary = NovelColors.textSecondary,
     onSecondary = Color.White,

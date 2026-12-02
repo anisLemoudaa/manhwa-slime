@@ -46,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -110,7 +111,7 @@ object MslFollowGraph {
 
     enum class ListKind(val label: String, val rpc: String) {
         FOLLOWERS("المتابعون", "list_followers"),
-        FOLLOWING("المتابَعون", "list_following"),
+        FOLLOWING("أتابعهم", "list_following"),
     }
 
     private val revisionCounter = AtomicInteger()
@@ -333,7 +334,9 @@ class MslSocialProfileScreen(
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         MslThemed {
-            MslUnifiedProfileContent(
+            // Public profiles are opened on a regular Voyager Navigator, not inside a TabNavigator.
+            // Keep this route on its dedicated content so it never consumes LocalTabNavigator.
+            MslSocialProfileContent(
                 userId = userId,
                 onOpenList = { kind -> navigator.push(MslSocialListScreen(userId, kind)) },
                 onBack = navigator::pop,
@@ -462,7 +465,7 @@ private fun MslSocialProfileContent(
             modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack) { Text("‹", fontSize = 30.sp, color = MslDesignTokens.textPrimary) }
+            IconButton(onClick = onBack) { MslSvgIcon(MslSvgIcons.Back, "رجوع") }
             Text("الملف الشخصي", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = MslDesignTokens.textPrimary)
         }
         if (loading && profile == null) {
@@ -507,7 +510,7 @@ private fun MslSocialProfileContent(
             user.followingCount?.let { count ->
                 MslSocialCount(
                     count = count,
-                    label = "المتابَعون",
+                    label = "أتابعهم",
                     modifier = Modifier.weight(1f),
                     onClick = { onOpenList(MslFollowGraph.ListKind.FOLLOWING) },
                 )
@@ -716,7 +719,7 @@ private fun MslSocialListContent(
             modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack) { Text("‹", fontSize = 30.sp, color = MslDesignTokens.textPrimary) }
+            IconButton(onClick = onBack) { MslSvgIcon(MslSvgIcons.Back, "رجوع") }
             Text(kind.label, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = MslDesignTokens.textPrimary)
         }
         when {
@@ -803,6 +806,7 @@ internal fun MslSocialAvatar(
     name: String,
     size: androidx.compose.ui.unit.Dp,
     frameId: String? = null,
+    avatarShape: Shape = CircleShape,
 ) {
     val context = LocalContext.current
     val frameResource = remember(frameId) {
@@ -815,7 +819,7 @@ internal fun MslSocialAvatar(
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            modifier = Modifier.fillMaxSize(avatarFraction).clip(CircleShape).background(color),
+            modifier = Modifier.fillMaxSize(avatarFraction).clip(avatarShape).background(color),
             contentAlignment = Alignment.Center,
         ) {
             var bitmap by remember(data) { mutableStateOf<Bitmap?>(null) }

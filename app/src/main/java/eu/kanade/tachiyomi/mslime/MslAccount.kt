@@ -65,8 +65,11 @@ fun MslFirstLoginDialog() {
                     colors = CardDefaults.cardColors(containerColor = MslDesignTokens.surfaceRaised),
                 ) {
                     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("🎁 هدية ترحيب للحسابات الجديدة: 500 عملة", color = MslDesignTokens.accentBright, fontWeight = FontWeight.Bold)
-                        Text("تُضاف تلقائيًا للحسابات الجديدة؛ ويمكن جمعها مع المكافآت الأخرى للوصول إلى اشتراك VIP.", color = MslDesignTokens.textSecondary, style = MaterialTheme.typography.bodySmall)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(MaterialSymbols.Rounded.VolunteerActivism, null, tint = MslDesignTokens.accentBright, modifier = Modifier.size(20.dp))
+                            Text("طريقة الحصول على العملات", color = MslDesignTokens.accentBright, fontWeight = FontWeight.Bold)
+                        }
+                        Text("الطريقة المتاحة للحصول على العملات هي مشاهدة إعلانات المكافأة؛ تُضاف العملات بعد تأكيد الخادم.", color = MslDesignTokens.textSecondary, style = MaterialTheme.typography.bodySmall)
                     }
                 }
                 Button(

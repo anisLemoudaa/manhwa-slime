@@ -49,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -139,6 +140,24 @@ class MslShopScreen : Screen() {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = MslDesignTokens.cardShape,
+                                colors = CardDefaults.cardColors(containerColor = MslDesignTokens.surface),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, MslDesignTokens.accent.copy(alpha = 0.22f)),
+                            ) {
+                                Column(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .background(Brush.linearGradient(listOf(Color(0xFF1E3024), Color(0xFF14231F), Color(0xFF16222B))))
+                                        .padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                                ) {
+                                    Text("متجر Manhwa Slime", color = MslDesignTokens.accentBright, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                    Text("اجعل ملفك يعكس أسلوبك", color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                                    Text("إطارات وعناصر تخصيص ومزايا متاحة داخل المجتمع.", color = Color(0xFFBDC9C2), style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                            Card(
                                 shape = MslDesignTokens.cardShape,
                                 colors = CardDefaults.cardColors(containerColor = MslDesignTokens.surface),
                             ) {
@@ -162,7 +181,7 @@ class MslShopScreen : Screen() {
                                             fontWeight = FontWeight.Bold,
                                         )
                                     }
-                                    Text("●", color = Color(0xFFFFC857), style = MaterialTheme.typography.headlineSmall)
+                                    MslSvgIcon(MslSvgIcons.Coin, null, tint = Color(0xFFFFC857))
                                     OutlinedButton(
                                         onClick = { navigator.push(MslWalletScreen(openEarnOnOpen = true)) },
                                         enabled = MslWallet.enabled,
@@ -515,7 +534,7 @@ private fun ShopFrameCard(
                 minLines = 2,
             )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("●", color = Color(0xFFFFC857), style = MaterialTheme.typography.titleMedium)
+                MslSvgIcon(MslSvgIcons.Coin, null, tint = Color(0xFFFFC857))
                 Text(
                     String.format(Locale.getDefault(), "%,d", item.price),
                     color = MslDesignTokens.textPrimary,
@@ -551,7 +570,10 @@ private fun ShopFrameCard(
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = MslDesignTokens.accent),
                 ) {
-                    Text(if (busy) "جارٍ الشراء…" else "🛒  شراء")
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        MslSvgIcon(MslSvgIcons.ShoppingCart, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                        Text(if (busy) "جارٍ الشراء…" else "شراء")
+                    }
                 }
             }
         }
@@ -613,7 +635,7 @@ private fun ShopPotionCard(
                 minLines = 2,
             )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("●", color = Color(0xFFFFC857), style = MaterialTheme.typography.titleMedium)
+                MslSvgIcon(MslSvgIcons.Coin, null, tint = Color(0xFFFFC857))
                 Text(
                     String.format(Locale.getDefault(), "%,d", item.price),
                     color = MslDesignTokens.textPrimary,

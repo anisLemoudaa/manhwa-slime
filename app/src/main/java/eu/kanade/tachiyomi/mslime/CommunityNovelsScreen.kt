@@ -42,6 +42,9 @@ import androidx.compose.ui.viewinterop.AndroidView
 import android.view.View
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -52,6 +55,7 @@ import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.novel.NovelOfflineStore
 import coil3.compose.SubcomposeAsyncImage
 import coil3.compose.SubcomposeAsyncImageContent
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -88,14 +92,26 @@ class CommunityNovelOpenScreen(private val novelId: String) : Screen() {
     override fun Content() {
         val context = LocalContext.current
         val navigator = LocalNavigator.currentOrThrow
+        val scope = rememberCoroutineScope()
         var novel by remember { mutableStateOf<CommunityNovelApi.Novel?>(null) }
         var loaded by remember { mutableStateOf(false) }
         var selectedChapter by remember { mutableStateOf<CommunityNovelApi.Chapter?>(null) }
-    var reading by remember { mutableStateOf(false) }
-        LaunchedEffect(novelId) {
-            novel = withContext(Dispatchers.IO) { CommunityNovelApi.details(context, novelId) }
-            loaded = true
+        var page by remember { mutableStateOf(CommunityPage.DETAILS) }
+
+        suspend fun reloadNovel(targetId: String = novelId) {
+            loaded = false
+            try {
+                novel = withContext(Dispatchers.IO) { CommunityNovelApi.details(context, targetId) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                novel = null
+            } finally {
+                loaded = true
+            }
         }
+
+        LaunchedEffect(novelId) { reloadNovel() }
         val current = novel
         when {
             !loaded -> Box(Modifier.fillMaxSize().background(PdfBg), contentAlignment = Alignment.Center) {
@@ -103,16 +119,38 @@ class CommunityNovelOpenScreen(private val novelId: String) : Screen() {
             }
             current == null -> Column(Modifier.fillMaxSize().background(PdfBg), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                 Text("تعذّر فتح الرواية، أو أنها محجوبة لمحتوى +18.", color = MslDesignTokens.textPrimary)
-                PdfButton("رجوع", { navigator.pop() }, modifier = Modifier.padding(top = 12.dp), compact = true)
+                PdfButton("إعادة المحاولة", { scope.launch { reloadNovel() } }, modifier = Modifier.padding(top = 12.dp), compact = true)
+                PdfButton("رجوع", { navigator.pop() }, modifier = Modifier.padding(top = 8.dp), compact = true)
             }
-            reading -> CommunityReader(current, selectedChapter) { reading = false }
+            page == CommunityPage.EDIT_NOVEL -> CommunityNovelEditor(
+                initial = current,
+                onBack = { page = CommunityPage.DETAILS },
+            ) { savedId, addChapter ->
+                scope.launch {
+                    reloadNovel(savedId)
+                    selectedChapter = null
+                    page = if (addChapter) CommunityPage.EDIT_CHAPTER else CommunityPage.DETAILS
+                }
+            }
+            page == CommunityPage.EDIT_CHAPTER -> CommunityChapterEditor(
+                novel = current,
+                initial = selectedChapter,
+                onBack = { page = CommunityPage.DETAILS },
+            ) {
+                scope.launch {
+                    reloadNovel()
+                    page = CommunityPage.DETAILS
+                }
+            }
+            page == CommunityPage.READER -> CommunityReader(current, selectedChapter) { page = CommunityPage.DETAILS }
             else -> CommunityDetails(
                 novel = current,
                 onBack = { navigator.pop() },
-                onRead = { chapter -> selectedChapter = chapter; reading = true },
-                onEdit = {},
-                onNewChapter = {},
-                onRefresh = {},
+                onRead = { chapter -> selectedChapter = chapter; page = CommunityPage.READER },
+                onEdit = { page = CommunityPage.EDIT_NOVEL },
+                onNewChapter = { selectedChapter = null; page = CommunityPage.EDIT_CHAPTER },
+                onRefresh = { scope.launch { reloadNovel(current.id) } },
+                onEditChapter = { chapter -> selectedChapter = chapter; page = CommunityPage.EDIT_CHAPTER },
             )
         }
     }
@@ -164,13 +202,13 @@ fun CommunityNovelsScreen() {
     val context = LocalContext.current
     Column(Modifier.fillMaxSize().background(PdfBg).padding(horizontal = 12.dp)) {
         Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (back != null) Text("‹", color = MslDesignTokens.textPrimary, fontSize = 30.sp, modifier = Modifier.clickable { back() }.padding(horizontal = 6.dp))
+            if (back != null) IconButton(onClick = { back() }, modifier = Modifier.size(42.dp)) { MslSvgIcon(MslSvgIcons.Back, "رجوع", tint = MslDesignTokens.textPrimary) }
             Text(title, color = MslDesignTokens.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), textAlign = if (back == null) TextAlign.End else TextAlign.Center)
-            Text("⌕", color = MslDesignTokens.textPrimary, fontSize = 25.sp, modifier = Modifier.clickable { (onSearch ?: { Toast.makeText(context, "استخدم خانة البحث أسفل الصفحة", Toast.LENGTH_SHORT).show() })() }.padding(horizontal = 6.dp))
+            IconButton(onClick = { (onSearch ?: { Toast.makeText(context, "استخدم خانة البحث أسفل الصفحة", Toast.LENGTH_SHORT).show() })() }, modifier = Modifier.size(42.dp)) { MslSvgIcon(MslSvgIcons.Search, "بحث", tint = MslDesignTokens.textPrimary) }
             if (onNotifications != null) {
-                Text("♧", color = PdfAccentSoft, fontSize = 24.sp, modifier = Modifier.clickable { onNotifications() }.padding(horizontal = 6.dp))
+                IconButton(onClick = onNotifications, modifier = Modifier.size(42.dp)) { MslSvgIcon(MslSvgIcons.Notifications, "الإشعارات", tint = PdfAccentSoft) }
             }
-            Text("▱", color = PdfAccentSoft, fontSize = 22.sp, modifier = Modifier.clickable { (onLibrary ?: { Toast.makeText(context, "المكتبة متاحة عبر زر الحفظ في تفاصيل الرواية", Toast.LENGTH_SHORT).show() })() }.padding(horizontal = 6.dp))
+            IconButton(onClick = { (onLibrary ?: { Toast.makeText(context, "المكتبة متاحة عبر زر الحفظ في تفاصيل الرواية", Toast.LENGTH_SHORT).show() })() }, modifier = Modifier.size(42.dp)) { MslSvgIcon(MslSvgIcons.Library, "المكتبة", tint = PdfAccentSoft) }
         }
         HorizontalDivider(color = PdfLine, thickness = 1.dp)
         Column(Modifier.fillMaxSize().padding(top = 10.dp), content = content)
@@ -228,7 +266,7 @@ private fun CommunityCoverFallback() {
         Modifier.fillMaxSize().background(MslDesignTokens.surfaceHighest),
         contentAlignment = Alignment.Center,
     ) {
-        Text("▣", color = MslDesignTokens.accentBright, fontSize = 26.sp)
+        MslSvgIcon(MslSvgIcons.Collections, null, tint = MslDesignTokens.accentBright, modifier = Modifier.size(28.dp))
     }
 }
 
@@ -266,14 +304,38 @@ private fun CommunityFavoriteButton(novel: CommunityNovelApi.Novel, modifier: Mo
             contentDescription = if (isFavorite) "إزالة ${novel.title} من المفضلة" else "إضافة ${novel.title} إلى المفضلة"
         },
     ) {
-        Text(if (isFavorite) "♥" else "♡", color = if (isFavorite) Color(0xFFFBBF24) else PdfMuted, fontSize = 22.sp)
+        MslSvgIcon(
+            MslSvgIcons.Favorite,
+            null,
+            tint = if (isFavorite) Color(0xFFFBBF24) else PdfMuted,
+            modifier = Modifier.size(22.dp),
+        )
     }
 }
 
 @Composable private fun CommunityHome(novels: List<CommunityNovelApi.Novel>, mine: List<CommunityNovelApi.Novel>, filter: String, query: String, category: String?, onQuery: (String) -> Unit, onFilter: (String) -> Unit, onCategory: (String?) -> Unit, onOpen: (CommunityNovelApi.Novel) -> Unit, onCreate: () -> Unit) {
     var showCategories by remember { mutableStateOf(false) }
     PdfPage("روايات المجتمع") {
-        PdfButton("＋  إنشاء رواية جديدة", onCreate, true, Modifier.fillMaxWidth())
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = PdfSurface),
+            border = BorderStroke(1.dp, PdfAccent.copy(alpha = 0.22f)),
+        ) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .background(Brush.linearGradient(listOf(Color(0xFF1E3024), Color(0xFF14231F), Color(0xFF16222B))))
+                    .padding(16.dp),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text("مجتمع Manhwa Slime", color = PdfAccentSoft, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text("قصص من إبداع القرّاء", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                    Text("اكتشف أعمالاً جديدة وادعم الكتّاب.", color = Color(0xFFBDC9C2), fontSize = 11.sp)
+                    PdfButton("انشر روايتك", onCreate, true)
+                }
+            }
+        }
         Spacer(Modifier.height(9.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("all" to "الكل", "latest" to "الأحدث", "popular" to "الأكثر قراءة", "liked" to "الأكثر إعجابًا").forEach { (value, label) ->
@@ -282,7 +344,7 @@ private fun CommunityFavoriteButton(novel: CommunityNovelApi.Novel, modifier: Mo
         }
         Row(Modifier.fillMaxWidth().padding(top = 15.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) { Text("روايات مميزة", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp); Spacer(Modifier.weight(1f)); Text("عرض الكل", color = PdfAccentSoft, fontSize = 11.sp, modifier = Modifier.clickable { onFilter("latest") }) }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { (novels.ifEmpty { mine }).take(3).forEach { FeaturedCard(it, onOpen) } }
-        Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) { Text("${if (category == null) "الأحدث" else categoryLabel(category)}", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp); Spacer(Modifier.weight(1f)); Text("⌄ التصنيفات", color = PdfMuted, fontSize = 11.sp, modifier = Modifier.clickable { showCategories = true }) }
+        Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) { Text("${if (category == null) "الأحدث" else categoryLabel(category)}", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp); Spacer(Modifier.weight(1f)); Row(Modifier.clickable { showCategories = true }, verticalAlignment = Alignment.CenterVertically) { Text("التصنيفات", color = PdfMuted, fontSize = 11.sp); MslSvgIcon(MslSvgIcons.ExpandMore, null, tint = PdfMuted, modifier = Modifier.size(16.dp)) } }
         OutlinedTextField(query, onQuery, modifier = Modifier.fillMaxWidth().height(48.dp), singleLine = true, placeholder = { Text("ابحث عن رواية", color = PdfMuted) }, textStyle = LocalTextStyle.current.copy(color = MslDesignTokens.textPrimary, fontSize = 12.sp), colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = PdfLine, focusedBorderColor = PdfAccent, unfocusedContainerColor = PdfSurface, focusedContainerColor = PdfSurface))
         Spacer(Modifier.height(8.dp))
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 16.dp)) { items(novels, key = { it.id }) { NovelRow(it, onOpen) } }
@@ -311,7 +373,24 @@ private fun CommunityFavoriteButton(novel: CommunityNovelApi.Novel, modifier: Mo
                 if (novel.authorName.isNotBlank()) Text(novel.authorName, color = PdfMuted, fontSize = 10.sp)
                 if (novel.description.isNotBlank()) Text(novel.description, color = PdfMuted, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(vertical = 5.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { PdfTag(categoryLabel(novel.category)); PdfTag(if (novel.completionStatus == "completed") "مكتملة" else "مستمرة") }
-                Text("♡  ${novel.likeCount}    ◉  ${novel.viewCount}    ▫  ${novel.chapterCount} فصل", color = PdfMuted, fontSize = 9.sp, modifier = Modifier.padding(top = 4.dp))
+                Row(
+                    modifier = Modifier.padding(top = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        MslSvgIcon(MslSvgIcons.Favorite, null, tint = PdfMuted, modifier = Modifier.size(12.dp))
+                        Text(novel.likeCount.toString(), color = PdfMuted, fontSize = 9.sp)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        MslSvgIcon(MslSvgIcons.Visibility, null, tint = PdfMuted, modifier = Modifier.size(12.dp))
+                        Text(novel.viewCount.toString(), color = PdfMuted, fontSize = 9.sp)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        MslSvgIcon(MslSvgIcons.Chapters, null, tint = PdfMuted, modifier = Modifier.size(12.dp))
+                        Text("${novel.chapterCount} فصل", color = PdfMuted, fontSize = 9.sp)
+                    }
+                }
             }
             CommunityFavoriteButton(novel)
         }
@@ -367,7 +446,7 @@ private suspend fun downloadCommunityNovelChapter(context: android.content.Conte
     onEdit: () -> Unit,
     onNewChapter: () -> Unit,
     onRefresh: () -> Unit,
-    onEditChapter: (CommunityNovelApi.Chapter) -> Unit = {},
+    onEditChapter: (CommunityNovelApi.Chapter) -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -389,7 +468,21 @@ private suspend fun downloadCommunityNovelChapter(context: android.content.Conte
     var showNovelComments by remember(novel.id) { mutableStateOf(false) }
     val isOwner = novel.authorId == MslSupabase.uid(context)
     var chapterAccessRevision by remember(novel.id) { mutableIntStateOf(0) }
-    var following by remember { mutableStateOf(false) }
+    var following by remember(novel.id) { mutableStateOf<Boolean?>(null) }
+    var followingBusy by remember(novel.id) { mutableStateOf(false) }
+    var resumeRevision by remember { mutableIntStateOf(0) }
+    val lifecycleOwner = remember(context) {
+        var current: Context = context
+        while (current is ContextWrapper && current !is LifecycleOwner) current = current.baseContext
+        current as? LifecycleOwner
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) resumeRevision++
+        }
+        lifecycleOwner?.lifecycle?.addObserver(observer)
+        onDispose { lifecycleOwner?.lifecycle?.removeObserver(observer) }
+    }
     var expanded by remember { mutableStateOf(false) }
     var downloadedIds by remember(novel.id) { mutableStateOf(emptySet<String>()) }
     fun loadNovelComments() {
@@ -414,6 +507,11 @@ private suspend fun downloadCommunityNovelChapter(context: android.content.Conte
             viewCount += 1
         }
     }
+    LaunchedEffect(novel.id, resumeRevision) {
+        following = withContext(Dispatchers.IO) {
+            CommunityNovelApi.isFollowingAuthor(context, novel.authorId)
+        }
+    }
     LaunchedEffect(chapters) {
         downloadedIds = withContext(Dispatchers.IO) {
             val store = NovelOfflineStore(context)
@@ -423,7 +521,60 @@ private suspend fun downloadCommunityNovelChapter(context: android.content.Conte
     PdfPage("عنوان الرواية", onBack) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             CommunityCoverImage(novel.coverPath, novel.title, Modifier.width(118.dp).aspectRatio(2f / 3f))
-            Column(Modifier.weight(1f)) { if (novel.title.isNotBlank()) Text(novel.title, color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp); if (novel.authorName.isNotBlank()) Text(novel.authorName, color = PdfMuted, fontSize = 11.sp, modifier = Modifier.padding(vertical = 6.dp)); Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { PdfTag(categoryLabel(novel.category)); PdfTag(if (novel.completionStatus == "completed") "مكتملة" else "مستمرة") }; Spacer(Modifier.height(8.dp)); PdfButton(if (following) "✓ متابَع" else "＋ متابعة المؤلف", { following = !following; scope.launch { withContext(Dispatchers.IO) { CommunityNovelApi.toggleAuthorFollow(context, novel.authorId, following) } } }, compact = true) }
+            Column(Modifier.weight(1f)) {
+                if (novel.title.isNotBlank()) Text(novel.title, color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                if (novel.authorName.isNotBlank()) Text(novel.authorName, color = PdfMuted, fontSize = 11.sp, modifier = Modifier.padding(vertical = 6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    PdfTag(categoryLabel(novel.category))
+                    PdfTag(if (novel.completionStatus == "completed") "مكتملة" else "مستمرة")
+                }
+                Spacer(Modifier.height(8.dp))
+                when {
+                    MslSupabase.uid(context).isBlank() -> PdfButton(
+                        "تسجيل الدخول لمتابعة المؤلف",
+                        { MslAuth.startGoogle(context, true) },
+                        compact = true,
+                    )
+                    MslSupabase.uid(context) == novel.authorId -> Unit
+                    following == null -> PdfButton(
+                        "إعادة التحقق من المتابعة",
+                        {
+                            scope.launch {
+                                followingBusy = true
+                                try {
+                                    following = withContext(Dispatchers.IO) {
+                                        CommunityNovelApi.isFollowingAuthor(context, novel.authorId)
+                                    }
+                                } finally {
+                                    followingBusy = false
+                                }
+                            }
+                        },
+                        compact = true,
+                        enabled = !followingBusy,
+                    )
+                    else -> PdfButton(
+                        if (following == true) "متابَع" else "متابعة المؤلف",
+                        {
+                            val target = following != true
+                            scope.launch {
+                                followingBusy = true
+                                try {
+                                    val saved = withContext(Dispatchers.IO) {
+                                        CommunityNovelApi.toggleAuthorFollow(context, novel.authorId, target)
+                                    }
+                                    if (saved) following = target
+                                    else Toast.makeText(context, "تعذّر تحديث المتابعة. تحقق من الاتصال ثم أعد المحاولة.", Toast.LENGTH_LONG).show()
+                                } finally {
+                                    followingBusy = false
+                                }
+                            }
+                        },
+                        compact = true,
+                        enabled = !followingBusy,
+                    )
+                }
+            }
         }
         HorizontalDivider(color = PdfLine, modifier = Modifier.padding(vertical = 10.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -433,7 +584,7 @@ private suspend fun downloadCommunityNovelChapter(context: android.content.Conte
             PdfStat("التقييم", if (ratingSummary.count == 0) "—" else "${ratingSummary.average}/10")
         }
         Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PdfButton(if (liked) "♥ $likeCount" else "♡ $likeCount", {
+            PdfButton(if (liked) "أعجبني · $likeCount" else "إعجاب · $likeCount", {
                 val target = !liked
                 likeBusy = true
                 scope.launch {
@@ -450,17 +601,24 @@ private suspend fun downloadCommunityNovelChapter(context: android.content.Conte
             }, modifier = Modifier.defaultMinSize(minWidth = 56.dp), compact = true, enabled = !likeBusy)
             CommunityFavoriteButton(novel)
             PdfButton("التعليقات", { showNovelComments = true; loadNovelComments() }, compact = true)
-            PdfButton("ابدأ القراءة", { chapters.firstOrNull { it.status == "published" }?.let(onRead) }, true, Modifier.weight(1f))
+            val firstPublishedChapter = chapters.firstOrNull { it.status == "published" }
+            PdfButton(
+                "ابدأ القراءة",
+                { firstPublishedChapter?.let(onRead) },
+                true,
+                Modifier.weight(1f),
+                enabled = firstPublishedChapter != null,
+            )
         }
         Column(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
             Text("قيّم هذا العمل من 10 نجوم · ${ratingSummary.count} تقييم", color = PdfMuted, fontSize = 11.sp)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 (1..10).forEach { value ->
-                    Text(
-                        if (value <= ratingSummary.myRating) "★" else "☆",
-                        color = if (value <= ratingSummary.myRating) Color(0xFFFFC857) else PdfMuted,
-                        fontSize = 20.sp,
-                        modifier = Modifier.clickable(enabled = !ratingBusy) {
+                    MslSvgIcon(
+                        if (value <= ratingSummary.myRating) MslSvgIcons.Star else MslSvgIcons.StarOutline,
+                        "تقييم $value من 10 نجوم",
+                        tint = if (value <= ratingSummary.myRating) Color(0xFFFFC857) else PdfMuted,
+                        modifier = Modifier.size(20.dp).clickable(enabled = !ratingBusy) {
                             scope.launch {
                                 ratingBusy = true
                                 val saved = withContext(Dispatchers.IO) { CommunityNovelApi.setRating(context, novel.id, value) }
@@ -492,7 +650,7 @@ private suspend fun downloadCommunityNovelChapter(context: android.content.Conte
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("آخر تحديث: ${novel.updatedAt.take(10)}", color = PdfMuted, fontSize = 10.sp)
-            Text("⚑ إبلاغ عن العمل", color = PdfAccentSoft, fontSize = 10.sp, modifier = Modifier.clickable { showReportDialog = true })
+            Row(Modifier.clickable { showReportDialog = true }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) { MslSvgIcon(MslSvgIcons.Flag, null, tint = PdfAccentSoft, modifier = Modifier.size(13.dp)); Text("إبلاغ عن العمل", color = PdfAccentSoft, fontSize = 10.sp) }
         }
         if (novel.authorId == MslSupabase.uid(context)) { Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.End) { PdfButton("تعديل", onEdit, compact = true); Spacer(Modifier.width(6.dp)); PdfButton("＋ فصل", onNewChapter, compact = true); if (novel.status != "published") { Spacer(Modifier.width(6.dp)); PdfButton("نشر", { scope.launch { withContext(Dispatchers.IO) { CommunityNovelApi.setNovelStatus(context, novel.id, "published") }; onRefresh() } }, true, compact = true) } } }
         Text("الفصول المنشورة (${chapters.count { it.status == "published" }})", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.padding(vertical = 8.dp))
@@ -510,7 +668,7 @@ private suspend fun downloadCommunityNovelChapter(context: android.content.Conte
                     fontSize = 12.sp,
                     modifier = Modifier.weight(1f).clickable(enabled = chapter.status == "published") { onRead(chapter) }.padding(vertical = 10.dp),
                 )
-                if (isOwner) IconButton(onClick = { onEditChapter(chapter) }, modifier = Modifier.size(42.dp).semantics { contentDescription = "تعديل الفصل ${chapter.number}" }) { Text("✎", color = PdfAccentSoft) }
+                if (isOwner) IconButton(onClick = { onEditChapter(chapter) }, modifier = Modifier.size(42.dp).semantics { contentDescription = "تعديل الفصل ${chapter.number}" }) { MslSvgIcon(MslSvgIcons.Edit, "تعديل", tint = PdfAccentSoft) }
                 if (!chapterUnlocked) IconButton(
                     onClick = {
                         val key = accessKey ?: return@IconButton
@@ -539,7 +697,7 @@ private suspend fun downloadCommunityNovelChapter(context: android.content.Conte
                     },
                     enabled = chapter.status == "published" && (chapter.id in downloadedIds || MslWallet.enabled),
                     modifier = Modifier.size(48.dp).semantics { contentDescription = if (chapter.id in downloadedIds) "${chapter.title} محمل" else "تحميل ${chapter.title}" },
-                ) { Text(if (chapter.id in downloadedIds) "✓" else "⇩", color = PdfAccentSoft, fontSize = 21.sp, fontWeight = FontWeight.Bold) }
+                ) { MslSvgIcon(if (chapter.id in downloadedIds) MslSvgIcons.Downloaded else MslSvgIcons.Download, null, tint = PdfAccentSoft, modifier = Modifier.size(21.dp)) }
             }
             HorizontalDivider(color = PdfLine)
         } }
@@ -743,14 +901,14 @@ private suspend fun downloadCommunityNovelChapter(context: android.content.Conte
         Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
             if (!fullscreen) {
                 Row(Modifier.fillMaxWidth().statusBarsPadding().height(58.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("‹", color = if (paper) Color.DarkGray else Color.White, fontSize = 30.sp, modifier = Modifier.clickable { onBack() }.padding(horizontal = 6.dp))
+                    IconButton(onClick = onBack, modifier = Modifier.size(42.dp)) { MslSvgIcon(MslSvgIcons.Back, "رجوع", tint = if (paper) Color.DarkGray else Color.White) }
                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(novel.title, color = if (paper) Color.DarkGray else PdfMuted, fontSize = 11.sp, maxLines = 1)
                         Text(chapter?.let { "الفصل ${it.number}" } ?: "لم يتم اختيار فصل", color = if (paper) Color.DarkGray else Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     }
-                    Text("☷", color = PdfAccentSoft, fontSize = 21.sp, modifier = Modifier.clickable { indexSheet = true }.padding(8.dp))
+                    IconButton(onClick = { indexSheet = true }, modifier = Modifier.size(42.dp)) { MslSvgIcon(MslSvgIcons.Chapters, "فهرس الفصول", tint = PdfAccentSoft) }
                     Text("Aa", color = PdfAccentSoft, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { settings = true }.padding(8.dp))
-                    Text("⛶", color = PdfAccentSoft, fontSize = 20.sp, modifier = Modifier.clickable { fullscreen = true }.padding(8.dp))
+                    IconButton(onClick = { fullscreen = true }, modifier = Modifier.size(42.dp)) { MslSvgIcon(MslSvgIcons.Fullscreen, "ملء الشاشة", tint = PdfAccentSoft) }
                 }
                 HorizontalDivider(color = if (paper) Color(0xFFCCC2AE) else PdfLine)
             }
@@ -820,8 +978,8 @@ private suspend fun downloadCommunityNovelChapter(context: android.content.Conte
                 }
                 if (!fullscreen) {
                     Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PdfButton("‹ السابق", { if (index > 0) { index--; scope.launch { withContext(Dispatchers.IO) { CommunityNovelApi.saveProgress(context, novel.id, chapters[index].id, 0) } } } }, modifier = Modifier.weight(1f), compact = true)
-                        PdfButton(if (liked) "♥" else "♡", {
+                        PdfButton("السابق", { if (index > 0) { index--; scope.launch { withContext(Dispatchers.IO) { CommunityNovelApi.saveProgress(context, novel.id, chapters[index].id, 0) } } } }, modifier = Modifier.weight(1f), compact = true)
+                        PdfButton(if (liked) "أعجبني" else "إعجاب", {
                             val target = !liked
                             scope.launch {
                                 val saved = withContext(Dispatchers.IO) { CommunityNovelApi.toggleLike(context, novel.id, target) }

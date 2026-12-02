@@ -70,7 +70,10 @@ class MslNotificationsScreen : Screen() {
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
-        MslNotificationsContent(onBack = { navigator.pop() })
+        MslNotificationsContent(
+            onBack = { navigator.pop() },
+            onOpenUser = { userId -> navigator.push(MslSocialProfileScreen(userId)) },
+        )
     }
 }
 
@@ -82,6 +85,8 @@ data class MslNotificationItem(
     val body: String,
     val createdAt: String,
     val isRead: Boolean,
+    val actorId: String? = null,
+    val isPersonal: Boolean = false,
 ) {
     enum class Source { SYSTEM, COMMUNITY }
 }
@@ -117,7 +122,7 @@ private object MslNotificationRepository {
             "/rest/v1/notifications?$columns&recipient_id=eq.$userId&order=created_at.desc&limit=$NOTIFICATION_LIMIT",
             "/rest/v1/notifications?$columns&recipient_id=is.null&order=created_at.desc&limit=$NOTIFICATION_LIMIT",
         )
-        systemPaths.forEach { path ->
+        systemPaths.forEachIndexed { pathIndex, path ->
             runCatching { MslSupabase.call("GET", path, null, token) }
                 .onSuccess { (status, body) ->
                     if (status in 200..299) {
@@ -135,6 +140,7 @@ private object MslNotificationRepository {
                                 body = row.optString("body").takeIf(String::isNotBlank).orEmpty(),
                                 createdAt = row.optString("created_at"),
                                 isRead = !row.isNull("read_at") || isLocallyRead(context, userId, key),
+                                isPersonal = pathIndex == 0,
                             )
                         }
                     } else {
@@ -144,7 +150,7 @@ private object MslNotificationRepository {
                 .onFailure { lastError = "تعذّر الاتصال بخدمة الإشعارات." }
         }
 
-        val communityPath = "/rest/v1/community_notifications?select=id,notification_type,entity_id,payload,is_read,created_at&recipient_id=eq.$userId&order=created_at.desc&limit=$NOTIFICATION_LIMIT"
+        val communityPath = "/rest/v1/community_notifications?select=id,actor_id,notification_type,entity_id,payload,is_read,created_at&recipient_id=eq.$userId&order=created_at.desc&limit=$NOTIFICATION_LIMIT"
         runCatching { MslSupabase.call("GET", communityPath, null, token) }
             .onSuccess { (status, body) ->
                 if (status in 200..299) {
@@ -164,6 +170,9 @@ private object MslNotificationRepository {
                             body = payload.optString("body").takeIf(String::isNotBlank).orEmpty(),
                             createdAt = row.optString("created_at"),
                             isRead = row.optBoolean("is_read") || isLocallyRead(context, userId, key),
+                            actorId = row.optString("actor_id").takeIf {
+                                it.isNotBlank() && !it.equals("null", ignoreCase = true)
+                            },
                         )
                     }
                 } else {
@@ -185,12 +194,21 @@ private object MslNotificationRepository {
         val userId = MslSupabase.uid(context)
         val token = MslSupabase.token(context) ?: return
         setLocallyRead(context, userId, setOf("${item.source.name.lowercase()}:${item.id}"))
-        if (item.source == MslNotificationItem.Source.COMMUNITY) {
-            runCatching {
+        when {
+            item.source == MslNotificationItem.Source.COMMUNITY -> runCatching {
                 MslSupabase.call(
                     "PATCH",
                     "/rest/v1/community_notifications?id=eq.${item.id}&recipient_id=eq.$userId",
                     JSONObject().put("is_read", true).toString(),
+                    token,
+                    prefer = "return=minimal",
+                )
+            }
+            item.source == MslNotificationItem.Source.SYSTEM && item.isPersonal -> runCatching {
+                MslSupabase.call(
+                    "PATCH",
+                    "/rest/v1/notifications?id=eq.${item.id}&recipient_id=eq.$userId",
+                    JSONObject().put("read_at", Instant.now().toString()).toString(),
                     token,
                     prefer = "return=minimal",
                 )
@@ -211,11 +229,31 @@ private object MslNotificationRepository {
                 prefer = "return=minimal",
             )
         }
+        runCatching {
+            MslSupabase.call(
+                "PATCH",
+                "/rest/v1/notifications?recipient_id=eq.$userId&read_at=is.null",
+                JSONObject().put("read_at", Instant.now().toString()).toString(),
+                token,
+                prefer = "return=minimal",
+            )
+        }
     }
 }
 
+internal fun notificationUserTarget(item: MslNotificationItem): String? =
+    item.actorId?.takeIf {
+        item.source == MslNotificationItem.Source.COMMUNITY &&
+            item.type.equals("follow", ignoreCase = true) &&
+            it.isNotBlank() &&
+            !it.equals("null", ignoreCase = true)
+    }
+
 @Composable
-private fun MslNotificationsContent(onBack: () -> Unit) {
+private fun MslNotificationsContent(
+    onBack: () -> Unit,
+    onOpenUser: (String) -> Unit,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var items by remember { mutableStateOf<List<MslNotificationItem>>(emptyList()) }
@@ -239,7 +277,7 @@ private fun MslNotificationsContent(onBack: () -> Unit) {
                 Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onBack) { Text("→", color = MslDesignTokens.textPrimary, fontSize = 25.sp) }
+                IconButton(onClick = onBack) { MslSvgIcon(MslSvgIcons.Back, "رجوع") }
                 Text("الإشعارات", modifier = Modifier.weight(1f), color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Bold, fontSize = 20.sp)
                 TextButton(
                     enabled = items.any { !it.isRead } && !loading,
@@ -251,6 +289,12 @@ private fun MslNotificationsContent(onBack: () -> Unit) {
                     },
                 ) { Text("تحديد الكل كمقروء") }
             }
+
+            MslPageIntro(
+                eyebrow = "ابقَ على اطلاع",
+                title = "الإشعارات",
+                subtitle = "آخر التنبيهات والتحديثات الخاصة بك.",
+            )
 
             val filterLabels = listOf("الكل", "فصول", "متابعون", "مكافآت")
             LazyRow(
@@ -309,16 +353,20 @@ private fun MslNotificationsContent(onBack: () -> Unit) {
                     )
                 }
                 else -> LazyColumn(
-                    contentPadding = PaddingValues(top = 6.dp, bottom = 18.dp),
-                    verticalArrangement = Arrangement.spacedBy(0.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, top = 6.dp, bottom = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(filtered, key = { "${it.source.name}:${it.id}" }) { item ->
                         MslNotificationCard(item) {
+                            val userTarget = notificationUserTarget(item)
                             if (!item.isRead) {
                                 scope.launch {
                                     withContext(Dispatchers.IO) { MslNotificationRepository.markRead(context, item) }
                                     items = items.map { if (it.id == item.id && it.source == item.source) it.copy(isRead = true) else it }
+                                    userTarget?.let(onOpenUser)
                                 }
+                            } else {
+                                userTarget?.let(onOpenUser)
                             }
                         }
                     }
@@ -332,9 +380,9 @@ private fun MslNotificationsContent(onBack: () -> Unit) {
 private fun MslNotificationCard(item: MslNotificationItem, onClick: () -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-        shape = RoundedCornerShape(0.dp),
-        color = if (item.isRead) MslDesignTokens.background else Color(0xFFE8F1FC),
-        border = BorderStroke(0.5.dp, MslDesignTokens.border),
+        shape = MslDesignTokens.compactCardShape,
+        color = if (item.isRead) MslDesignTokens.surface else MslDesignTokens.surfaceRaised,
+        border = BorderStroke(1.dp, if (item.isRead) MslDesignTokens.border else MslDesignTokens.accent.copy(alpha = 0.24f)),
     ) {
         Row(
             Modifier.fillMaxWidth().padding(12.dp),

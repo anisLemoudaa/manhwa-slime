@@ -1,6 +1,10 @@
 package eu.kanade.presentation.history
 
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.SnackbarHost
@@ -17,6 +21,7 @@ import eu.kanade.presentation.components.relativeDateText
 import eu.kanade.presentation.history.components.HistoryItem
 import eu.kanade.presentation.theme.TachiyomiPreviewTheme
 import eu.kanade.tachiyomi.ui.history.HistoryViewModel
+import eu.kanade.tachiyomi.mslime.MslPageIntro
 import kotlinx.datetime.LocalDate
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.DeleteSweep
@@ -72,10 +77,19 @@ fun HistoryScreen(
                 } else {
                     MR.strings.information_no_recent_manga
                 }
-                EmptyScreen(
-                    stringRes = msg,
-                    modifier = Modifier.padding(contentPadding),
-                )
+                Column(Modifier.fillMaxSize().padding(contentPadding)) {
+                    MslPageIntro(
+                        eyebrow = "أين توقفت؟",
+                        title = "سجل القراءة",
+                        subtitle = "ارجع إلى آخر فصل قرأته بسهولة.",
+                    )
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        EmptyScreen(
+                            stringRes = msg,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
             } else {
                 HistoryScreenContent(
                     history = it,
@@ -102,6 +116,13 @@ private fun HistoryScreenContent(
     FastScrollLazyColumn(
         contentPadding = contentPadding,
     ) {
+        item(key = "history-intro") {
+            MslPageIntro(
+                eyebrow = "أين توقفت؟",
+                title = "سجل القراءة",
+                subtitle = "ارجع إلى آخر فصل قرأته بسهولة.",
+            )
+        }
         items(
             items = history,
             key = { "history-${it.hashCode()}" },

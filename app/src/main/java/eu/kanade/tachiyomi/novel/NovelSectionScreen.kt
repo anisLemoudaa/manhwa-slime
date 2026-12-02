@@ -75,6 +75,8 @@ import eu.kanade.tachiyomi.mslime.MslFavoriteKind
 import eu.kanade.tachiyomi.mslime.MslFavorites
 import eu.kanade.tachiyomi.mslime.MslTranslate
 import eu.kanade.tachiyomi.mslime.MslWallet
+import eu.kanade.tachiyomi.mslime.MslSvgIcon
+import eu.kanade.tachiyomi.mslime.MslSvgIcons
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -140,7 +142,7 @@ private fun NovelToolbar(
 private data class NovelUiState(
     val sources: List<NovelSourceRuntime> = emptyList(),
     val selectedSource: String? = null,
-    val allSources: Boolean = false,
+    val allSources: Boolean = true,
     val novels: List<NovelItem> = emptyList(),
     val latestNovel: NovelItem? = null,
     val loading: Boolean = true,
@@ -194,7 +196,7 @@ private fun NovelSectionContentBody() {
         mutableStateOf(
             NovelUiState(
                 selectedSource = uiPrefs.getString("last_source", null),
-                allSources = uiPrefs.getBoolean("all_sources", false),
+                allSources = true,
                 sortMode = uiPrefs.getString("sort_mode", "new") ?: "new",
                 layoutMode = uiPrefs.getString("layout_mode", "grid") ?: "grid",
             ),
@@ -688,7 +690,14 @@ private fun NovelShell(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Column(Modifier.weight(1f)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        "مكتبة الكلمات",
+                        color = NovelColors.accentBright,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.6.sp,
+                    )
                     Text(
                         "الروايات",
                         color = NovelColors.textPrimary,
@@ -696,7 +705,7 @@ private fun NovelShell(
                         fontWeight = FontWeight.ExtraBold,
                     )
                     Text(
-                        "اكتشف حكايتك القادمة",
+                        "اقرأ فصولك المفضلة بتجربة قراءة مريحة.",
                         color = NovelColors.textSecondary,
                         style = MaterialTheme.typography.bodySmall,
                     )
@@ -709,7 +718,7 @@ private fun NovelShell(
                         containerColor = NovelColors.accent,
                         contentColor = Color.White,
                     ),
-                ) { Text("+", fontSize = 28.sp, fontWeight = FontWeight.Light) }
+                ) { MslSvgIcon(MslSvgIcons.Add, "إضافة مصدر", tint = Color.White, modifier = Modifier.size(24.dp)) }
             }
 
             OutlinedTextField(
@@ -719,7 +728,7 @@ private fun NovelShell(
                 singleLine = true,
                 shape = CircleShape,
                 placeholder = { Text("ابحث عن رواية أو مؤلف…", color = NovelColors.textMuted) },
-                leadingIcon = { Text("⌕", color = NovelColors.accent, fontSize = 24.sp) },
+                leadingIcon = { MslSvgIcon(MslSvgIcons.Search, null, tint = NovelColors.accent) },
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = NovelColors.textPrimary,
                     unfocusedTextColor = NovelColors.textPrimary,
@@ -738,7 +747,7 @@ private fun NovelShell(
                 Column(Modifier.weight(1f)) {
                     Text(
                         if (state.allSources) {
-                            "بحث شامل"
+                            "جميع المصادر"
                         } else {
                             "${state.sources.firstOrNull {
                                 it.id == state.selectedSource
@@ -987,7 +996,7 @@ private fun NovelHeroBanner(item: NovelItem, onOpen: () -> Unit, onContinue: () 
             }
             Box(
                 Modifier.fillMaxSize().background(
-                    Brush.horizontalGradient(listOf(Color(0xEE17375D), Color(0xAA287BEA), Color.Transparent)),
+                    Brush.horizontalGradient(listOf(Color(0xEE1E3024), Color(0xAA14231F), Color.Transparent)),
                 ),
             )
             Column(
@@ -1009,11 +1018,11 @@ private fun NovelHeroBanner(item: NovelItem, onOpen: () -> Unit, onContinue: () 
                 )
                 Button(
                     onClick = onContinue,
-                    modifier = Modifier.heightIn(min = 44.dp),
-                    shape = CircleShape,
+                    modifier = Modifier.heightIn(min = 42.dp),
+                    shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Color.White,
-                        contentColor = NovelColors.accent,
+                        containerColor = NovelColors.accentBright,
+                        contentColor = Color(0xFF17200D),
                     ),
                 ) { Text("ابدأ القراءة", fontWeight = FontWeight.Bold) }
             }
@@ -1163,7 +1172,7 @@ private fun NovelAddSourceSheet(
                                         contentDescription =
                                             "إزالة المستودع المحفوظ"
                                     },
-                                ) { Text("×", color = NovelColors.danger, fontSize = 22.sp) }
+                                ) { MslSvgIcon(MslSvgIcons.Close, "إغلاق", tint = NovelColors.danger, modifier = Modifier.size(20.dp)) }
                             }
                         }
                     }
@@ -1420,11 +1429,10 @@ private fun NovelCard(
                     lineHeight = 20.sp,
                 )
                 item.ratingValue()?.let { rating ->
-                    Text(
-                        "★ ${"%.1f".format(rating)}",
-                        color = NovelColors.textSecondary,
-                        style = MaterialTheme.typography.labelSmall,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        MslSvgIcon(MslSvgIcons.Star, null, tint = NovelColors.star, modifier = Modifier.size(13.dp))
+                        Text("${"%.1f".format(rating)}", color = NovelColors.textSecondary, style = MaterialTheme.typography.labelSmall)
+                    }
                 }
             }
         }
@@ -1473,11 +1481,10 @@ private fun NovelListRow(
                     )
                 }
                 item.ratingValue()?.let {
-                    Text(
-                        "★ ${"%.1f".format(it)}",
-                        color = NovelColors.textSecondary,
-                        style = MaterialTheme.typography.labelSmall,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        MslSvgIcon(MslSvgIcons.Star, null, tint = NovelColors.star, modifier = Modifier.size(13.dp))
+                        Text("${"%.1f".format(it)}", color = NovelColors.textSecondary, style = MaterialTheme.typography.labelSmall)
+                    }
                 }
             }
             NovelFavoriteButton(isFavorite = isFavorite, onClick = { onToggleFavorite(item) })
@@ -1846,7 +1853,7 @@ class NovelDetailsScreen(
                         IconButton(
                             onClick = { navigator.pop() },
                             modifier = Modifier.size(48.dp).semantics { contentDescription = "العودة إلى الروايات" },
-                        ) { Text("‹", fontSize = 32.sp) }
+                        ) { MslSvgIcon(MslSvgIcons.Back, "العودة إلى الروايات") }
                     },
                     actions = {
                         IconButton(
@@ -1873,7 +1880,7 @@ class NovelDetailsScreen(
                                 context.startActivity(android.content.Intent.createChooser(send, "مشاركة الرواية"))
                             },
                             modifier = Modifier.size(48.dp).semantics { contentDescription = "مشاركة الرواية" },
-                        ) { Text("↗", color = NovelColors.textSecondary, fontSize = 21.sp) }
+                        ) { MslSvgIcon(MslSvgIcons.ExternalLink, null, tint = NovelColors.textSecondary) }
                         IconButton(
                             modifier = Modifier.size(48.dp).semantics {
                                 contentDescription =
@@ -2217,7 +2224,7 @@ class NovelDetailsScreen(
                                     }
                                     if (isRead) {
                                         Text(
-                                            "مقروء ✓",
+                                            "مقروء",
                                             color = NovelColors.accent,
                                             style = MaterialTheme.typography.labelSmall,
                                         )
@@ -2286,22 +2293,23 @@ class NovelDetailsScreen(
                                             ),
                                         contentAlignment = Alignment.Center,
                                     ) {
-                                        Text(
-                                            if (chapter.path in
-                                                downloadedPaths
-                                            ) {
-                                                "✓"
-                                            } else if (chapter.path in
-                                                downloadingPaths
-                                            ) {
-                                                "…"
-                                            } else {
-                                                "⇩"
-                                            },
-                                            color = NovelColors.accent,
-                                            fontSize = 21.sp,
-                                            fontWeight = FontWeight.Bold,
-                                        )
+                                        when {
+                                            chapter.path in downloadedPaths -> MslSvgIcon(
+                                                MslSvgIcons.Downloaded,
+                                                "تم التنزيل",
+                                                tint = NovelColors.accent,
+                                            )
+                                            chapter.path in downloadingPaths -> CircularProgressIndicator(
+                                                modifier = Modifier.size(18.dp),
+                                                color = NovelColors.accent,
+                                                strokeWidth = 2.dp,
+                                            )
+                                            else -> MslSvgIcon(
+                                                MslSvgIcons.Download,
+                                                "تنزيل الفصل",
+                                                tint = NovelColors.accent,
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -2669,7 +2677,7 @@ class NovelReaderScreen(
                             IconButton(
                                 onClick = { navigator.pop() },
                             ) {
-                                Text("‹", fontSize = 32.sp)
+                                MslSvgIcon(MslSvgIcons.Back, "رجوع")
                             }
                         },
                         actions = {
@@ -2741,7 +2749,7 @@ class NovelReaderScreen(
                                 Text("ع", fontWeight = FontWeight.Bold)
                             }
                             TextButton(onClick = { fullscreen = !fullscreen }) {
-                                Text(if (fullscreen) "⤢" else "⛶", fontWeight = FontWeight.Bold)
+                                MslSvgIcon(MslSvgIcons.Fullscreen, "ملء الشاشة", tint = NovelColors.textPrimary)
                             }
                         },
                     )
@@ -2786,7 +2794,7 @@ class NovelReaderScreen(
                                 )
                                 TextButton(enabled = html != null && !locked, onClick = { markCurrentChapterRead() }) {
                                     Text(
-                                        if (currentChapterMarkedRead) "مقروء ✓" else "تمت القراءة",
+                                        if (currentChapterMarkedRead) "مقروء" else "تمت القراءة",
                                         color = if (currentChapterMarkedRead) NovelColors.accentBright else NovelColors.textMuted,
                                         style = MaterialTheme.typography.labelSmall,
                                     )

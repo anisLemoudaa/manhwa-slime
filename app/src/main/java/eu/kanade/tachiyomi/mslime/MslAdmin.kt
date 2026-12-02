@@ -173,7 +173,6 @@ object MslAdmin {
         context: android.content.Context,
         periodType: String,
         rule: MslBestReaders.PrizeRule,
-        coins: Int,
         vipDays: Int,
         reason: String,
     ): Boolean = runCatching {
@@ -182,7 +181,7 @@ object MslAdmin {
             .put("p_period_type", periodType)
             .put("p_rank_from", rule.rankFrom)
             .put("p_rank_to", rule.rankTo)
-            .put("p_coin_reward", coins)
+            .put("p_coin_reward", 0)
             .put("p_vip_days", vipDays)
             .put("p_reason", reason)
             .toString()
@@ -249,7 +248,7 @@ class MslAdminScreen : Screen() {
         ) {
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { navigator.pop() }) {
-                    Text("‹", style = MaterialTheme.typography.headlineMedium, color = MslDesignTokens.textPrimary)
+                    MslSvgIcon(MslSvgIcons.Back, "رجوع", tint = MslDesignTokens.textPrimary)
                 }
                 Column {
                     Text(
@@ -307,12 +306,12 @@ class MslAdminScreen : Screen() {
                                     rule = rule,
                                     saving = savingPrizeId == "daily-${rule.rankFrom}",
                                     saveEnabled = savingPrizeId == null,
-                                ) { coins, vipDays, reason ->
+                                ) { vipDays, reason ->
                                     val key = "daily-${rule.rankFrom}"
                                     savingPrizeId = key
                                     scope.launch {
                                         val ok = withContext(Dispatchers.IO) {
-                                            MslAdmin.updateReaderPrize(context, "daily", rule, coins, vipDays, reason)
+                                            MslAdmin.updateReaderPrize(context, "daily", rule, vipDays, reason)
                                         }
                                         savingPrizeId = null
                                         notice = if (ok) "تم تحديث الجائزة اليومية وتسجيل السبب." else "تعذّر حفظ الجائزة؛ تحقق من الصلاحية والقيم."
@@ -331,12 +330,12 @@ class MslAdminScreen : Screen() {
                                     rule = rule,
                                     saving = savingPrizeId == "monthly-${rule.rankFrom}",
                                     saveEnabled = savingPrizeId == null,
-                                ) { coins, vipDays, reason ->
+                                ) { vipDays, reason ->
                                     val key = "monthly-${rule.rankFrom}"
                                     savingPrizeId = key
                                     scope.launch {
                                         val ok = withContext(Dispatchers.IO) {
-                                            MslAdmin.updateReaderPrize(context, "monthly", rule, coins, vipDays, reason)
+                                            MslAdmin.updateReaderPrize(context, "monthly", rule, vipDays, reason)
                                         }
                                         savingPrizeId = null
                                         notice = if (ok) "تم تحديث الجائزة الشهرية وتسجيل السبب." else "تعذّر حفظ الجائزة؛ تحقق من الصلاحية والقيم."
@@ -493,12 +492,10 @@ private fun MslAdminPrizeRuleCard(
     rule: MslBestReaders.PrizeRule,
     saving: Boolean,
     saveEnabled: Boolean,
-    onSave: (coins: Int, vipDays: Int, reason: String) -> Unit,
+    onSave: (vipDays: Int, reason: String) -> Unit,
 ) {
-    var coinsText by remember(rule) { mutableStateOf(rule.coinReward.toString()) }
     var vipDaysText by remember(rule) { mutableStateOf(rule.vipDays.toString()) }
     var reason by remember(rule) { mutableStateOf("") }
-    val coins = coinsText.toIntOrNull()
     val vipDays = vipDaysText.toIntOrNull()
     val periodLabel = if (periodType == "daily") "يومي" else "شهري"
     val rankLabel = if (rule.rankFrom == rule.rankTo) {
@@ -519,12 +516,10 @@ private fun MslAdminPrizeRuleCard(
                 fontWeight = FontWeight.Bold,
             )
             Text(rule.label, color = MslDesignTokens.textSecondary, style = MaterialTheme.typography.bodySmall)
-            OutlinedTextField(
-                value = coinsText,
-                onValueChange = { coinsText = it.filter(Char::isDigit).take(7) },
-                label = { Text("العملات الذهبية") },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
+            Text(
+                "مكافآت العملات في المسابقة متوقفة؛ الحصول على العملات متاح عبر الإعلانات فقط.",
+                color = MslDesignTokens.textSecondary,
+                style = MaterialTheme.typography.bodySmall,
             )
             OutlinedTextField(
                 value = vipDaysText,
@@ -541,9 +536,8 @@ private fun MslAdminPrizeRuleCard(
                 minLines = 2,
             )
             Button(
-                enabled = saveEnabled && !saving && coins != null && coins in 0..1_000_000 &&
-                    vipDays != null && vipDays in 0..365 && reason.trim().length >= 4,
-                onClick = { onSave(coins!!, vipDays!!, reason.trim()) },
+                enabled = saveEnabled && !saving && vipDays != null && vipDays in 0..365 && reason.trim().length >= 4,
+                onClick = { onSave(vipDays!!, reason.trim()) },
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(if (saving) "جارٍ الحفظ…" else "حفظ الجائزة")

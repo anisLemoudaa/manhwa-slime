@@ -3,6 +3,9 @@ package eu.kanade.tachiyomi.ui.download
 import android.view.LayoutInflater
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.weight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -26,8 +29,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
@@ -45,6 +46,9 @@ import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.components.DropdownMenu
 import eu.kanade.presentation.components.NestedMenuItem
 import eu.kanade.presentation.util.Screen
+import eu.kanade.tachiyomi.mslime.MslMetric
+import eu.kanade.tachiyomi.mslime.MslMetricRow
+import eu.kanade.tachiyomi.mslime.MslPageIntro
 import eu.kanade.tachiyomi.databinding.DownloadListBinding
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.Sort
@@ -78,6 +82,7 @@ object DownloadQueueScreen : Screen() {
         val downloadCount by remember {
             derivedStateOf { downloadList.sumOf { it.subItems.size } }
         }
+        val isRunning by viewModel.isDownloaderRunning.collectAsStateWithLifecycle()
 
         val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
         var fabExpanded by remember { mutableStateOf(true) }
@@ -207,7 +212,6 @@ object DownloadQueueScreen : Screen() {
             },
             floatingActionButton = {
                 if (downloadList.isNotEmpty()) {
-                    val isRunning by viewModel.isDownloaderRunning.collectAsStateWithLifecycle()
                     SmallExtendedFloatingActionButton(
                         text = {
                             val id = if (isRunning) {
@@ -237,48 +241,49 @@ object DownloadQueueScreen : Screen() {
                 }
             },
         ) { contentPadding ->
-            if (downloadList.isEmpty()) {
-                EmptyScreen(
-                    stringRes = MR.strings.information_no_downloads,
-                    modifier = Modifier.padding(contentPadding),
+            Column(
+                modifier = Modifier.fillMaxSize().padding(contentPadding),
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+            ) {
+                MslPageIntro(
+                    eyebrow = "متاح دون إنترنت",
+                    title = "التنزيلات",
+                    subtitle = "تابع الفصول التي تحفظها على جهازك.",
                 )
-                return@Scaffold
-            }
-
-            val density = LocalDensity.current
-            val layoutDirection = LocalLayoutDirection.current
-            val left = with(density) { contentPadding.calculateLeftPadding(layoutDirection).toPx().roundToInt() }
-            val top = with(density) { contentPadding.calculateTopPadding().toPx().roundToInt() }
-            val right = with(density) { contentPadding.calculateRightPadding(layoutDirection).toPx().roundToInt() }
-            val bottom = with(density) { contentPadding.calculateBottomPadding().toPx().roundToInt() }
-
-            Box(modifier = Modifier.nestedScroll(nestedScrollConnection)) {
-                AndroidView(
-                    modifier = Modifier.fillMaxWidth(),
-                    factory = { context ->
-                        val binding = DownloadListBinding.inflate(LayoutInflater.from(context))
-                        val adapter = DownloadAdapter(viewModel.listener)
-                        viewModel.attachController(binding, adapter)
-                        binding.root.adapter = adapter
-                        adapter.isHandleDragEnabled = true
-                        binding.root.layoutManager = LinearLayoutManager(context)
-
-                        ViewCompat.setNestedScrollingEnabled(binding.root, true)
-
-                        binding.root
-                    },
-                    update = { recyclerView ->
-                        recyclerView.updatePadding(
-                            left = left,
-                            top = top,
-                            right = right,
-                            bottom = bottom,
+                MslMetricRow(
+                    listOf(
+                        MslMetric(downloadList.size.toString(), "أعمال في القائمة"),
+                        MslMetric(downloadCount.toString(), "فصل في القائمة"),
+                        MslMetric(if (downloadList.isEmpty()) "—" else if (isRunning) "نشط" else "متوقف", "حالة التنزيل"),
+                    ),
+                    modifier = Modifier.padding(bottom = 4.dp),
+                )
+                if (downloadList.isEmpty()) {
+                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        EmptyScreen(stringRes = MR.strings.information_no_downloads)
+                    }
+                } else {
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth().nestedScroll(nestedScrollConnection)) {
+                        AndroidView(
+                            modifier = Modifier.fillMaxSize(),
+                            factory = { context ->
+                                val binding = DownloadListBinding.inflate(LayoutInflater.from(context))
+                                val adapter = DownloadAdapter(viewModel.listener)
+                                viewModel.attachController(binding, adapter)
+                                binding.root.adapter = adapter
+                                adapter.isHandleDragEnabled = true
+                                binding.root.layoutManager = LinearLayoutManager(context)
+                                ViewCompat.setNestedScrollingEnabled(binding.root, true)
+                                binding.root
+                            },
+                            update = { recyclerView ->
+                                recyclerView.updatePadding(left = 0, top = 0, right = 0, bottom = 0)
+                                viewModel.adapter?.updateDataSet(downloadList)
+                            },
+                            onRelease = viewModel::releaseController,
                         )
-
-                        viewModel.adapter?.updateDataSet(downloadList)
-                    },
-                    onRelease = viewModel::releaseController,
-                )
+                    }
+                }
             }
         }
     }

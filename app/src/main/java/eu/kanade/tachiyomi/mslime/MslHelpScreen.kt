@@ -3,7 +3,10 @@ package eu.kanade.tachiyomi.mslime
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,6 +17,8 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,30 +50,49 @@ class MslHelpScreen : Screen() {
     override fun Content() {
         val context = LocalContext.current
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxSize().background(MslDesignTokens.background),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text("مركز المساعدة", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            Text("بريد الدعم: $SUPPORT_EMAIL", color = MslDesignTokens.accentBright)
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                HelpAction("نسخ البريد") {
-                    context.copyToClipboard("Support email", SUPPORT_EMAIL)
-                    context.toast("تم النسخ.")
+            MslPageIntro(
+                eyebrow = "نحن هنا للمساعدة",
+                title = "مركز المساعدة",
+                subtitle = "إجابات للأسئلة الشائعة وطرق التواصل.",
+            )
+            Card(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                shape = MslDesignTokens.cardShape,
+                colors = CardDefaults.cardColors(containerColor = MslDesignTokens.surface),
+                border = BorderStroke(1.dp, MslDesignTokens.border),
+            ) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("التواصل مع الدعم", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Bold)
+                    Text(SUPPORT_EMAIL, color = MslDesignTokens.accentBright)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        HelpAction("نسخ البريد") {
+                            context.copyToClipboard("Support email", SUPPORT_EMAIL)
+                            context.toast("تم النسخ.")
+                        }
+                        HelpAction("فتح تطبيق البريد") { openSupportEmail(context) }
+                    }
                 }
-                HelpAction("فتح تطبيق البريد") { openSupportEmail(context) }
-                HelpAction("إرسال رسالة") { openSupportEmail(context) }
             }
-            Text("الأسئلة الشائعة", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            MslSectionHeading("الأسئلة الشائعة")
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 items(HELP_QUESTIONS) { (question, answer) ->
                     var expanded by remember(question) { mutableStateOf(false) }
                     Card(
                         modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded },
-                        colors = CardDefaults.cardColors(containerColor = MslDesignTokens.surfaceRaised),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = MslDesignTokens.surface),
+                        border = BorderStroke(1.dp, MslDesignTokens.border),
                     ) {
-                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(question, fontWeight = FontWeight.SemiBold)
-                            if (expanded) Text(answer, color = MslDesignTokens.textSecondary)
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(question, color = MslDesignTokens.textPrimary, fontWeight = FontWeight.SemiBold)
+                            if (expanded) Text(answer, color = MslDesignTokens.textSecondary, style = MaterialTheme.typography.bodyMedium)
                         }
                     }
                 }
@@ -81,7 +105,9 @@ class MslHelpScreen : Screen() {
 private fun HelpAction(label: String, onClick: () -> Unit) {
     Card(
         modifier = Modifier.clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(containerColor = MslDesignTokens.surfaceRaised),
+        shape = RoundedCornerShape(11.dp),
+        colors = CardDefaults.cardColors(containerColor = MslDesignTokens.surfaceRaised, contentColor = MslDesignTokens.textPrimary),
+        border = BorderStroke(1.dp, MslDesignTokens.border),
     ) {
         Text(label, modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp), style = MaterialTheme.typography.labelLarge)
     }

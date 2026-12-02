@@ -3,7 +3,6 @@ package eu.kanade.presentation.theme
 import android.content.Context
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialExpressiveTheme
@@ -65,7 +64,8 @@ private fun BaseTachiyomiTheme(
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
-    val isDark = isSystemInDarkTheme()
+    // Manhwa Slime ships with a dark-first interface regardless of the device appearance.
+    val isDark = true
     val typography = remember { Typography().withFonts(MslUiFont, MslDisplayFont) }
     val shapes = remember {
         Shapes(

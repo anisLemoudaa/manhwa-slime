@@ -45,7 +45,6 @@ val unityInterstitialAdUnitId = providers.gradleProperty("unityInterstitialAdUni
     .trim()
 val unityAdsS2sEnabled = providers.gradleProperty("unityAdsS2sEnabled").getOrElse("false").toBoolean()
 val coinWalletEnabled = providers.gradleProperty("coinWalletEnabled").getOrElse("true").toBoolean()
-val coinPlayPurchasesEnabled = providers.gradleProperty("coinPlayPurchasesEnabled").getOrElse("false").toBoolean()
 val interstitialChapterInterval = providers.gradleProperty("interstitialChapterInterval")
     .getOrElse("4")
     .toIntOrNull()
@@ -79,7 +78,6 @@ android {
         buildConfigField("String", "UNITY_ADS_INTERSTITIAL_AD_UNIT_ID", "\"$unityInterstitialAdUnitId\"")
         buildConfigField("boolean", "UNITY_ADS_S2S_ENABLED", "$unityAdsS2sEnabled")
         buildConfigField("boolean", "COIN_WALLET_ENABLED", "$coinWalletEnabled")
-        buildConfigField("boolean", "COIN_PLAY_PURCHASES_ENABLED", "$coinPlayPurchasesEnabled")
         buildConfigField("int", "INTERSTITIAL_CHAPTER_INTERVAL", "$interstitialChapterInterval")
 
         versionCode = 50
@@ -267,7 +265,6 @@ dependencies {
     implementation("com.google.mlkit:text-recognition-korean:16.0.1")
     implementation("com.google.mlkit:translate:17.0.3")
     implementation("com.unity3d.ads:unity-ads:4.21.0")
-    implementation("com.android.billingclient:billing-ktx:9.1.0")
     baselineProfile(projects.baselineProfile)
 
     implementation(projects.i18n)

@@ -20,8 +20,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.IconButton
@@ -85,17 +83,6 @@ object MslBestReaders {
         val label: String,
     )
 
-    data class Award(
-        val periodType: String,
-        val periodKey: String,
-        val position: Int,
-        val points: Int,
-        val chapterCount: Int,
-        val coins: Int,
-        val vipDays: Int,
-        val label: String,
-    )
-
     data class Snapshot(
         val periodType: String,
         val periodKey: String,
@@ -103,7 +90,6 @@ object MslBestReaders {
         val entries: List<Entry>,
         val me: Me,
         val prizes: List<PrizeRule>,
-        val awards: List<Award>,
     )
 
     fun load(context: Context, periodType: String): Snapshot? = runCatching {
@@ -145,7 +131,6 @@ object MslBestReaders {
             entries = entries,
             me = me,
             prizes = root.optJSONArray("prizes").toPrizeRules(),
-            awards = root.optJSONArray("my_awards").toAwards(),
         )
     }.getOrNull()
 
@@ -169,22 +154,7 @@ object MslBestReaders {
         }
     }
 
-    private fun JSONArray?.toAwards(): List<Award> {
-        val rows = this ?: return emptyList()
-        return List(rows.length()) { index ->
-            val row = rows.getJSONObject(index)
-            Award(
-                periodType = row.optString("period_type"),
-                periodKey = row.optString("period_key"),
-                position = row.optInt("position", 0),
-                points = row.optInt("points", 0),
-                chapterCount = row.optInt("chapter_count", 0),
-                coins = row.optInt("coins_awarded", 0),
-                vipDays = row.optInt("vip_days_awarded", 0),
-                label = row.optString("reward_label").takeUnless { it.isBlank() || it == "null" }.orEmpty(),
-            )
-        }
-    }
+
 }
 
 data class MslBestReadersScreen(val initialPeriod: String = MONTHLY_PERIOD) : Screen() {
@@ -220,7 +190,7 @@ private fun MslBestReadersContent(initialPeriod: String) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = { navigator.pop() }, modifier = Modifier.size(48.dp)) {
-                    Text("→", color = MslDesignTokens.textPrimary, fontSize = 25.sp)
+                    MslSvgIcon(MslSvgIcons.Back, "رجوع", tint = MslDesignTokens.textPrimary)
                 }
                 Text(
                     "أفضل القراء",
@@ -232,6 +202,12 @@ private fun MslBestReadersContent(initialPeriod: String) {
                 )
                 Spacer(Modifier.size(48.dp))
             }
+
+            MslPageIntro(
+                eyebrow = "مجتمع القرّاء",
+                title = "أفضل القرّاء",
+                subtitle = "اقرأ أكثر، وتقدّم في قائمة النخبة.",
+            )
 
             if (loading && snapshot == null) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -338,12 +314,6 @@ private fun MslBestReadersContent(initialPeriod: String) {
                     items(current.entries.filter { it.position > 3 }, key = { it.position }) { entry ->
                         MslReaderEntryRow(entry)
                     }
-                    item(key = "prizes") {
-                        MslPrizeRulesCard(selectedPeriod, current.prizes)
-                    }
-                    item(key = "awards") {
-                        MslReaderAwardHistory(current.awards)
-                    }
                 }
 
                 MslMyReaderRank(current.me)
@@ -366,11 +336,11 @@ private fun MslReaderPodium(entries: List<MslBestReaders.Entry>) {
                 Spacer(Modifier.weight(1f).height(if (position == 1) 174.dp else 146.dp))
             } else {
                 val medalColor = when (position) {
-                    1 -> Color(0xFF1F63C8)
-                    2 -> Color(0xFFBFD8FA)
-                    else -> Color(0xFFFBD3D3)
+                    1 -> Color(0xFFF1C66C)
+                    2 -> Color(0xFFB8C7CE)
+                    else -> Color(0xFFD99A70)
                 }
-                val medalTextColor = if (position == 1) Color.White else MslDesignTokens.textPrimary
+                val medalTextColor = Color(0xFF182018)
                 Column(
                     modifier = Modifier.weight(1f).height(if (position == 1) 174.dp else 146.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -480,55 +450,6 @@ private fun MslMyReaderRank(me: MslBestReaders.Me) {
 }
 
 @Composable
-private fun MslPrizeRulesCard(periodType: String, prizes: List<MslBestReaders.PrizeRule>) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MslDesignTokens.cardShape,
-        colors = CardDefaults.cardColors(containerColor = MslDesignTokens.surface),
-    ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text("جوائز ${if (periodType == DAILY_PERIOD) "المسابقة اليومية" else "الموسم الشهري"}", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Bold)
-            prizes.forEach { prize ->
-                if (prize.label.isNotBlank()) {
-                    Text(prize.label, color = MslDesignTokens.textSecondary, style = MaterialTheme.typography.bodySmall)
-                }
-            }
-            Text(
-                if (periodType == DAILY_PERIOD) "بعد المركز 50: رسالة تشجيعية دون مكافأة ترتيب."
-                else "بعد المركز 50: رسالة تشجيعية دون جائزة ترتيب.",
-                color = MslDesignTokens.textMuted,
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
-    }
-}
-
-@Composable
-private fun MslReaderAwardHistory(awards: List<MslBestReaders.Award>) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MslDesignTokens.cardShape,
-        colors = CardDefaults.cardColors(containerColor = MslDesignTokens.surface),
-    ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text("سجل جوائزك", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Bold)
-            if (awards.isEmpty()) {
-                Text("لا توجد جوائز مسجلة حتى الآن.", color = MslDesignTokens.textMuted, style = MaterialTheme.typography.bodySmall)
-            } else {
-                awards.take(6).forEach { award ->
-                    val periodLabel = if (award.periodType == DAILY_PERIOD) "يومي" else "شهري"
-                    Text(
-                        "$periodLabel · ${award.periodKey} · المركز ${award.position}: ${award.label}",
-                        color = MslDesignTokens.textSecondary,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
 fun MslBestReadersPreview() {
     val context = LocalContext.current
     val navigator = LocalNavigator.currentOrThrow
@@ -552,7 +473,7 @@ fun MslBestReadersPreview() {
                 style = MaterialTheme.typography.labelLarge,
             )
         }
-        val leaders = snapshot?.entries?.take(3).orEmpty()
+        val leaders = snapshot?.entries?.filter { it.position in 1..3 }?.sortedBy { it.position }.orEmpty()
         if (leaders.isEmpty()) {
             Surface(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).clickable {
@@ -562,7 +483,7 @@ fun MslBestReadersPreview() {
                 color = MslDesignTokens.surface,
             ) {
                 Text(
-                    if (loading) "جارٍ تحميل الترتيب..." else "افتح ترتيب القراء والجوائز",
+                    if (loading) "جارٍ تحميل الترتيب..." else "افتح قائمة المتصدرين",
                     modifier = Modifier.padding(16.dp),
                     color = MslDesignTokens.textSecondary,
                     textAlign = TextAlign.Center,

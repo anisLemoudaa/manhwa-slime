@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+
+<html dir="rtl" lang="ar">
+<head>
+<meta charset="utf-8"/><meta content="width=device-width,initial-scale=1" name="viewport"/>
+<title>Manhwa Slime — واجهات التطبيق</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&amp;family=Manrope:wght@500;600;700;800&amp;display=swap" rel="stylesheet"/>
+<script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+<style>
+:root{--bg:#0a0f12;--panel:#11191e;--panel2:#172229;--panel3:#202e36;--line:#ffffff12;--text:#f1f5f2;--muted:#91a099;--lime:#b9e653;--lime2:#d1f47a;--blue:#62b9e8;--red:#e17b79;--gold:#f1c66c;--radius:18px}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -20%,#b9e65312,transparent 38%),var(--bg);color:var(--text);font-family:"IBM Plex Sans Arabic",sans-serif}
+button,input{font:inherit}button{cursor:pointer}.app{max-width:480px;min-height:100vh;margin:auto;background:linear-gradient(180deg,#0c1215,#0a0f12 55%);position:relative;padding-bottom:88px;overflow:hidden}
+.top{height:66px;display:flex;align-items:center;justify-content:space-between;padding:0 17px;border-bottom:1px solid var(--line);position:sticky;top:0;background:#0d1418ed;backdrop-filter:blur(18px);z-index:10}
+.iconbtn{width:40px;height:40px;border-radius:13px;border:1px solid var(--line);background:#ffffff06;color:#dce6df;display:grid;place-items:center}.iconbtn svg{width:19px;height:19px}
+.brand{display:flex;align-items:center;gap:8px;font:800 13px Manrope,sans-serif;letter-spacing:.5px}.brandmark{width:30px;height:30px;border-radius:10px;background:linear-gradient(145deg,#d5fa7c,#8ebd35);color:#14200b;display:grid;place-items:center}.brandmark svg{width:18px}
+main{padding:20px 16px 26px}.eyebrow{color:var(--lime);font-size:10px;font-weight:700;letter-spacing:1px;margin-bottom:5px}.page-title{font-size:25px;line-height:1.3;margin:0;font-weight:700}.sub{font-size:12px;color:var(--muted);margin:5px 0 19px}
+.section-head{display:flex;justify-content:space-between;align-items:center;margin:22px 1px 11px}.section-head h3{font-size:15px;margin:0}.text-btn{border:0;background:none;color:var(--lime);font-size:11px;font-weight:700;padding:4px}
+.hero{border:1px solid #b9e65328;border-radius:23px;padding:17px;min-height:180px;position:relative;overflow:hidden;background:linear-gradient(115deg,#1e3024,#14231f 54%,#16222b);margin-bottom:20px}
+.hero:before{content:"";position:absolute;width:220px;height:220px;border-radius:50%;background:radial-gradient(circle,#b9e65326,transparent 68%);left:-70px;top:-100px}
+.hero-content{position:relative;z-index:1;max-width:68%}.pill{display:inline-flex;align-items:center;gap:5px;border:1px solid #b9e65340;background:#b9e65313;color:var(--lime);font-size:10px;border-radius:30px;padding:5px 9px}
+.hero h2{font-size:21px;line-height:1.45;margin:12px 0 5px}.hero p{font-size:11px;color:#bdc9bf;line-height:1.8;margin:0 0 13px}.primary{background:var(--lime);color:#17200d;border:0;border-radius:12px;padding:10px 15px;font-size:11px;font-weight:800}.secondary{background:#ffffff08;color:var(--text);border:1px solid var(--line);border-radius:12px;padding:9px 13px;font-size:11px}
+.hero-art{position:absolute;left:5px;bottom:0;width:37%;height:100%;display:flex;align-items:flex-end;justify-content:center}.hero-art img{height:94%;width:100%;object-fit:cover;object-position:center top;mask-image:linear-gradient(to bottom,#000 75%,transparent)}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.cover-card{min-width:0;cursor:pointer}.cover{width:100%;aspect-ratio:3/4;border-radius:14px;overflow:hidden;position:relative;background:linear-gradient(145deg,#253b44,#15242c);border:1px solid var(--line)}
+.cover img{width:100%;height:100%;object-fit:cover;display:block}.cover:after{content:"";position:absolute;inset:40% 0 0;background:linear-gradient(transparent,#05090de8)}
+.cover-tag{position:absolute;z-index:1;top:8px;right:8px;background:#b9e653;color:#14200b;font-size:9px;font-weight:800;padding:4px 7px;border-radius:7px}
+.cover-title{position:absolute;z-index:1;bottom:9px;right:9px;left:8px;font-size:12px;font-weight:700;line-height:1.5}
+.cover-meta{display:flex;justify-content:space-between;color:var(--muted);font-size:10px;margin-top:7px;gap:5px}.rating{color:var(--gold)}
+.wide-card{background:linear-gradient(120deg,#18252a,#11191e);border:1px solid var(--line);border-radius:16px;padding:12px;display:flex;gap:11px;align-items:center;margin-bottom:9px}
+.thumb{width:55px;height:68px;border-radius:10px;object-fit:cover;background:var(--panel3);flex-shrink:0}
+.wide-info{flex:1;min-width:0}.wide-info b{font-size:12px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.wide-info small{display:block;color:var(--muted);font-size:10px;margin-top:5px}
+.progress{height:5px;border-radius:10px;background:#ffffff12;overflow:hidden;margin-top:9px}.progress i{height:100%;display:block;background:var(--lime);border-radius:10px}
+.chips{display:flex;gap:7px;overflow:auto;padding:2px 0 8px;scrollbar-width:none}.chip{white-space:nowrap;border:1px solid var(--line);border-radius:22px;padding:7px 12px;background:#ffffff05;color:var(--muted);font-size:10px}.chip.active{background:#b9e653;color:#17200d;border-color:var(--lime);font-weight:700}
+.searchbox{display:flex;align-items:center;gap:9px;padding:12px 13px;border:1px solid var(--line);background:var(--panel);border-radius:14px;margin:14px 0}.searchbox svg{color:var(--muted);width:18px}.searchbox input{background:transparent;border:0;outline:0;color:var(--text);width:100%;font-size:12px}
+.bottom{position:fixed;z-index:12;bottom:0;left:50%;transform:translateX(-50%);width:min(480px,100%);height:75px;padding:8px 8px max(8px,env(safe-area-inset-bottom));display:flex;justify-content:space-around;background:#11191fee;backdrop-filter:blur(20px);border-top:1px solid var(--line)}
+.navitem{border:0;background:transparent;color:#7e8e86;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:58px;font-size:9px}.navitem svg{width:19px;height:19px}.navitem.active{color:var(--lime)}.navitem.active svg{filter:drop-shadow(0 0 6px #b9e65355)}
+.drawer-shade{position:fixed;inset:0;background:#0009;z-index:20;display:none}.drawer{position:absolute;right:0;top:0;bottom:0;width:min(315px,85vw);background:#111a1f;border-left:1px solid var(--line);padding:22px 16px;overflow:auto}.drawer-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:22px}.drawer-group{font-size:10px;color:#718078;margin:18px 8px 8px}.drawer-item{width:100%;display:flex;align-items:center;gap:12px;padding:12px;border:0;background:transparent;color:#dce6df;border-radius:12px;text-align:right;font-size:12px}.drawer-item svg{width:18px;color:#9baa9f}.drawer-item.active{background:#b9e65314;color:var(--lime)}.drawer-item.active svg{color:var(--lime)}
+.screen{display:none;animation:fade .22s ease}.screen.active{display:block}@keyframes fade{from{opacity:.4;transform:translateY(5px)}to{opacity:1;transform:none}}
+.statrow{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0}.stat{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 7px;text-align:center}.stat b{font:800 17px Manrope;color:var(--lime);display:block}.stat small{font-size:9px;color:var(--muted)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:17px;padding:14px;margin:12px 0}.panel-title{font-size:13px;font-weight:700;margin:0 0 11px}
+.source-row{display:flex;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid var(--line)}.source-row:last-child{border:0}.source-logo{width:38px;height:38px;border-radius:12px;background:var(--panel3);display:grid;place-items:center;color:var(--lime)}.source-logo svg{width:18px}.source-row .meta{flex:1}.source-row b{font-size:12px}.source-row small{display:block;color:var(--muted);font-size:10px;margin-top:3px}
+.toggle{width:38px;height:22px;border:0;border-radius:20px;background:#40504a;padding:3px}.toggle:after{content:"";display:block;width:16px;height:16px;border-radius:50%;background:#dbe5dd;transition:.2s}.toggle.on{background:var(--lime)}.toggle.on:after{transform:translateX(-16px);background:#17200d}
+.detail-hero{height:245px;border-radius:20px;overflow:hidden;position:relative;margin:-2px -1px 15px}.detail-hero img{width:100%;height:100%;object-fit:cover;filter:brightness(.68)}.detail-hero:after{content:"";position:absolute;inset:30% 0 0;background:linear-gradient(transparent,#0a0f12)}.detail-title{position:absolute;z-index:1;bottom:15px;right:15px;left:15px}.detail-title h2{font-size:23px;margin:0 0 5px}.detail-title small{color:#d4ded7;font-size:10px}
+.reader-demo{background:#030506;border-radius:18px;min-height:560px;display:flex;flex-direction:column;justify-content:space-between;align-items:center;padding:14px;margin-top:12px}.reader-toolbar{width:100%;display:flex;justify-content:space-between;color:#dce6df}.reader-art{width:100%;height:400px;border-radius:8px;background:linear-gradient(155deg,#283a3e,#10191d 48%,#35452f);display:flex;align-items:center;justify-content:center;text-align:center;color:#dce6df;font-size:18px;font-weight:700;line-height:2;padding:20px}.reader-art span{display:block;color:var(--lime);font-size:11px}
+.setting-row{display:flex;align-items:center;justify-content:space-between;padding:13px 0;border-bottom:1px solid var(--line);font-size:12px}.setting-row:last-child{border:0}.setting-row small{color:var(--muted);display:block;font-size:10px;margin-top:3px}
+.toast{position:fixed;z-index:50;bottom:90px;left:50%;transform:translate(-50%,15px);background:#e1f5b2;color:#17200d;border-radius:12px;padding:10px 15px;font-size:11px;font-weight:700;opacity:0;pointer-events:none;transition:.25s;white-space:nowrap}.toast.show{opacity:1;transform:translate(-50%,0)}
+.empty{border:1px dashed #ffffff25;border-radius:16px;padding:25px;text-align:center;color:var(--muted);font-size:11px;line-height:2}
+@media(min-width:600px){body{padding:20px 0}.app{border:1px solid #ffffff18;border-radius:28px;min-height:900px;box-shadow:0 25px 80px #0009}.top{border-radius:28px 28px 0 0}.bottom{bottom:20px;border-radius:0 0 28px 28px}}
+
+/* Best readers — reuse the approved standalone leaderboard visual direction */
+.leaderboard-preview{border:1px solid #b9e65330;border-radius:18px;background:linear-gradient(135deg,#1b2925,#121b20);padding:13px;margin-top:2px;cursor:pointer;transition:.2s}
+.leaderboard-preview:active{transform:scale(.99)}.leader-preview-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}.leader-preview-head strong{font-size:13px}.leader-preview-head span{font-size:10px;color:var(--lime)}
+.mini-podium{display:flex;align-items:flex-end;justify-content:center;gap:8px;padding:5px 8px 0}.mini-winner{width:31%;text-align:center;min-width:0}.mini-winner.first{width:36%}.mini-avatar{width:43px;height:43px;border-radius:50%;object-fit:cover;border:2px solid #82918a}.mini-winner.first .mini-avatar{width:54px;height:54px;border:2px solid var(--gold);box-shadow:0 0 0 4px #f4c86a18}.mini-winner.second .mini-avatar{border-color:var(--silver)}.mini-winner.third .mini-avatar{border-color:var(--bronze)}.mini-winner b{display:block;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:5px}.mini-winner small{font:700 9px Manrope;color:var(--lime)}.mini-pedestal{margin-top:7px;border-radius:8px 8px 3px 3px;padding:6px 0 4px;font:800 15px Manrope;color:#ffffffaa;background:#b9e65318;border-top:2px solid #b9e65380}.mini-winner.second .mini-pedestal{background:#a9bbc51a;border-color:#b8c7ce}.mini-winner.third .mini-pedestal{background:#d89a701a;border-color:#d99a70}
+.leader-screen .leader-hero{position:relative;padding:15px 12px 12px;border:1px solid #b9e65325;border-radius:22px;background:linear-gradient(145deg,#1d2a27,#17221f 48%,#131b20);overflow:hidden;margin:15px 0}.leader-screen .leader-hero:before{content:"";position:absolute;width:230px;height:230px;border-radius:50%;background:radial-gradient(circle,#b9e65317,transparent 68%);top:-130px;left:-65px}.leader-screen .leader-podium{height:195px;display:flex;align-items:flex-end;justify-content:center;gap:8px;position:relative;padding:12px 4px 0}.leader-screen .leader-person{width:31%;display:flex;flex-direction:column;align-items:center;position:relative}.leader-screen .leader-person.first{width:36%}.leader-screen .leader-avatar-wrap{position:relative;margin-bottom:8px}.leader-screen .leader-avatar{width:58px;height:58px;border-radius:50%;object-fit:cover;border:2px solid #62716a}.leader-screen .leader-person.first .leader-avatar{width:76px;height:76px;border:3px solid var(--gold);box-shadow:0 0 0 5px #f4c86a18}.leader-screen .leader-person.second .leader-avatar{border-color:var(--silver)}.leader-screen .leader-person.third .leader-avatar{border-color:var(--bronze)}.leader-screen .leader-crown{position:absolute;top:-17px;left:50%;transform:translateX(-50%);color:var(--gold);width:24px}.leader-screen .leader-rank-dot{position:absolute;bottom:-5px;left:50%;transform:translateX(-50%);width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:#29352f;border:2px solid #0e1515;font:800 11px Manrope;color:#fff}.leader-screen .first .leader-rank-dot{background:var(--gold);color:#30230c}.leader-screen .second .leader-rank-dot{background:var(--silver);color:#1a252b}.leader-screen .third .leader-rank-dot{background:var(--bronze);color:#2a1a11}.leader-screen .leader-name{font-size:11px;font-weight:700;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.leader-screen .leader-score{font:700 10px Manrope;color:var(--lime);margin-top:3px}.leader-screen .leader-pedestal{width:100%;margin-top:9px;border-radius:12px 12px 4px 4px;display:flex;align-items:center;justify-content:center;font:800 22px Manrope;color:#ffffff80}.leader-screen .first .leader-pedestal{height:58px;background:linear-gradient(180deg,#b6d95d45,#b6d95d13);border-top:2px solid #c9ed70}.leader-screen .second .leader-pedestal{height:41px;background:linear-gradient(180deg,#a9bbc52e,#a9bbc508);border-top:2px solid #b8c7ce}.leader-screen .third .leader-pedestal{height:31px;background:linear-gradient(180deg,#d89a702c,#d89a7008);border-top:2px solid #d99a70}.leader-tabs{display:flex;gap:6px;padding:5px;background:#11191d;border:1px solid var(--line);border-radius:14px;margin:14px 0}.leader-tabs .chip{flex:1;text-align:center}.leader-row{display:flex;align-items:center;gap:10px;padding:10px 11px;background:linear-gradient(110deg,#172127,#121a1f);border:1px solid var(--line);border-radius:15px;margin-bottom:8px;min-height:69px}.leader-row .leader-rank{width:22px;text-align:center;color:#83938b;font:700 12px Manrope}.leader-row img{width:43px;height:43px;border-radius:13px;object-fit:cover}.leader-row .leader-user{flex:1;min-width:0}.leader-row b{font-size:12px;display:block}.leader-row small{font-size:10px;color:var(--muted);display:block;margin-top:4px}.leader-row .leader-points{text-align:left;font:800 12px Manrope}.leader-row .leader-points small{font:10px 'IBM Plex Sans Arabic';}.leader-self{margin-top:14px;border:1px solid #b9e65345;background:linear-gradient(110deg,#29351d,#18221b);border-radius:16px;padding:11px;display:flex;align-items:center;gap:10px}.leader-self img{width:42px;height:42px;border-radius:13px}
+
+
+/* Interaction layer */
+.action-modal,.reward-modal{position:fixed;inset:0;display:none;align-items:flex-end;justify-content:center;background:#000b;z-index:65;padding:14px}
+.action-modal.open,.reward-modal.open{display:flex}
+.action-sheet,.reward-sheet{width:min(480px,100%);max-height:82vh;overflow:auto;background:#131d22;border:1px solid var(--line);border-radius:22px;padding:19px 17px 22px;box-shadow:0 -20px 60px #0008}
+.modal-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:14px}
+.modal-heading h3{font-size:17px;margin:0}.modal-heading p{font-size:10px;color:var(--muted);margin:5px 0 0;line-height:1.8}
+.ad-preview{min-height:160px;border:1px dashed #b9e65355;border-radius:17px;background:radial-gradient(circle at 50% 35%,#b9e65318,transparent 65%),#0d1519;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;text-align:center;color:var(--lime);padding:20px}
+.ad-preview svg{width:32px;height:32px}.ad-preview b{font-size:13px}.ad-preview small{font-size:10px;color:var(--muted);line-height:1.7}
+.ad-progress-wrap{margin:14px 0}.ad-progress-wrap small{display:block;text-align:center;color:var(--muted);font-size:10px;margin-top:7px}
+.modal-main-action{width:100%;padding:13px;margin-top:13px}.modal-main-action:disabled{opacity:.55;cursor:wait}
+.modal-footnote{font-size:9px;line-height:1.8;color:var(--muted);text-align:center;margin:12px 3px 0}
+.action-sheet .modal-body{font-size:11px;line-height:1.9;color:#c5d0c8}.action-sheet .modal-actions{display:flex;gap:8px;margin-top:15px}.action-sheet .modal-actions>*{flex:1}
+.action-sheet input,.action-sheet textarea,.action-sheet select{width:100%;border:1px solid var(--line);background:#0d1519;color:var(--text);border-radius:11px;padding:10px 11px;font:inherit;font-size:11px;margin:6px 0 11px;outline:none}
+.action-sheet label{display:block;font-size:10px;color:var(--muted);margin-top:7px}
+.modal-list-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.modal-list-row:last-child{border-bottom:0}.modal-list-row b{font-size:11px}.modal-list-row small{display:block;font-size:9px;color:var(--muted);margin-top:3px}
+.download-action{border:1px solid var(--line);border-radius:10px;background:#ffffff08;color:var(--lime);padding:7px 9px;font-size:10px;white-space:nowrap}
+.downloaded-row{padding:10px 12px;border-radius:12px;background:var(--panel);border:1px solid var(--line);margin:7px 0;display:flex;align-items:center;justify-content:space-between;font-size:11px}
+.setting-row[aria-expanded="true"]{flex-wrap:wrap}.faq-answer{flex:0 0 100%;font-size:10px;line-height:1.9;color:var(--muted);margin:8px 0 2px}.setting-row[role=button]{cursor:pointer}.store-preview-swatch{height:130px;border-radius:16px;border:1px solid var(--line);background:radial-gradient(circle at 50% 45%,#b9e65355,transparent 35%),linear-gradient(145deg,#263943,#10191e);display:grid;place-items:center;margin:10px 0}.store-preview-swatch span{width:74px;height:74px;border-radius:50%;border:4px solid var(--lime);box-shadow:0 0 25px #b9e65344;display:grid;place-items:center;color:var(--lime)}
+.chip:focus-visible,button:focus-visible,[role=button]:focus-visible{outline:2px solid var(--lime);outline-offset:2px}
+[hidden]{display:none!important}
+.source-row.disabled-source{opacity:.62}.source-row.disabled-source .meta small{color:var(--red)}</style></head>
+<body>
+<div class="app">
+<header class="top">
+<button aria-label="القائمة" class="iconbtn" onclick="openDrawer()"><i data-lucide="menu"></i></button>
+<div class="brand"><span class="brandmark"><i data-lucide="book-open"></i></span><span>MANHWA SLIME</span></div>
+<button aria-label="الإشعارات" class="iconbtn" onclick="go('notifications')"><i data-lucide="bell"></i></button>
+</header>
+<main>
+<section class="screen active" id="home">
+<div class="eyebrow">مرحباً بعودتك</div><h1 class="page-title">ماذا ستقرأ اليوم؟</h1><p class="sub">عالمك من المانهوا والروايات في مكان واحد.</p>
+<div class="hero"><div class="hero-content"><span class="pill"><i data-lucide="sparkles" style="width:12px"></i> اختيار اليوم</span><h2>اكتشف عالماً<br/>جديداً من القصص</h2><p>تابع أحدث الفصول، واكتشف أعمالاً تناسب ذوقك.</p><button class="primary" onclick="go('manga')">استكشف الآن</button></div><div class="hero-art"><img alt="رسم مانغا" src="https://images.unsplash.com/photo-1578632767115-351597cf2477?w=500&amp;q=85"/></div></div>
+<div class="section-head"><h3>تابع القراءة</h3><button class="text-btn" onclick="go('history')">سجل القراءة ←</button></div>
+<div class="wide-card" onclick="go('reader')"><img alt="" class="thumb" src="https://images.unsplash.com/photo-1614583225154-5fc18c7f2d7e?w=200&amp;q=80"/><div class="wide-info"><b>Solo Leveling: Ragnarok</b><small>الفصل 42 · متبقي 8 دقائق</small><div class="progress"><i style="width:68%"></i></div></div><i data-lucide="play-circle" style="color:var(--lime)"></i></div>
+<div class="section-head"><h3>وصل حديثاً</h3><button class="text-btn" onclick="go('updates')">عرض الكل ←</button></div>
+<div class="grid3">
+<div class="cover-card" onclick="go('detail')"><div class="cover"><img src="https://images.unsplash.com/photo-1612036782180-6f0b6cd846fe?w=300&amp;q=80"/><span class="cover-tag">جديد</span><div class="cover-title">The Beginning After The End</div></div><div class="cover-meta"><span>فصل 214</span><span class="rating">★ 9.8</span></div></div>
+<div class="cover-card" onclick="go('detail')"><div class="cover"><img src="https://images.unsplash.com/photo-1613376023733-0a73315d9b06?w=300&amp;q=80"/><span class="cover-tag">تحديث</span><div class="cover-title">Omniscient Reader</div></div><div class="cover-meta"><span>فصل 198</span><span class="rating">★ 9.7</span></div></div>
+<div class="cover-card" onclick="go('detail')"><div class="cover"><img src="https://images.unsplash.com/photo-1601850494422-3cf14624b0b3?w=300&amp;q=80"/><div class="cover-title">Return of the Mount Hua</div></div><div class="cover-meta"><span>فصل 132</span><span class="rating">★ 9.6</span></div></div>
+</div>
+<div class="section-head"><h3>أفضل القرّاء</h3><button class="text-btn" onclick="go('bestReaders')">عرض الترتيب الكامل ←</button></div>
+<div aria-label="فتح قائمة أفضل القراء" class="leaderboard-preview" onclick="go('bestReaders')" role="button" tabindex="0">
+<div class="leader-preview-head"><strong><i data-lucide="trophy" style="width:15px;vertical-align:middle;color:var(--gold)"></i> نخبة هذا الأسبوع</strong><span>عرض القائمة كاملة ←</span></div>
+<div class="mini-podium">
+<div class="mini-winner second"><img alt="المركز الثاني" class="mini-avatar" src="https://i.pravatar.cc/120?img=12"/><b>ShadowReader</b><small>8,420 نقطة</small><div class="mini-pedestal">02</div></div>
+<div class="mini-winner first"><img alt="المركز الأول" class="mini-avatar" src="https://i.pravatar.cc/140?img=11"/><b>TheMonarch</b><small>12,860 نقطة</small><div class="mini-pedestal">01</div></div>
+<div class="mini-winner third"><img alt="المركز الثالث" class="mini-avatar" src="https://i.pravatar.cc/120?img=33"/><b>LunaX</b><small>7,950 نقطة</small><div class="mini-pedestal">03</div></div>
+</div>
+</div>
+<div class="section-head"><h3>مسارات سريعة</h3></div>
+<div class="grid2"><button class="wide-card" onclick="go('manga')" style="margin:0;text-align:right"><i data-lucide="compass" style="color:var(--lime)"></i><span style="font-size:12px;font-weight:700">اكتشف المانهوا</span></button><button class="wide-card" onclick="go('novels')" style="margin:0;text-align:right"><i data-lucide="book-text" style="color:var(--blue)"></i><span style="font-size:12px;font-weight:700">عالم الروايات</span></button></div>
+</section>
+<section class="screen" id="manga">
+<div class="eyebrow">كتالوج الأعمال</div><h1 class="page-title">المانهوا والمانغا</h1><p class="sub">اكتشف أعمالاً من مصادر متعددة.</p>
+<div class="searchbox" onclick="go('search')"><i data-lucide="search"></i><input placeholder="ابحث عن اسم العمل..." readonly=""/></div>
+<div class="chips"><button class="chip active" onclick="chip(this)">الكل</button><button class="chip" onclick="chip(this)">الأكثر شعبية</button><button class="chip" onclick="chip(this)">الأحدث</button><button class="chip" onclick="chip(this)">مكتمل</button><button class="chip" onclick="chip(this)">قيد النشر</button></div>
+<div class="section-head"><h3>الأعمال المتاحة</h3><span style="font-size:10px;color:var(--muted)">1,284 عملاً</span></div>
+<div class="grid3" id="mangaGrid"></div>
+</section>
+<section class="screen" id="novels">
+<div class="eyebrow">مكتبة الكلمات</div><h1 class="page-title">الروايات</h1><p class="sub">اقرأ فصولك المفضلة بتجربة قراءة مريحة.</p>
+<div class="searchbox" onclick="go('search')"><i data-lucide="search"></i><input placeholder="ابحث عن رواية..." readonly=""/></div>
+<div class="chips"><button class="chip active" onclick="chip(this)">الكل</button><button class="chip" onclick="chip(this)">فانتازيا</button><button class="chip" onclick="chip(this)">قتال</button><button class="chip" onclick="chip(this)">رومانسية</button><button class="chip" onclick="chip(this)">غموض</button></div>
+<div class="panel"><div class="panel-title">مكتبة الروايات</div><p style="font-size:11px;color:var(--muted);line-height:1.8;margin:0">تصفح الروايات حسب التصنيف والمصدر، وأضف ما يعجبك إلى مكتبتك.</p></div>
+<div class="section-head"><h3>روايات مقترحة</h3><button class="text-btn" onclick="go('community')">روايات المجتمع ←</button></div><div class="grid3" id="novelGrid"></div>
+</section>
+<section class="screen" id="library">
+<div class="eyebrow">مجموعتك الخاصة</div><h1 class="page-title">المكتبة</h1><p class="sub">كل أعمالك المحفوظة في مكان واحد.</p>
+<div class="statrow"><div class="stat"><b>48</b><small>مانهوا</small></div><div class="stat"><b>12</b><small>رواية</small></div><div class="stat"><b>07</b><small>قيد القراءة</small></div></div>
+<div class="searchbox"><i data-lucide="search"></i><input oninput="filterRows(this.value,'libraryRows')" placeholder="ابحث داخل مكتبتك..."/></div>
+<div class="chips"><button class="chip active" onclick="chip(this)">الكل</button><button class="chip" onclick="chip(this)">أتابعها</button><button class="chip" onclick="chip(this)">مكتملة</button><button class="chip" onclick="chip(this)">غير مقروءة</button><button class="chip" onclick="chip(this)">الروايات</button></div>
+<div id="libraryRows"></div>
+</section>
+<section class="screen" id="downloads">
+<div class="eyebrow">متاح دون إنترنت</div><h1 class="page-title">التنزيلات</h1><p class="sub">تابع الفصول التي تحفظها على جهازك.</p>
+<div class="panel"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:12px">قائمة التنزيل</b><span class="pill">نشط الآن</span></div><div class="statrow"><div class="stat"><b>03</b><small>قيد التنزيل</small></div><div class="stat"><b>24</b><small>مكتمل</small></div><div class="stat"><b>1.8 GB</b><small>المساحة</small></div></div></div>
+<div class="section-head"><h3>التنزيلات النشطة</h3><button class="text-btn" id="toggleAllDownloadsBtn" onclick="toggleAllDownloads()">إيقاف الكل</button></div><div id="activeDownloads"></div>
+<div class="section-head"><h3>تم تنزيلها</h3><button class="text-btn" id="showDownloadedBtn" onclick="toggleDownloadedList()">عرض الكل</button></div><div class="empty" id="downloadedSummary"><i data-lucide="check-circle" style="color:var(--lime)"></i><br/>24 فصلاً جاهزاً للقراءة دون اتصال.</div><div id="downloadedList" style="display:none;margin-top:10px"></div>
+</section>
+<section class="screen" id="updates">
+<div class="eyebrow">آخر المستجدات</div><h1 class="page-title">التحديثات</h1><p class="sub">الفصول الجديدة للأعمال الموجودة في مكتبتك.</p>
+<div class="chips"><button class="chip active" onclick="chip(this)">الكل</button><button class="chip" onclick="chip(this)">اليوم</button><button class="chip" onclick="chip(this)">هذا الأسبوع</button><button class="chip" onclick="chip(this)">غير مقروء</button></div>
+<div id="updatesRows"></div>
+</section>
+<section class="screen" id="history">
+<div class="eyebrow">أين توقفت؟</div><h1 class="page-title">سجل القراءة</h1><p class="sub">ارجع إلى آخر فصل قرأته بسهولة.</p>
+<div class="searchbox"><i data-lucide="search"></i><input id="historySearch" oninput='filterRows(this.value,"historyRows")' placeholder="ابحث في سجل القراءة..."/></div>
+<div class="section-head"><h3>اليوم</h3><button class="text-btn" onclick="openHistoryManager()">إدارة السجل</button></div>
+<div id="historyRows"></div>
+</section>
+<section class="screen" id="sources">
+<div class="eyebrow">إدارة المحتوى</div><h1 class="page-title">إدارة المصادر</h1><p class="sub">تحكم في مصادر المانهوا والروايات بشكل مستقل.</p>
+<div class="tabs chips"><button class="chip active" onclick="switchSource('mangaSources',this)">مصادر المانهوا</button><button class="chip" onclick="switchSource('novelSources',this)">مصادر الروايات</button></div>
+<div class="panel"><div style="display:flex;justify-content:space-between;align-items:center"><b class="panel-title" style="margin:0">المصادر المثبتة</b><button class="primary" onclick="openSourceModal()">+ إضافة مصدر</button></div><div id="mangaSources"></div><div id="novelSources" style="display:none"></div></div>
+<div class="panel"><div class="panel-title">تفضيلات المصادر</div><div class="setting-row"><span>إظهار المصادر المعطلة</span><button aria-label="زر إجراء" aria-pressed="true" class="toggle on" onclick="toggleShowDisabled(this)"></button></div><div class="setting-row"><span>تحديث الفهرس تلقائياً</span><button aria-label="زر إجراء" class="toggle on" onclick="toggleSwitch(this)"></button></div></div>
+</section>
+<section class="screen" id="community">
+<div class="eyebrow">مشاركة القرّاء</div><h1 class="page-title">روايات المجتمع</h1><p class="sub">أعمال ينشرها كتّاب المجتمع ويشاركونها مع القراء.</p>
+<div class="hero" style="min-height:145px"><div class="hero-content" style="max-width:80%"><span class="pill">مجتمع Manhwa Slime</span><h2>قصص من إبداع القرّاء</h2><p>اكتشف أعمالاً جديدة وادعم الكتّاب.</p><button class="primary" onclick="openPublishModal()">انشر روايتك</button></div></div>
+<div class="chips"><button class="chip active" onclick="chip(this)">الأحدث</button><button class="chip" onclick="chip(this)">الأكثر قراءة</button><button class="chip" onclick="chip(this)">مكتملة</button></div><div id="communityRows"></div>
+</section>
+<section class="screen" id="downloadedNovels">
+<div class="eyebrow">مكتبتك دون اتصال</div><h1 class="page-title">الروايات المحمّلة</h1><p class="sub">تابع قراءة الروايات التي حفظتها على جهازك.</p>
+<div class="empty"><i data-lucide="book-down" style="width:28px;height:28px;color:var(--lime)"></i><br/><b style="color:var(--text)">لا توجد روايات محمّلة بعد</b><br/>انتقل إلى قسم الروايات واختر فصولاً لتنزيلها.</div><button class="primary" onclick="go('novels')" style="width:100%;margin-top:12px">تصفح الروايات</button>
+</section>
+<section class="screen" id="search">
+<div class="eyebrow">بحث موحّد</div><h1 class="page-title">ابحث عن عمل</h1><p class="sub">ابحث في مصادر المانهوا والروايات.</p>
+<div class="searchbox"><i data-lucide="search"></i><input id="globalSearch" oninput="doSearch(this.value)" placeholder="اسم العمل أو المؤلف..."/></div>
+<div class="chips"><button class="chip active" onclick="chip(this)">الكل</button><button class="chip" onclick="chip(this)">مانهوا</button><button class="chip" onclick="chip(this)">رواية</button><button class="chip" onclick="chip(this)">مصدر محدد</button></div><div id="searchResults"><div class="empty">ابدأ بكتابة اسم العمل لعرض النتائج.</div></div>
+</section>
+<section class="screen" id="detail">
+<div class="detail-hero"><img alt="" src="https://images.unsplash.com/photo-1578632767115-351597cf2477?w=900&amp;q=90"/><div class="detail-title"><span class="pill">مانهوا · أكشن</span><h2>Solo Leveling</h2><small>آخر تحديث: منذ ساعتين · 179 فصلاً</small></div></div>
+<div style="display:flex;gap:8px"><button class="primary" onclick="toggleLibrary(this)" style="flex:1"><i data-lucide="plus" style="width:14px;vertical-align:middle"></i> أضف إلى مكتبتي</button><button aria-label="مشاركة العمل" class="secondary" onclick="shareWork()"><i data-lucide="share-2" style="width:15px"></i></button><button aria-label="إضافة إلى المفضلة" class="secondary" onclick="toggleFavorite(this)"><i data-lucide="heart" style="width:15px"></i></button></div>
+<div class="statrow"><div class="stat"><b>9.8</b><small>التقييم ★</small></div><div class="stat"><b>179</b><small>الفصول</small></div><div class="stat"><b>مستمر</b><small>الحالة</small></div></div>
+<div class="panel"><div class="panel-title">نبذة عن العمل</div><p style="font-size:11px;color:#b6c3bb;line-height:2;margin:0">في عالم ظهرت فيه بوابات تربط الأرض بعوالم الوحوش، يقاتل الصيادون لحماية البشرية. تبدأ حكاية صياد ضعيف في رحلة غير متوقعة نحو القوة.</p><div class="chips" style="margin-top:12px"><span class="chip active">أكشن</span><span class="chip">فانتازيا</span><span class="chip">مغامرة</span><span class="chip">نظام</span></div></div>
+<div class="section-head"><h3>الفصول</h3><button class="text-btn" onclick="go('chapters')">عرض جميع الفصول ←</button></div>
+<div class="wide-card" onclick="go('reader')"><div class="wide-info"><b>الفصل 179</b><small>آخر فصل · لم تقرأه بعد</small></div><i data-lucide="chevron-left" style="color:var(--lime)"></i></div><div class="wide-card" onclick="go('reader')"><div class="wide-info"><b>الفصل 178</b><small>منذ 3 أيام · تمت القراءة</small></div><i data-lucide="check" style="color:var(--lime)"></i></div>
+</section>
+<section class="screen" id="chapters">
+<div class="eyebrow">قائمة الفصول</div><h1 class="page-title">Solo Leveling</h1><p class="sub">179 فصلاً · مرتبة من الأحدث إلى الأقدم.</p>
+<div class="searchbox"><i data-lucide="search"></i><input id="chapterSearch" oninput="filterChapterRows(this.value)" placeholder="ابحث عن رقم الفصل..."/></div>
+<div class="chips"><button class="chip active" onclick="chip(this)">الأحدث أولاً</button><button class="chip" onclick="chip(this)">الأقدم أولاً</button><button class="chip" onclick="chip(this)">غير مقروء</button></div><div id="chapterRows"></div>
+</section>
+<section class="screen" id="reader">
+<div class="eyebrow">وضع القراءة</div><h1 class="page-title">Solo Leveling</h1><p class="sub" id="readerChapterLabel">الفصل 179 · الصفحة 04 / 32</p>
+<div class="reader-demo"><div class="reader-toolbar"><i data-lucide="arrow-right" onclick="go('chapters')"></i><span id="readerToolbarChapter" style="font-size:10px">الفصل 179</span><i data-lucide="settings" onclick="go('readerSettings')"></i></div><div class="reader-art">MANHWA SLIME<span>معاينة توضيحية لصفحة القراءة</span></div><div style="display:flex;width:100%;justify-content:space-between;align-items:center"><button class="secondary" onclick="changeChapter(-1)">السابق</button><span id="readerPageCounter" style="font:700 11px Manrope;color:var(--lime)">04 / 32</span><button class="primary" onclick="changeChapter(1)">التالي</button></div></div>
+</section>
+<section class="screen" id="readerSettings">
+<div class="eyebrow">تخصيص التجربة</div><h1 class="page-title">إعدادات القراءة</h1><p class="sub">اضبط طريقة عرض الصفحات بما يناسبك.</p>
+<div class="panel"><div class="panel-title">نمط القراءة</div><div class="chips"><button class="chip active" onclick="chip(this)">Webtoon</button><button class="chip" onclick="chip(this)">صفحات</button><button class="chip" onclick="chip(this)">مزدوج</button></div></div>
+<div class="panel"><div class="panel-title">ملائمة الصورة</div><div class="chips"><button class="chip active" onclick="chip(this)">ملائمة للعرض</button><button class="chip" onclick="chip(this)">ملائمة للعرض الكامل</button><button class="chip" onclick="chip(this)">الحجم الأصلي</button></div></div>
+<div class="panel"><div class="setting-row"><span>التمرير اللانهائي</span><button aria-label="زر إجراء" class="toggle on" onclick="toggleSwitch(this)"></button></div><div class="setting-row"><span>إخفاء عناصر التحكم عند التمرير</span><button aria-label="زر إجراء" class="toggle on" onclick="toggleSwitch(this)"></button></div><div class="setting-row"><span>الفاصل الأسود بين الصفحات</span><button aria-label="زر إجراء" class="toggle on" onclick="toggleSwitch(this)"></button></div><div class="setting-row"><span>اتجاه القراءة من اليمين لليسار</span><button aria-label="زر إجراء" class="toggle on" onclick="toggleSwitch(this)"></button></div></div>
+<button class="primary" onclick="go('reader')" style="width:100%">حفظ والعودة للقراءة</button>
+</section>
+<section class="screen" id="notifications">
+<div class="eyebrow">ابقَ على اطلاع</div><h1 class="page-title">الإشعارات</h1><p class="sub">آخر التنبيهات والتحديثات الخاصة بك.</p>
+<div class="wide-card" onclick="go('reader')" role="button" tabindex="0"><div class="source-logo"><i data-lucide="book-open"></i></div><div class="wide-info"><b>فصل جديد متاح</b><small>Solo Leveling · الفصل 179 · منذ 20 دقيقة</small></div><span class="pill">جديد</span></div>
+<div class="wide-card" onclick="go('wallet')" role="button" tabindex="0"><div class="source-logo"><i data-lucide="gift"></i></div><div class="wide-info"><b>مكافأة القراءة اليومية</b><small>لديك مكافأة جاهزة للاستلام · منذ 3 ساعات</small></div></div>
+<div class="wide-card" onclick="go('community')" role="button" tabindex="0"><div class="source-logo"><i data-lucide="users"></i></div><div class="wide-info"><b>نشاط المجتمع</b><small>هناك تفاعل جديد على نشاطك · أمس</small></div></div>
+</section>
+<section class="screen" id="settings">
+<div class="eyebrow">تحكم بالتطبيق</div><h1 class="page-title">الإعدادات</h1><p class="sub">خصص تجربة Manhwa Slime حسب تفضيلاتك.</p>
+<div class="panel"><div class="panel-title">عام</div><div class="setting-row"><span>المظهر<small>داكن</small></span><i data-lucide="moon" style="color:var(--lime)"></i></div><div class="setting-row"><span>لغة التطبيق<small>العربية</small></span><i data-lucide="languages"></i></div><div class="setting-row"><span>اتجاه الواجهة<small>من اليمين إلى اليسار</small></span><i data-lucide="panel-right"></i></div></div>
+<div class="panel"><div class="panel-title">القراءة والتنزيل</div><div class="setting-row"><span>إعدادات القارئ</span><button class="text-btn" onclick="go('readerSettings')">فتح ←</button></div><div class="setting-row"><span>مسار التخزين</span><span style="color:var(--muted)">الذاكرة الداخلية</span></div><div class="setting-row"><span>التنزيل عبر بيانات الهاتف</span><button aria-label="زر إجراء" class="toggle on" onclick="toggleSwitch(this)"></button></div></div>
+<div class="panel"><div class="panel-title">الحساب والدعم</div><div class="setting-row"><span>إدارة الحساب</span><i data-lucide="user-round"></i></div><div class="setting-row"><span>مركز المساعدة</span><button class="text-btn" onclick="go('help')">فتح ←</button></div><div class="setting-row"><span>حول التطبيق</span><span style="color:var(--muted)">الإصدار 2.0.0</span></div></div>
+</section>
+<section class="screen" id="shop">
+<div class="eyebrow">متجر العناصر</div><h1 class="page-title">المتجر</h1><p class="sub">عناصر تجميلية لتخصيص حضورك داخل المجتمع.</p>
+<div class="hero" style="min-height:140px"><div class="hero-content" style="max-width:85%"><span class="pill">متجر Manhwa Slime</span><h2>اجعل ملفك يعكس أسلوبك</h2><p>إطارات وصور وعناصر مميزة.</p></div></div>
+<div class="grid2"><div class="panel"><div class="source-logo"><i data-lucide="frame"></i></div><b style="font-size:12px">إطارات الصور</b><p style="font-size:10px;color:var(--muted)">إطارات بتصاميم متنوعة</p><button class="secondary" onclick="openShopPreview('frames')">استعراض</button></div><div class="panel"><div class="source-logo"><i data-lucide="sparkles"></i></div><b style="font-size:12px">مؤثرات الملف</b><p style="font-size:10px;color:var(--muted)">لمسات بصرية خاصة</p><button class="secondary" onclick="openShopPreview('effects')">استعراض</button></div></div>
+</section>
+<section class="screen leader-screen" id="bestReaders">
+<div class="eyebrow">مجتمع القرّاء</div><div style="display:flex;justify-content:space-between;align-items:center"><div><h1 class="page-title">أفضل القرّاء</h1><p class="sub">اقرأ أكثر، وتقدّم في قائمة النخبة.</p></div><span class="pill">ترتيب مباشر</span></div>
+<div class="leader-hero"><div style="display:flex;justify-content:space-between;align-items:center;position:relative"><b style="font-size:12px"><i data-lucide="trophy" style="width:16px;vertical-align:middle;color:var(--lime)"></i> نخبة هذا الأسبوع</b><small style="color:var(--muted);font-size:10px">الأسبوع 48 · 2026</small></div>
+<div class="leader-podium">
+<div class="leader-person second"><div class="leader-avatar-wrap"><img alt="" class="leader-avatar" src="https://i.pravatar.cc/120?img=12"/><span class="leader-rank-dot">2</span></div><div class="leader-name">ShadowReader</div><div class="leader-score" data-podium-rank="1">8,420 نقطة</div><div class="leader-pedestal">02</div></div>
+<div class="leader-person first"><div class="leader-avatar-wrap"><i class="leader-crown" data-lucide="crown"></i><img alt="" class="leader-avatar" src="https://i.pravatar.cc/140?img=11"/><span class="leader-rank-dot">1</span></div><div class="leader-name">TheMonarch</div><div class="leader-score" data-podium-rank="2">12,860 نقطة</div><div class="leader-pedestal">01</div></div>
+<div class="leader-person third"><div class="leader-avatar-wrap"><img alt="" class="leader-avatar" src="https://i.pravatar.cc/120?img=33"/><span class="leader-rank-dot">3</span></div><div class="leader-name">LunaX</div><div class="leader-score" data-podium-rank="3">7,950 نقطة</div><div class="leader-pedestal">03</div></div>
+</div>
+</div>
+<div class="leader-tabs"><button class="chip active" onclick="leaderPeriod(this,'الأسبوع')">الأسبوع</button><button class="chip" onclick="leaderPeriod(this,'الشهر')">الشهر</button><button class="chip" onclick="leaderPeriod(this,'كل الوقت')">كل الوقت</button></div>
+<div class="section-head"><h3>قائمة المتصدرين</h3><span style="font-size:10px;color:var(--muted)">أفضل 10 قرّاء</span></div>
+<div id="leaderRows">
+<div class="leader-row"><span class="leader-rank">04</span><img src="https://i.pravatar.cc/100?img=5"/><div class="leader-user"><b>Aether <i data-lucide="badge-check" style="width:12px;color:var(--blue);vertical-align:middle"></i></b><small>قرأ 38 فصلاً هذا الأسبوع</small></div><div class="leader-points">6,780<small>نقطة</small></div></div>
+<div class="leader-row"><span class="leader-rank">05</span><img src="https://i.pravatar.cc/100?img=14"/><div class="leader-user"><b>NoxTheReader</b><small>قرأ 34 فصلاً هذا الأسبوع</small></div><div class="leader-points">6,120<small>نقطة</small></div></div>
+<div class="leader-row"><span class="leader-rank">06</span><img src="https://i.pravatar.cc/100?img=22"/><div class="leader-user"><b>Mira</b><small>قرأ 29 فصلاً هذا الأسبوع</small></div><div class="leader-points">5,640<small>نقطة</small></div></div>
+<div class="leader-row"><span class="leader-rank">07</span><img src="https://i.pravatar.cc/100?img=25"/><div class="leader-user"><b>RavenX</b><small>قرأ 26 فصلاً هذا الأسبوع</small></div><div class="leader-points">5,210<small>نقطة</small></div></div>
+<div class="leader-row"><span class="leader-rank">08</span><img src="https://i.pravatar.cc/100?img=41"/><div class="leader-user"><b>Kaito</b><small>قرأ 22 فصلاً هذا الأسبوع</small></div><div class="leader-points">4,890<small>نقطة</small></div></div>
+<div class="leader-row"><span class="leader-rank">09</span><img src="https://i.pravatar.cc/100?img=48"/><div class="leader-user"><b>Yuki</b><small>قرأ 19 فصلاً هذا الأسبوع</small></div><div class="leader-points">4,430<small>نقطة</small></div></div>
+<div class="leader-row"><span class="leader-rank">10</span><img src="https://i.pravatar.cc/100?img=60"/><div class="leader-user"><b>VoidWalker</b><small>قرأ 17 فصلاً هذا الأسبوع</small></div><div class="leader-points">4,010<small>نقطة</small></div></div>
+</div>
+<div class="leader-self"><span style="font:700 13px Manrope;color:var(--lime)">24</span><img src="https://i.pravatar.cc/100?img=8"/><div style="flex:1"><b style="font-size:12px">ترتيبك الحالي</b><small style="display:block;color:var(--muted);font-size:10px;margin-top:3px">واصل القراءة لتحسين مركزك</small></div><b style="font:800 13px Manrope;color:var(--lime)">1,840</b><span class="pill">أنت</span></div>
+<p style="text-align:center;color:#65766e;font-size:10px;margin-top:16px">يتم تحديث النقاط والترتيب تلقائياً</p>
+</section>
+<section class="screen" id="wallet">
+<div class="eyebrow">رصيدك</div><h1 class="page-title">المحفظة</h1><p class="sub">إدارة العملات وسجل العمليات.</p>
+<div class="hero" style="min-height:155px"><div class="hero-content" style="max-width:100%"><span class="pill">رصيد العملات</span><h2 data-balance="2450" id="coinBalance" style="font:800 34px Manrope;color:var(--lime);margin:8px 0">2,450 <small style="font:600 12px 'IBM Plex Sans Arabic'">عملة</small></h2><p>رصيدك الحالي في Manhwa Slime.</p></div></div>
+<button aria-label="مشاهدة إعلان مكافأة للحصول على عملات" class="primary" onclick="openRewardAd()" style="width:100%;padding:13px;margin:2px 0 12px"><i data-lucide="clapperboard" style="width:16px;vertical-align:middle"></i> مشاهدة إعلان مكافأة · +15 عملة</button><p class="sub" style="margin-top:-7px;font-size:10px">الحصول على العملات متاح حصراً عبر مشاهدة إعلانات المكافأة.</p>
+<div class="section-head"><h3>سجل المعاملات</h3></div><div id="transactionRows"></div><div class="wide-card transaction-row" id="sampleAdTransaction"><div class="source-logo"><i data-lucide="clapperboard"></i></div><div class="wide-info"><b>مكافأة مشاهدة إعلان</b><small>اليوم · إعلان مكافأة مكتمل</small></div><b style="color:var(--lime);font:700 12px Manrope">+15</b></div><div class="wide-card transaction-row" id="sampleSpendTransaction"><div class="source-logo"><i data-lucide="shopping-bag"></i></div><div class="wide-info"><b>شراء إطار مميز</b><small>أمس · المتجر</small></div><b style="color:var(--red);font:700 12px Manrope">−200</b></div>
+</section>
+<section class="screen" id="achievements">
+<div class="eyebrow">رحلة إنجازاتك</div><h1 class="page-title">الإنجازات والألقاب</h1><p class="sub">كل فصل تقرؤه يضيف خطوة إلى رحلتك.</p>
+<div class="statrow"><div class="stat"><b>18</b><small>إنجازاً مفتوحاً</small></div><div class="stat"><b>42%</b><small>نسبة الإكمال</small></div><div class="stat"><b>05</b><small>ألقاب</small></div></div>
+<div class="grid2"><div class="panel" style="text-align:center"><i data-lucide="book-open-check" style="width:30px;height:30px;color:var(--lime)"></i><h3 style="font-size:12px">قارئ مثابر</h3><small style="color:var(--muted)">أكمل قراءة 100 فصل</small><div class="progress"><i style="width:100%"></i></div></div><div class="panel" style="text-align:center"><i data-lucide="flame" style="width:30px;height:30px;color:var(--gold)"></i><h3 style="font-size:12px">سلسلة القراءة</h3><small style="color:var(--muted)">اقرأ 7 أيام متتالية</small><div class="progress"><i style="width:71%"></i></div></div></div>
+</section>
+<section class="screen" id="help">
+<div class="eyebrow">نحن هنا للمساعدة</div><h1 class="page-title">مركز المساعدة</h1><p class="sub">إجابات للأسئلة الشائعة وطرق التواصل.</p>
+<div class="searchbox"><i data-lucide="search"></i><input id="helpSearch" oninput="filterFaqs(this.value)" placeholder="ابحث عن مساعدة..."/></div>
+<div class="panel"><div class="panel-title">الأسئلة الشائعة</div><div aria-expanded="false" class="setting-row" onclick="toggleFaq(this)" role="button" tabindex="0">كيف أضيف مصدراً جديداً؟ <i data-lucide="chevron-left"></i><p class="faq-answer" hidden="hidden">افتح «إدارة المصادر» من القائمة الجانبية، ثم اختر مصادر المانهوا أو مصادر الروايات وأضف المصدر المتاح في التطبيق.</p></div><div aria-expanded="false" class="setting-row" onclick="toggleFaq(this)" role="button" tabindex="0">أين أجد الفصول المحمّلة؟ <i data-lucide="chevron-left"></i><p class="faq-answer" hidden="hidden">افتح «التنزيلات» من القائمة الجانبية. ستجد التنزيلات النشطة والفصول المحفوظة على الجهاز.</p></div><div aria-expanded="false" class="setting-row" onclick="toggleFaq(this)" role="button" tabindex="0">كيف أستعيد حسابي؟ <i data-lucide="chevron-left"></i><p class="faq-answer" hidden="hidden">استخدم طريقة تسجيل الدخول المرتبطة بحسابك داخل التطبيق. لا تشارك رمز التحقق أو كلمة المرور مع أي شخص.</p></div><div aria-expanded="false" class="setting-row" onclick="toggleFaq(this)" role="button" tabindex="0">كيف أغير طريقة القراءة؟ <i data-lucide="chevron-left"></i><p class="faq-answer" hidden="hidden">من الإعدادات افتح «إعدادات القراءة»، ثم اختر Webtoon أو صفحات أو مزدوج وحدد ملاءمة الصورة واحفظ التغييرات.</p></div></div>
+<button class="secondary" onclick="openSupportModal()" style="width:100%"><i data-lucide="headset" style="width:15px;vertical-align:middle"></i> التواصل مع الدعم</button>
+</section>
+</main>
+<nav class="bottom">
+<button class="navitem active" data-go="home" onclick="go('home')"><i data-lucide="house"></i><span>الرئيسية</span></button>
+<button class="navitem" data-go="library" onclick="go('library')"><i data-lucide="library"></i><span>المكتبة</span></button>
+<button class="navitem" data-go="novels" onclick="go('novels')"><i data-lucide="book-open-text"></i><span>الروايات</span></button>
+<button class="navitem" data-go="manga" onclick="go('manga')"><i data-lucide="compass"></i><span>المانهوا</span></button>
+<button class="navitem" onclick="openProfileNotice()"><i data-lucide="user-round"></i><span>حسابي</span></button>
+</nav>
+<div class="drawer-shade" id="drawer" onclick="closeDrawer(event)"><aside class="drawer">
+<div class="drawer-head"><div class="brand"><span class="brandmark"><i data-lucide="book-open"></i></span><span>MANHWA SLIME</span></div><button aria-label="إغلاق" class="iconbtn" onclick="closeDrawer()"><i data-lucide="x"></i></button></div>
+<div class="drawer-group">الأقسام الرئيسية</div>
+<button class="drawer-item active" data-dest="home" onclick="drawerGo('home')"><i data-lucide="house"></i>الشاشة الرئيسية</button>
+<button class="drawer-item" data-dest="library" onclick="drawerGo('library')"><i data-lucide="library"></i>المكتبة</button>
+<button class="drawer-item" data-dest="manga" onclick="drawerGo('manga')"><i data-lucide="compass"></i>المانهوا والمانغا</button>
+<button class="drawer-item" data-dest="novels" onclick="drawerGo('novels')"><i data-lucide="book-open-text"></i>الروايات</button>
+<button class="drawer-item" data-dest="downloadedNovels" onclick="drawerGo('downloadedNovels')"><i data-lucide="book-down"></i>الروايات المحمّلة</button>
+<button class="drawer-item" data-dest="community" onclick="drawerGo('community')"><i data-lucide="users"></i>روايات المجتمع</button>
+<button class="drawer-item" data-dest="sources" onclick="drawerGo('sources')"><i data-lucide="layers"></i>إدارة المصادر</button>
+<div class="drawer-group">القراءة والنشاط</div>
+<button class="drawer-item" data-dest="downloads" onclick="drawerGo('downloads')"><i data-lucide="download"></i>التنزيلات</button>
+<button class="drawer-item" data-dest="updates" onclick="drawerGo('updates')"><i data-lucide="refresh-cw"></i>التحديثات</button>
+<button class="drawer-item" data-dest="history" onclick="drawerGo('history')"><i data-lucide="history"></i>سجل القراءة</button>
+<button class="drawer-item" data-dest="notifications" onclick="drawerGo('notifications')"><i data-lucide="bell"></i>الإشعارات</button>
+<div class="drawer-group">الخدمات والإعدادات</div>
+<button class="drawer-item" data-dest="shop" onclick="drawerGo('shop')"><i data-lucide="shopping-bag"></i>المتجر</button>
+<button class="drawer-item" data-dest="wallet" onclick="drawerGo('wallet')"><i data-lucide="wallet"></i>المحفظة</button>
+<button class="drawer-item" data-dest="achievements" onclick="drawerGo('achievements')"><i data-lucide="trophy"></i>الإنجازات</button>
+<button class="drawer-item" data-dest="settings" onclick="drawerGo('settings')"><i data-lucide="settings"></i>الإعدادات</button>
+<button class="drawer-item" data-dest="help" onclick="drawerGo('help')"><i data-lucide="circle-help"></i>مركز المساعدة</button>
+<div class="drawer-group">واجهات سابقة التصميم</div><div style="padding:9px 12px;color:#74847b;font-size:10px;line-height:1.8">الملف الشخصي وأفضل القرّاء غير معروضين في هذا النموذج، التزاماً بطلبك.</div>
+</aside></div>
+<div class="reward-modal" id="rewardAdModal" onclick="if(event.target===this)closeRewardAd()">
+<div aria-labelledby="rewardTitle" aria-modal="true" class="reward-sheet" role="dialog">
+<div class="modal-heading">
+<div><h3 id="rewardTitle">إعلان مكافأة</h3><p>شاهد الإعلان كاملاً لتحصل على مكافأة 15 عملة.</p></div>
+<button aria-label="إغلاق" class="iconbtn" onclick="closeRewardAd()" type="button"><i data-lucide="x"></i></button>
+</div>
+<div class="ad-preview" id="adPreview">
+<i data-lucide="clapperboard"></i>
+<b>مساحة إعلان مكافأة</b>
+<small>سيظهر الإعلان هنا عند ربط شبكة الإعلانات في التطبيق.</small>
+</div>
+<div class="ad-progress-wrap" hidden="" id="adProgressWrap">
+<div class="progress"><i id="adProgressBar" style="width:0%"></i></div>
+<small id="adCountdown">جارٍ تجهيز المعاينة…</small>
+</div>
+<button class="primary modal-main-action" id="adWatchBtn" onclick="startRewardAd()" type="button">بدء مشاهدة الإعلان</button>
+<button class="primary modal-main-action" hidden="" id="adClaimBtn" onclick="claimAdReward()" type="button">استلام 15 عملة</button>
+<p class="modal-footnote">هذه معاينة تفاعلية فقط وليست إعلاناً شبكياً فعلياً. في التطبيق المنشور تُمنح المكافأة بعد تأكيد اكتمال الإعلان من مزوّد الإعلانات.</p>
+</div>
+</div>
+<div class="action-modal" id="actionModal" onclick="if(event.target===this)closeAppModal()">
+<div aria-modal="true" class="action-sheet" id="actionSheet" role="dialog"></div>
+</div>
+<div class="toast" id="toast"></div>
+</div>
+<script>const covers=[
+ ["Solo Leveling","9.8","179","https://images.unsplash.com/photo-1614583225154-5fc18c7f2d7e?w=350&q=80"],
+ ["Omniscient Reader","9.7","198","https://images.unsplash.com/photo-1613376023733-0a73315d9b06?w=350&q=80"],
+ ["The Beginning After The End","9.6","214","https://images.unsplash.com/photo-1612036782180-6f0b6cd846fe?w=350&q=80"],
+ ["Return of the Mount Hua","9.5","132","https://images.unsplash.com/photo-1601850494422-3cf14624b0b3?w=350&q=80"],
+ ["Nano Machine","9.4","241","https://images.unsplash.com/photo-1578632767115-351597cf2471?w=350&q=80"],
+ ["The World After The Fall","9.3","104","https://images.unsplash.com/photo-1618336753974-aae8e04506aa?w=350&q=80"]
+];
+const novels=[
+ ["Shadow Slave","9.8","الفصل 840","https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=350&q=80"],
+ ["Lord of Mysteries","9.9","الفصل 1,200","https://images.unsplash.com/photo-1519608487953-e999c86e7455?w=350&q=80"],
+ ["Reverend Insanity","9.7","الفصل 2,300","https://images.unsplash.com/photo-1518837695005-2083093ee35b?w=350&q=80"],
+ ["Martial World","9.4","الفصل 1,500","https://images.unsplash.com/photo-1511497584788-876760111969?w=350&q=80"],
+ ["The Primal Hunter","9.3","الفصل 900","https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?w=350&q=80"],
+ ["A Will Eternal","9.2","الفصل 1,300","https://images.unsplash.com/photo-1470252649378-9c29740c9fa8?w=350&q=80"]
+];
+
+const mangaMeta=[
+ {genres:['قتال','فانتازيا'],status:'مستمر',date:'new',popular:6,source:'MangaLik'},
+ {genres:['غموض','فانتازيا'],status:'مستمر',date:'week',popular:5,source:'Olympus Staff'},
+ {genres:['فانتازيا','مغامرة'],status:'مستمر',date:'new',popular:4,source:'MeshManga'},
+ {genres:['قتال','مغامرة'],status:'مكتمل',date:'week',popular:3,source:'Lava Scans'},
+ {genres:['قتال'],status:'مستمر',date:'week',popular:2,source:'MangaLik'},
+ {genres:['فانتازيا','غموض'],status:'مكتمل',date:'old',popular:1,source:'Olympus Staff'}
+];
+const novelMeta=[
+ {genres:['فانتازيا','قتال'],status:'مستمر',date:'new',popular:5,source:'Novel Updates'},
+ {genres:['غموض','فانتازيا'],status:'مستمر',date:'week',popular:6,source:'Light Novel World'},
+ {genres:['قتال','غموض'],status:'مكتمل',date:'old',popular:4,source:'Novel Cool'},
+ {genres:['قتال'],status:'مستمر',date:'week',popular:3,source:'Novel Updates'},
+ {genres:['فانتازيا'],status:'مستمر',date:'new',popular:2,source:'Light Novel World'},
+ {genres:['رومانسية','فانتازيا'],status:'مكتمل',date:'old',popular:1,source:'Community Novels'}
+];
+const sourcesA=['MangaDex','Olympus Staff','MangaLik','ProComic','MeshManga','Lava Scans'];
+const sourcesB=['Novel Updates','Light Novel World','Novel Cool','Community Novels'];
+const sourceEnabled={ 'MangaDex':false, 'ProComic':false };
+let activeSourceType='manga';
+let showDisabledSources=true;
+let customMangaSources=[];
+let customNovelSources=[];
+let coinBalance=2450;
+let rewardTimer=null;
+let rewardSeconds=5;
+let rewardReady=false;
+let currentChapter=179;
+let searchKind='all';
+let searchSource='all';
+let toastTimer=null;
+let libraryHasSolo=false;
+let favoriteSolo=false;
+let allDownloadsPaused=false;
+const downloadItems=[
+ {name:'Solo Leveling',chapter:42,progress:62,image:covers[0][3],paused:false},
+ {name:'The Beginning After The End',chapter:214,progress:31,image:covers[2][3],paused:false},
+ {name:'Omniscient Reader',chapter:198,progress:84,image:covers[1][3],paused:false}
+];
+
+function safeText(value){return String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));}
+function refreshIcons(){if(window.lucide&&typeof window.lucide.createIcons==='function')window.lucide.createIcons();}
+function toast(msg){const t=document.getElementById('toast');if(!t)return;t.textContent=msg;t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),2400);}
+function go(id){const target=document.getElementById(id);if(!target){toast('هذه الواجهة غير متاحة في هذه المعاينة.');return;}document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('active',s.id===id));document.querySelectorAll('.navitem').forEach(n=>n.classList.toggle('active',n.dataset.go===id));document.querySelectorAll('.drawer-item').forEach(n=>n.classList.toggle('active',n.dataset.dest===id));closeDrawer();window.scrollTo({top:0,behavior:'smooth'});refreshIcons();}
+function openDrawer(){document.getElementById('drawer').style.display='block';}
+function closeDrawer(e){if(!e||e.target.id==='drawer'||e.target.closest('.drawer-head button'))document.getElementById('drawer').style.display='none';}
+function drawerGo(id){go(id);}
+function openProfileNotice(){toast('الملف الشخصي موجود في التطبيق الأصلي، ولم نكرر تصميمه في هذا الملف.');}
+function showAppModal(title,body,actions=''){const sheet=document.getElementById('actionSheet');sheet.innerHTML=`<div class="modal-heading"><div><h3>${safeText(title)}</h3></div><button class="iconbtn" type="button" onclick="closeAppModal()" aria-label="إغلاق"><i data-lucide="x"></i></button></div><div class="modal-body">${body}</div>${actions?`<div class="modal-actions">${actions}</div>`:''}`;document.getElementById('actionModal').classList.add('open');refreshIcons();}
+function closeAppModal(){document.getElementById('actionModal').classList.remove('open');}
+function switchSource(id,el){activeSourceType=id==='mangaSources'?'manga':'novel';document.getElementById('mangaSources').style.display=id==='mangaSources'?'block':'none';document.getElementById('novelSources').style.display=id==='novelSources'?'block':'none';el.parentElement.querySelectorAll('.chip').forEach(x=>x.classList.remove('active'));el.classList.add('active');}
+function sourceRows(arr,type){return arr.map((entry)=>{const name=typeof entry==='string'?entry:entry.name;const enabled=sourceEnabled[name]!==false;const disabledClass=enabled?'':' disabled-source';if(!enabled&&!showDisabledSources)return '';return `<div class="source-row${disabledClass}" data-source-name="${safeText(name)}"><div class="source-logo"><i data-lucide="globe-2"></i></div><div class="meta"><b>${safeText(name)}</b><small>${enabled?'متصل · المصدر مفعّل':'معطّل · لن تظهر نتائجه في البحث'}</small></div><button class="toggle ${enabled?'on':''}" aria-label="${enabled?'تعطيل':'تفعيل'} ${safeText(name)}" aria-pressed="${enabled}" onclick="toggleSource('${safeText(name)}',this)"></button></div>`;}).join('')||'<div class="empty">لا توجد مصادر ظاهرة. فعّل خيار «إظهار المصادر المعطلة» أو أضف مصدراً.</div>';}
+function renderSources(){document.getElementById('mangaSources').innerHTML=sourceRows([...sourcesA,...customMangaSources],'manga');document.getElementById('novelSources').innerHTML=sourceRows([...sourcesB,...customNovelSources],'novel');refreshIcons();}
+function toggleSource(name,button){sourceEnabled[name]=! (sourceEnabled[name]!==false);const row=button.closest('.source-row');if(row){const on=sourceEnabled[name];button.classList.toggle('on',on);button.setAttribute('aria-pressed',String(on));button.setAttribute('aria-label',(on?'تعطيل ':'تفعيل ')+name);const small=row.querySelector('small');if(small)small.textContent=on?'متصل · المصدر مفعّل':'معطّل · لن تظهر نتائجه في البحث';row.classList.toggle('disabled-source',!on);}toast(sourceEnabled[name]?'تم تفعيل '+name:'تم تعطيل '+name);}
+function toggleShowDisabled(button){showDisabledSources=!button.classList.contains('on');button.classList.toggle('on',showDisabledSources);button.setAttribute('aria-pressed',String(showDisabledSources));renderSources();toast(showDisabledSources?'إظهار المصادر المعطلة':'إخفاء المصادر المعطلة');}
+function toggleSwitch(button){const on=!button.classList.contains('on');button.classList.toggle('on',on);button.setAttribute('aria-pressed',String(on));const label=button.parentElement?.querySelector('span')?.textContent?.trim()||'الإعداد';toast((on?'تم تفعيل ':'تم إيقاف ')+label);}
+function openSourceModal(){const type=activeSourceType;const title=type==='manga'?'إضافة مصدر مانهوا':'إضافة مصدر روايات';showAppModal(title,`<p>أدخل اسم المصدر ورابطه لإضافته إلى قائمة المعاينة. هذا لا يثبت إضافة فعلية أو يربط الموقع بمحرك المصادر.</p><form id="sourceForm" onsubmit="submitSource(event,'${type}')"><label>اسم المصدر</label><input id="sourceName" required maxlength="50" placeholder="مثال: اسم الموقع"><label>رابط المصدر</label><input id="sourceUrl" type="url" required placeholder="https://example.com"><div class="modal-actions"><button class="primary" type="submit">إضافة إلى القائمة</button><button class="secondary" type="button" onclick="closeAppModal()">إلغاء</button></div></form>`);}
+function submitSource(event,type){event.preventDefault();const name=document.getElementById('sourceName').value.trim();const url=document.getElementById('sourceUrl').value.trim();if(!name||!url)return;try{new URL(url);}catch{toast('أدخل رابطاً صحيحاً يبدأ بـ https://');return;}const arr=type==='manga'?customMangaSources:customNovelSources;if([...sourcesA,...sourcesB,...customMangaSources,...customNovelSources].some(x=>(typeof x==='string'?x:x.name).toLowerCase()===name.toLowerCase())){toast('هذا المصدر موجود بالفعل في القائمة.');return;}arr.push({name,url});sourceEnabled[name]=true;activeSourceType=type;document.getElementById('mangaSources').style.display=type==='manga'?'block':'none';document.getElementById('novelSources').style.display=type==='novel'?'block':'none';renderSources();closeAppModal();toast('أُضيف المصدر إلى قائمة المعاينة فقط.');}
+
+function card(x,type,index){const meta=type==='manga'?mangaMeta[index]:novelMeta[index];const kind=type==='manga'?'مانهوا':'رواية';return `<div class="cover-card" role="button" tabindex="0" data-kind="${type}" data-status="${meta.status}" data-genres="${meta.genres.join(',')}" data-date="${meta.date}" data-popularity="${meta.popular}" data-source="${safeText(meta.source)}" onclick="go('detail')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();go('detail')}"><div class="cover"><img src="${x[3]}" alt="${safeText(x[0])}" loading="lazy"><div class="cover-title">${safeText(x[0])}</div></div><div class="cover-meta"><span>${safeText(x[2]||'فصول متاحة')}</span><span class="rating">★ ${safeText(x[1])}</span></div></div>`;}
+function list(name,chapter,meta,img,opts={}){const kind=opts.kind||'manga';const status=opts.status||'reading';const date=opts.date||'week';const unread=opts.unread?'true':'false';const source=opts.source||'';const chapterNo=opts.chapterNo??'';return `<div class="wide-card" role="button" tabindex="0" data-title="${safeText(name)}" data-kind="${kind}" data-status="${status}" data-date="${date}" data-unread="${unread}" data-source="${safeText(source)}" ${chapterNo!==''?`data-chapter="${chapterNo}"`:''} onclick="go('detail')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();go('detail')}"><img class="thumb" src="${img}" alt="" loading="lazy"><div class="wide-info"><b>${safeText(name)}</b><small>${safeText(chapter)} · ${safeText(meta)}</small></div><i data-lucide="chevron-left" style="color:var(--muted)"></i></div>`;}
+
+document.getElementById('mangaGrid').innerHTML=covers.map((x,i)=>card(x,'manga',i)).join('');
+document.getElementById('novelGrid').innerHTML=novels.map((x,i)=>card(x,'novel',i)).join('');
+document.getElementById('libraryRows').innerHTML=covers.slice(1,5).map((x,i)=>list(x[0],`الفصل ${x[2]}`,i%2?'قيد القراءة':'مكتمل',x[3],{kind:'manga',status:i%2?'reading':'complete',unread:i===0,source:mangaMeta[i+1].source})).join('')+novels.slice(0,2).map((x,i)=>list(x[0],x[2],'رواية',x[3],{kind:'novel',status:'reading',source:novelMeta[i].source})).join('');
+document.getElementById('updatesRows').innerHTML=covers.slice(0,5).map((x,i)=>list(x[0],`الفصل ${x[2]}`,i===0?'منذ 20 دقيقة':'منذ 4 ساعات',x[3],{kind:'manga',status:'update',date:i===0?'today':'week',unread:i<3,source:mangaMeta[i].source})).join('');
+document.getElementById('historyRows').innerHTML=covers.slice(0,5).map((x,i)=>list(x[0],`الفصل ${Number(x[2])-i}`,i===0?'اليوم · 12:40':'أمس',x[3],{kind:'manga',status:'history',date:i===0?'today':'week',unread:i<2,source:mangaMeta[i].source})).join('');
+document.getElementById('communityRows').innerHTML=novels.slice(0,4).map((x,i)=>list(x[0],x[2],'بقلم كاتب المجتمع',x[3],{kind:'novel',status:i===2?'complete':'ongoing',date:i===0?'today':'week',source:novelMeta[i].source})).join('');
+function renderChapters(){document.getElementById('chapterRows').innerHTML=Array.from({length:18},(_,i)=>{const chapter=179-i;const read=i!==0;return `<div class="wide-card chapter-row" role="button" tabindex="0" data-chapter="${chapter}" data-read="${read}" onclick="openChapter(${chapter})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openChapter(${chapter})}" style="padding:11px 13px"><div class="wide-info"><b>الفصل ${chapter}</b><small>${read?'تمت القراءة':'الأحدث · غير مقروء'}</small></div><i data-lucide="${read?'check-circle':'circle-dot'}" style="color:${read?'var(--muted)':'var(--lime)'}"></i></div>`;}).join('');}
+renderChapters();
+renderSources();
+
+function applyMangaFilter(filter){const grid=document.getElementById('mangaGrid');let items=[...grid.children];items.forEach(x=>x.style.display='');if(filter==='الأكثر شعبية')items.sort((a,b)=>Number(b.dataset.popularity)-Number(a.dataset.popularity));else if(filter==='الأحدث')items.sort((a,b)=>({new:0,week:1,old:2}[a.dataset.date]-{new:0,week:1,old:2}[b.dataset.date]));else if(filter==='مكتمل')items.forEach(x=>x.style.display=x.dataset.status==='مكتمل'?'':'none');else if(filter==='قيد النشر')items.forEach(x=>x.style.display=x.dataset.status==='مستمر'?'':'none');if(filter==='الأكثر شعبية'||filter==='الأحدث')items.forEach(x=>grid.appendChild(x));}
+function applyNovelFilter(filter){const grid=document.getElementById('novelGrid');let items=[...grid.children];items.forEach(x=>x.style.display='');if(['فانتازيا','قتال','رومانسية','غموض'].includes(filter))items.forEach(x=>x.style.display=x.dataset.genres.split(',').includes(filter)?'':'none');else if(filter==='الأكثر قراءة')items.sort((a,b)=>Number(b.dataset.popularity)-Number(a.dataset.popularity));else if(filter==='مكتملة')items.forEach(x=>x.style.display=x.dataset.status==='مكتمل'?'':'none');else if(filter==='الأحدث')items.sort((a,b)=>({new:0,week:1,old:2}[a.dataset.date]-{new:0,week:1,old:2}[b.dataset.date]));if(['الأكثر قراءة','الأحدث'].includes(filter))items.forEach(x=>grid.appendChild(x));}
+function chip(el){const group=el.parentElement;group.querySelectorAll('.chip').forEach(x=>x.classList.remove('active'));el.classList.add('active');const screen=el.closest('.screen')?.id;const filter=el.textContent.trim();if(screen==='manga')applyMangaFilter(filter);else if(screen==='novels')applyNovelFilter(filter);else if(screen==='library')applyLibraryFilter(filter);else if(screen==='updates')applyUpdateFilter(filter);else if(screen==='community')applyCommunityFilter(filter);else if(screen==='search'){searchKind=filter==='مانهوا'?'manga':filter==='رواية'?'novel':'all';if(filter==='مصدر محدد'){openSearchSourceModal();return;}applySearchFilter();}else if(screen==='chapters')applyChapterFilter(filter);else if(screen==='readerSettings'){try{localStorage.setItem('reader-'+group.previousElementSibling?.textContent,filter);}catch{}toast('تم اختيار '+filter);}}
+function applyLibraryFilter(filter){document.querySelectorAll('#libraryRows .wide-card').forEach(row=>{let show=true;if(filter==='الروايات')show=row.dataset.kind==='novel';else if(filter==='أتابعها')show=row.dataset.status==='reading';else if(filter==='مكتملة')show=row.dataset.status==='complete';else if(filter==='غير مقروءة')show=row.dataset.unread==='true';row.style.display=show?'flex':'none';});}
+function applyUpdateFilter(filter){document.querySelectorAll('#updatesRows .wide-card').forEach(row=>{let show=true;if(filter==='اليوم')show=row.dataset.date==='today';else if(filter==='هذا الأسبوع')show=row.dataset.date==='week'||row.dataset.date==='today';else if(filter==='غير مقروء')show=row.dataset.unread==='true';row.style.display=show?'flex':'none';});}
+function applyCommunityFilter(filter){const rows=[...document.querySelectorAll('#communityRows .wide-card')];if(filter==='الأكثر قراءة')rows.reverse().forEach(x=>document.getElementById('communityRows').appendChild(x));rows.forEach(row=>row.style.display=filter==='مكتملة'&&row.dataset.status!=='complete'?'none':'flex');}
+function applyChapterFilter(filter){const container=document.getElementById('chapterRows');const rows=[...container.querySelectorAll('.chapter-row')];rows.forEach(x=>x.style.display=filter==='غير مقروء'&&x.dataset.read==='true'?'none':'flex');if(filter==='الأقدم أولاً')rows.reverse().forEach(x=>container.appendChild(x));else if(filter==='الأحدث أولاً')rows.sort((a,b)=>Number(b.dataset.chapter)-Number(a.dataset.chapter)).forEach(x=>container.appendChild(x));}
+function filterRows(q,id){document.getElementById(id)?.querySelectorAll('.wide-card').forEach(r=>r.style.display=r.innerText.toLowerCase().includes(q.toLowerCase())?'flex':'none');}
+function filterChapterRows(q){document.querySelectorAll('#chapterRows .chapter-row').forEach(row=>{const value=row.dataset.chapter||'';row.style.display=!q||value.includes(q.trim())?'flex':'none';});}
+function filterFaqs(q){document.querySelectorAll('#help .setting-row').forEach(row=>row.style.display=row.innerText.toLowerCase().includes(q.toLowerCase())?'flex':'none');}
+function doSearch(q){const box=document.getElementById('searchResults');if(!q.trim()){box.innerHTML='<div class="empty">ابدأ بكتابة اسم العمل لعرض النتائج.</div>';return;}const found=[...covers.map((x,i)=>({x,type:'manga',i,meta:mangaMeta[i]})),...novels.map((x,i)=>({x,type:'novel',i,meta:novelMeta[i]}))].filter(o=>o.x[0].toLowerCase().includes(q.toLowerCase()));box.innerHTML=found.length?found.map(o=>list(o.x[0],o.x[2],`نتيجة بحث · ${o.meta.source}`,o.x[3],{kind:o.type,status:o.meta.status,date:o.meta.date,source:o.meta.source})).join(''):'<div class="empty">لا توجد نتائج مطابقة. جرّب كلمة أخرى أو تحقق من المصادر.</div>';applySearchFilter();refreshIcons();}
+function applySearchFilter(){document.querySelectorAll('#searchResults .wide-card').forEach(row=>{const kindOK=searchKind==='all'||row.dataset.kind===searchKind;const sourceOK=searchSource==='all'||row.dataset.source===searchSource;row.style.display=kindOK&&sourceOK?'flex':'none';});}
+function openSearchSourceModal(){const available=[...new Set([...sourcesA,...sourcesB].filter(s=>sourceEnabled[s]!==false))];const rows=available.map(s=>`<div class="modal-list-row"><div><b>${safeText(s)}</b><small>تصفية نتائج البحث حسب المصدر</small></div><button class="secondary" type="button" onclick="selectSearchSource('${safeText(s)}')">اختيار</button></div>`).join('');showAppModal('تصفية حسب المصدر',`<div class="modal-list-row"><div><b>كل المصادر</b><small>إظهار كل النتائج المتاحة</small></div><button class="secondary" onclick="selectSearchSource('all')">اختيار</button></div>${rows}`);}
+function selectSearchSource(name){searchSource=name;closeAppModal();applySearchFilter();toast(name==='all'?'عرض النتائج من جميع المصادر':'تصفية النتائج حسب '+name);}
+
+function renderDownloads(){const area=document.getElementById('activeDownloads');if(!area)return;area.innerHTML=downloadItems.map((d,i)=>`<div class="wide-card download-card" data-download-index="${i}"><img class="thumb" src="${d.image}" alt=""><div class="wide-info"><b>${safeText(d.name)}</b><small>${d.paused?'متوقف مؤقتاً':'جارٍ التنزيل'} · الفصل ${d.chapter}</small><div class="progress"><i style="width:${d.progress}%"></i></div></div><button class="download-action" onclick="toggleDownload(${i})" aria-label="${d.paused?'استئناف':'إيقاف مؤقت'} ${safeText(d.name)}">${d.paused?'استئناف':'إيقاف'}</button></div>`).join('');const active=downloadItems.filter(x=>!x.paused).length;const stat=document.querySelector('#downloads .stat b');if(stat)stat.textContent=String(active).padStart(2,'0');const mainBtn=document.getElementById('toggleAllDownloadsBtn');if(mainBtn)mainBtn.textContent=active?'إيقاف الكل':'استئناف الكل';refreshIcons();}
+function toggleDownload(index){const item=downloadItems[index];if(!item)return;item.paused=!item.paused;renderDownloads();toast(item.paused?'تم إيقاف التنزيل مؤقتاً':'تم استئناف التنزيل');}
+function toggleAllDownloads(){allDownloadsPaused=downloadItems.some(x=>!x.paused);downloadItems.forEach(x=>x.paused=allDownloadsPaused);renderDownloads();toast(allDownloadsPaused?'تم إيقاف جميع التنزيلات مؤقتاً':'تم استئناف جميع التنزيلات');}
+function toggleDownloadedList(){const list=document.getElementById('downloadedList');if(!list)return;const open=list.style.display==='none';list.style.display=open?'block':'none';const btn=document.getElementById('showDownloadedBtn');if(btn)btn.textContent=open?'إخفاء':'عرض الكل';if(open&&!list.dataset.ready){list.innerHTML=Array.from({length:6},(_,i)=>`<div class="downloaded-row"><span>Solo Leveling · الفصل ${179-i}</span><button class="download-action" onclick="openChapter(${179-i})">قراءة</button></div>`).join('');list.dataset.ready='true';} }
+
+function openHistoryManager(){showAppModal('إدارة سجل القراءة','<p>يمكنك مسح سجل القراءة المحلي لهذه المعاينة. هذا الإجراء لا يمس بيانات حسابك في التطبيق المنشور.</p>','<button class="secondary" onclick="closeAppModal()">إلغاء</button><button class="primary" onclick="clearHistory()">مسح السجل</button>');}
+function clearHistory(){document.getElementById('historyRows').innerHTML='<div class="empty">تم مسح سجل القراءة في هذه المعاينة.</div>';closeAppModal();toast('تم مسح سجل القراءة التجريبي.');}
+
+function openPublishModal(){showAppModal('نشر رواية جديدة','<form id="publishForm" onsubmit="saveNovelDraft(event)"><label>عنوان الرواية</label><input id="draftTitle" required maxlength="80" placeholder="عنوان العمل"><label>نبذة قصيرة</label><textarea id="draftDescription" required rows="3" maxlength="400" placeholder="اكتب نبذة عن الرواية"></textarea><label>التصنيف</label><select id="draftGenre"><option>فانتازيا</option><option>قتال</option><option>غموض</option><option>رومانسية</option></select><p class="modal-footnote">سيُحفظ الإدخال كمسودة محلية في هذه المعاينة، وليس منشوراً في مجتمع التطبيق.</p><div class="modal-actions"><button class="secondary" type="button" onclick="closeAppModal()">إلغاء</button><button class="primary" type="submit">حفظ كمسودة</button></div></form>');}
+function saveNovelDraft(event){event.preventDefault();const title=document.getElementById('draftTitle').value.trim();const desc=document.getElementById('draftDescription').value.trim();const genre=document.getElementById('draftGenre').value;if(!title||!desc)return;const row=document.createElement('div');row.className='wide-card';row.innerHTML=`<div class="wide-info"><b>${safeText(title)}</b><small>مسودة محلية · ${safeText(genre)} · ${safeText(desc.slice(0,70))}</small></div><span class="pill">مسودة</span>`;document.getElementById('communityRows').prepend(row);closeAppModal();go('community');toast('حُفظت المسودة في هذه المعاينة.');}
+
+function toggleLibrary(button){libraryHasSolo=!libraryHasSolo;button.innerHTML=libraryHasSolo?'<i data-lucide="check" style="width:14px;vertical-align:middle"></i> أُضيفت إلى مكتبتي':'<i data-lucide="plus" style="width:14px;vertical-align:middle"></i> أضف إلى مكتبتي';button.classList.toggle('secondary',libraryHasSolo);button.classList.toggle('primary',!libraryHasSolo);if(libraryHasSolo){const already=[...document.querySelectorAll('#libraryRows .wide-card')].some(x=>x.dataset.title==='Solo Leveling');if(!already){document.getElementById('libraryRows').insertAdjacentHTML('afterbegin',list(covers[0][0],`الفصل ${covers[0][2]}`,'أُضيفت للتو',covers[0][3],{kind:'manga',status:'reading',unread:true,source:mangaMeta[0].source}));}}else{document.querySelectorAll('#libraryRows .wide-card').forEach(x=>{if(x.dataset.title==='Solo Leveling')x.remove();});}refreshIcons();toast(libraryHasSolo?'تمت الإضافة إلى المكتبة':'تمت الإزالة من المكتبة');}
+function toggleFavorite(button){favoriteSolo=!favoriteSolo;button.classList.toggle('favorite-active',favoriteSolo);button.setAttribute('aria-pressed',String(favoriteSolo));const icon=button.querySelector('[data-lucide]');if(icon)icon.setAttribute('data-lucide',favoriteSolo?'heart-filled':'heart');toast(favoriteSolo?'أُضيف العمل إلى المفضلة':'أُزيل العمل من المفضلة');refreshIcons();}
+async function shareWork(){const url=location.href.split('#')[0]+'#detail';try{if(navigator.share){await navigator.share({title:'Solo Leveling — Manhwa Slime',url});}else if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(url);toast('تم نسخ رابط المعاينة.');}else{showAppModal('مشاركة العمل',`<p>رابط المعاينة:</p><input readonly value="${safeText(url)}"><div class="modal-actions"><button class="primary" onclick="closeAppModal()">إغلاق</button></div>`);}}catch(e){if(e?.name!=='AbortError')toast('تعذرت المشاركة من هذا المتصفح.');}}
+function openChapter(number){currentChapter=Number(number)||179;updateReaderChapter();go('reader');}
+function changeChapter(delta){currentChapter=Math.max(1,Math.min(9999,currentChapter+delta));updateReaderChapter();toast('تم الانتقال إلى الفصل '+currentChapter);}
+function updateReaderChapter(){const label=`الفصل ${currentChapter}`;const sub=document.getElementById('readerChapterLabel');const toolbar=document.getElementById('readerToolbarChapter');if(sub)sub.textContent=label+' · الصفحة 04 / 32';if(toolbar)toolbar.textContent=label;}
+
+function openShopPreview(type){const title=type==='frames'?'معاينة إطارات الصور':'معاينة مؤثرات الملف';const items=type==='frames'?['إطار أخضر ليموني','إطار أزرق زجاجي','إطار فضي داكن']:['توهج هادئ','جسيمات ضوئية','هالة لونية'];const body=`<p>اختر عنصراً لمشاهدة معاينته. لا يتم شراء العنصر أو خصم عملات من هذه الشاشة.</p>${items.map((x,i)=>`<div class="modal-list-row"><div><b>${x}</b><small>${type==='frames'?'إطار صورة شخصية':'مؤثر بصري'}</small></div><button class="secondary" onclick="previewShopItem('${safeText(x)}')">معاينة</button></div>`).join('')}`;showAppModal(title,body);}
+function previewShopItem(name){showAppModal('معاينة '+name,`<div class="store-preview-swatch"><span><i data-lucide="sparkles"></i></span></div><p>هذه معاينة مرئية للعنصر المحدد. لا يتم شراء العنصر أو خصم أي عملات.</p>`,'<button class="primary" onclick="closeAppModal()">إغلاق المعاينة</button>');}
+
+function openRewardAd(){rewardReady=false;rewardSeconds=5;if(rewardTimer){clearInterval(rewardTimer);rewardTimer=null;}document.getElementById('adProgressWrap').hidden=true;document.getElementById('adProgressBar').style.width='0%';document.getElementById('adCountdown').textContent='جارٍ تجهيز المعاينة…';document.getElementById('adWatchBtn').hidden=false;document.getElementById('adWatchBtn').disabled=false;document.getElementById('adWatchBtn').textContent='بدء مشاهدة الإعلان';document.getElementById('adClaimBtn').hidden=true;document.getElementById('rewardAdModal').classList.add('open');refreshIcons();}
+function startRewardAd(){if(rewardTimer)return;rewardSeconds=5;const start=document.getElementById('adWatchBtn');start.disabled=true;start.textContent='جارٍ عرض الإعلان التجريبي…';document.getElementById('adProgressWrap').hidden=false;document.getElementById('adCountdown').textContent='الوقت المتبقي: '+rewardSeconds+' ثوانٍ';rewardTimer=setInterval(()=>{rewardSeconds--;document.getElementById('adProgressBar').style.width=((5-rewardSeconds)/5*100)+'%';document.getElementById('adCountdown').textContent=rewardSeconds>0?'الوقت المتبقي: '+rewardSeconds+' ثوانٍ':'اكتملت معاينة الإعلان.';if(rewardSeconds<=0){clearInterval(rewardTimer);rewardTimer=null;rewardReady=true;start.hidden=true;document.getElementById('adClaimBtn').hidden=false;}},1000);}
+function claimAdReward(){if(!rewardReady){toast('أكمل مشاهدة الإعلان أولاً.');return;}coinBalance+=15;syncCoinBalance();addAdTransaction();rewardReady=false;closeRewardAd();toast('أُضيفت 15 عملة إلى رصيد المعاينة.');}
+function closeRewardAd(){if(rewardTimer){clearInterval(rewardTimer);rewardTimer=null;}document.getElementById('rewardAdModal').classList.remove('open');}
+function syncCoinBalance(){const el=document.getElementById('coinBalance');if(el){const small=el.querySelector('small');el.textContent=coinBalance.toLocaleString('en-US')+' ';if(small){small.textContent='عملة';el.appendChild(small);}}}
+function addAdTransaction(){const row=document.createElement('div');row.className='wide-card transaction-row';row.innerHTML='<div class="source-logo"><i data-lucide="clapperboard"></i></div><div class="wide-info"><b>مكافأة مشاهدة إعلان</b><small>الآن · إعلان مكافأة مكتمل</small></div><b style="color:var(--lime);font:700 12px Manrope">+15</b>';document.getElementById('transactionRows').prepend(row);refreshIcons();}
+
+function openHistoryManager(){showAppModal('إدارة سجل القراءة','<p>يمكنك مسح سجل القراءة المحلي لهذه المعاينة. هذا الإجراء لا يمس بيانات حسابك في التطبيق المنشور.</p>','<button class="secondary" onclick="closeAppModal()">إلغاء</button><button class="primary" onclick="clearHistory()">مسح السجل</button>');}
+function openSupportModal(){showAppModal('التواصل مع الدعم','<p>أرفق اسم الجهاز وإصدار التطبيق ووصف المشكلة عند التواصل مع قناة الدعم المعتمدة داخل التطبيق.</p><p>لم يُضف عنوان بريد أو رقم هاتف غير موثّق إلى هذه المعاينة.</p>','<button class="primary" onclick="closeAppModal()">حسناً</button>');}
+function toggleFaq(row){const answer=row.querySelector('.faq-answer');const open=row.getAttribute('aria-expanded')!=='true';row.setAttribute('aria-expanded',String(open));if(answer)answer.hidden=!open;}
+function leaderPeriod(el,period){el.parentElement.querySelectorAll('.chip').forEach(x=>x.classList.remove('active'));el.classList.add('active');const scoreSets={ 'الأسبوع':[6780,6120,5640,5210,4890,4430,4010], 'الشهر':[18200,16150,14900,13200,11800,10450,9300], 'كل الوقت':[98400,87300,75900,64800,57200,49800,42100]};const scores=scoreSets[period];const rows=document.querySelectorAll('#leaderRows .leader-row');rows.forEach((r,i)=>{const p=r.querySelector('.leader-points');if(p)p.innerHTML=scores[i].toLocaleString('en-US')+'<small>نقطة</small>';const small=r.querySelector('.leader-user small');if(small)small.textContent='ترتيب '+period+' · قارئ نشط';});const podiumSets={'الأسبوع':[12860,8420,7950],'الشهر':[42800,39100,35700],'كل الوقت':[192400,176300,158900]};document.querySelectorAll('#bestReaders .leader-person').forEach((person,i)=>{const score=person.querySelector('.leader-score');const index=person.classList.contains('first')?0:person.classList.contains('second')?1:2;if(score)score.textContent=podiumSets[period][index].toLocaleString('en-US')+' نقطة';});toast('تم تحديث ترتيب '+period);}
+
+// Initialize functional controls and the sample data.
+function initInteractions(){
+ document.querySelectorAll('.toggle').forEach(b=>b.setAttribute('aria-pressed',String(b.classList.contains('on'))));
+ renderDownloads();
+ const helpAnswers=document.querySelectorAll('#help .faq-answer');helpAnswers.forEach(a=>a.hidden=true);
+ if(window.lucide)refreshIcons();
+}
+initInteractions();
+</script>
+</body></html>

@@ -176,7 +176,7 @@ private fun MslUserSearchContent(onBack: () -> Unit, onOpen: (String) -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(title = { Text("البحث عن المستخدمين", fontWeight = FontWeight.Bold) }, navigationIcon = {
-                IconButton(onClick = onBack) { Text("‹", style = MaterialTheme.typography.headlineMedium) }
+                IconButton(onClick = onBack) { MslSvgIcon(MslSvgIcons.Back, "رجوع") }
             })
         },
     ) { padding ->
@@ -268,20 +268,55 @@ private fun MslPrivacySettingsContent(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val values = remember { mutableStateMapOf<String, String>() }
     var loading by remember { mutableStateOf(true) }
+    var loaded by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) {
-        try { values.putAll(withContext(Dispatchers.IO) { MslDiscoveryApi.getPrivacy(context) }) }
-        catch (e: Exception) { message = e.message ?: "تعذّر تحميل إعدادات الخصوصية." }
-        finally { loading = false }
+
+    suspend fun reloadPrivacySettings() {
+        loading = true
+        message = null
+        try {
+            val remoteValues = withContext(Dispatchers.IO) { MslDiscoveryApi.getPrivacy(context) }
+            values.clear()
+            values.putAll(remoteValues)
+            loaded = true
+        } catch (e: Exception) {
+            loaded = false
+            message = e.message ?: "تعذّر تحميل إعدادات الخصوصية."
+        } finally {
+            loading = false
+        }
     }
+
+    LaunchedEffect(Unit) { reloadPrivacySettings() }
     Scaffold(topBar = {
         TopAppBar(title = { Text("إعدادات الخصوصية", fontWeight = FontWeight.Bold) }, navigationIcon = {
-            IconButton(onClick = onBack) { Text("‹", style = MaterialTheme.typography.headlineMedium) }
+            IconButton(onClick = onBack) { MslSvgIcon(MslSvgIcons.Back, "رجوع") }
         })
     }) { padding ->
-        if (loading) Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-        else Column(Modifier.fillMaxSize().padding(padding)) {
+        if (loading) {
+            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        } else if (!loaded) {
+            Column(
+                Modifier.fillMaxSize().padding(padding).padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text(
+                    message ?: "تعذّر تحميل إعدادات الخصوصية.",
+                    color = MaterialTheme.colorScheme.error,
+                    textAlign = TextAlign.Center,
+                )
+                Button(
+                    onClick = { scope.launch { reloadPrivacySettings() } },
+                    modifier = Modifier.padding(top = 14.dp),
+                ) {
+                    Text("إعادة المحاولة")
+                }
+            }
+        } else Column(Modifier.fillMaxSize().padding(padding)) {
             Text("اختر من يمكنه رؤية كل نوع من بيانات ملفك العام.", Modifier.padding(horizontal = 16.dp, vertical = 12.dp), color = MslDesignTokens.textSecondary)
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(privacyKeys) { key ->
@@ -303,7 +338,7 @@ private fun MslPrivacySettingsContent(onBack: () -> Unit) {
             }
             message?.let { Text(it, Modifier.fillMaxWidth().padding(12.dp), textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.error) }
             Button(
-                enabled = !busy,
+                enabled = !busy && loaded,
                 modifier = Modifier.fillMaxWidth().padding(16.dp),
                 onClick = {
                     busy = true; message = null
