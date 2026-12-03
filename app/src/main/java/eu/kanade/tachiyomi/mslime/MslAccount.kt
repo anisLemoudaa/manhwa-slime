@@ -73,18 +73,18 @@ fun MslFirstLoginDialog() {
                     }
                 }
                 Button(
-                    onClick = { finishLoginPrompt(ctx); visible = false; MslAuth.startGoogle(ctx, true) },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Icon(MaterialSymbols.Rounded.Person, null)
-                    Text("  تسجيل الدخول بـ Google")
-                }
-                OutlinedButton(
                     onClick = { finishLoginPrompt(ctx); visible = false; MslAuth.startGoogle(ctx, false) },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
+                    Icon(MaterialSymbols.Rounded.Person, null)
+                    Text("  تسجيل الدخول بحساب Google موجود")
+                }
+                OutlinedButton(
+                    onClick = { finishLoginPrompt(ctx); visible = false; MslAuth.startGoogle(ctx, true) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
                     Icon(MaterialSymbols.Rounded.VolunteerActivism, null)
-                    Text("  لدي حساب بالفعل")
+                    Text("  ربط Google بحساب ضيف")
                 }
                 TextButton(
                     onClick = { finishLoginPrompt(ctx); visible = false },
@@ -134,12 +134,12 @@ fun MslAccountCard() {
             } else {
                 Text("حساب ضيف", fontWeight = FontWeight.Bold, color = MslDesignTokens.textPrimary)
                 Text("اربط Google لحفظ تقدمك ومفضلاتك بعد حذف التطبيق.", color = MslDesignTokens.textSecondary)
-                Button(onClick = { MslAuth.startGoogle(ctx, true) }, modifier = Modifier.fillMaxWidth()) {
+                Button(onClick = { MslAuth.startGoogle(ctx, false) }, modifier = Modifier.fillMaxWidth()) {
                     Icon(MaterialSymbols.Rounded.Person, null)
-                    Text("  ربط حساب Google")
+                    Text("  تسجيل الدخول بحساب Google موجود")
                 }
-                OutlinedButton(onClick = { MslAuth.startGoogle(ctx, false) }, modifier = Modifier.fillMaxWidth()) {
-                    Text("لدي حساب سابق")
+                OutlinedButton(onClick = { MslAuth.startGoogle(ctx, true) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("ربط Google بحساب الضيف الحالي")
                 }
             }
             if (MslAds.privacyOptionsAvailable) {

@@ -411,7 +411,7 @@ private fun UnifiedHistorySection(
                             eu.kanade.presentation.manga.components.MangaCover.Book(
                                 modifier = Modifier.size(width = 52.dp, height = 72.dp),
                                 data = row.mangaCover,
-                                onClick = { openManga?.invoke() },
+                                onClick = openManga,
                             )
                         } else {
                             Box(
@@ -626,7 +626,7 @@ data object ProfileTab : Tab {
         androidx.compose.runtime.SideEffect {
             prefs(ctx).edit().putInt("read", read).putInt("cloud_level", level).apply()
         }
-        LaunchedEffect(name, rev, level, rank, read, cloudLoaded) {
+        LaunchedEffect(name, rev, cloudLoaded) {
             if (!cloudLoaded) return@LaunchedEffect
             withContext(Dispatchers.IO) {
                 MslCloudSync.saveProfile(
@@ -634,7 +634,6 @@ data object ProfileTab : Tab {
                     name,
                     MslCloudSync.imageData(ctx, "msl_avatar.img"),
                     MslCloudSync.imageData(ctx, "msl_cover.img"),
-                    level,
                 )
             }
         }

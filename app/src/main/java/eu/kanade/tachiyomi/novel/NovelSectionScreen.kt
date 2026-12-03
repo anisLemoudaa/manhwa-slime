@@ -153,11 +153,9 @@ private data class NovelUiState(
     val sortMode: String = "new",
     val layoutMode: String = "grid",
     val repoDialog: Boolean = false,
-    val sourcesDialog: Boolean = false,
     val repoUrl: String = "https://raw.githubusercontent.com/LNReader/lnreader-plugins/plugins/v3.0.0/.dist/plugins.min.json",
     val repoEntries: List<NovelRepositoryEntry> = emptyList(),
     val savedRepositories: List<String> = emptyList(),
-    val sourceLanguageFilter: String = "supported",
     val catalogLoading: Boolean = false,
     val installingId: String? = null,
     val inputMode: NovelInputMode = NovelInputMode.REPOSITORY,
@@ -195,7 +193,7 @@ private fun NovelSectionContentBody() {
     var state by remember {
         mutableStateOf(
             NovelUiState(
-                selectedSource = uiPrefs.getString("last_source", null),
+                selectedSource = null,
                 allSources = true,
                 sortMode = uiPrefs.getString("sort_mode", "new") ?: "new",
                 layoutMode = uiPrefs.getString("layout_mode", "grid") ?: "grid",
@@ -223,16 +221,10 @@ private fun NovelSectionContentBody() {
                     manager.ensureLoaded()
                     pluginsInitialized = true
                 }
-                manager.installed().filter { it.languageCode in setOf("ar", "en") }
+                manager.installed()
             }.getOrDefault(emptyList())
 
-            val sid = if (allSources) {
-                null
-            } else {
-                sourceId?.takeIf { requestedId -> sources.any { it.id == requestedId } }
-                    ?: uiPrefs.getString("last_source", null)?.takeIf { saved -> sources.any { it.id == saved } }
-                    ?: sources.firstOrNull()?.id
-            }
+            val sid = if (allSources) null else sourceId?.takeIf { requestedId -> sources.any { it.id == requestedId } }
             state = state.copy(
                 sources = sources,
                 selectedSource = sid,
@@ -379,7 +371,7 @@ private fun NovelSectionContentBody() {
         }
     }
 
-    LaunchedEffect(Unit) { reload(state.selectedSource, allSources = state.allSources) }
+    LaunchedEffect(Unit) { reload(sourceId = null, allSources = true) }
 
     val installEntry: (NovelRepositoryEntry) -> Unit = { entry ->
         state = state.copy(installingId = entry.id, error = null, info = null)
@@ -391,8 +383,9 @@ private fun NovelSectionContentBody() {
             } else {
                 val installed = result.getOrThrow()
                 Toast.makeText(context, "تم تثبيت ${installed.name} بنجاح", Toast.LENGTH_LONG).show()
-                state = state.copy(installingId = null, repoDialog = false, sourcesDialog = false)
-                reload(installed.id, allSources = false)
+                state = state.copy(installingId = null, repoDialog = false)
+                // Return to the unified feed after installation; do not pin the tab to one source.
+                reload(sourceId = null, allSources = true)
             }
         }
     }
@@ -419,46 +412,21 @@ private fun NovelSectionContentBody() {
             }
         },
         onToggleFavoriteFilter = { state = state.copy(showFavorites = !state.showFavorites) },
-        onShowSources = {
-            state =
-                state.copy(
-                    sourcesDialog = true,
-                    sourceLanguageFilter = "supported",
-                    catalogLoading = true,
-                    error = null,
-                    info = null,
-                )
-            scope.launch {
-                val result = runCatching { manager.loadRepositories() }
-                state = state.copy(
-                    repoEntries = result.getOrDefault(emptyList()),
-                    savedRepositories = withContext(Dispatchers.IO) { manager.repositories() },
-                    catalogLoading = false,
-                    error = result.exceptionOrNull()?.message,
-                    info = result.getOrNull()?.let { "تم تحميل ${it.size} مصدرًا من الفهارس" },
-                )
-            }
-        },
         onSearch = { query ->
             state = state.copy(query = query, info = null, loading = true, error = null)
-            reload(state.selectedSource, state.allSources)
+            reload(sourceId = null, allSources = true)
         },
-        onSelectSource = { sourceId ->
-            uiPrefs.edit().putString("last_source", sourceId).apply()
-            reload(sourceId, allSources = false)
-        },
-        onSelectAllSources = { reload(sourceId = null, allSources = true) },
         onSelectSort = { sort ->
             uiPrefs.edit().putString("sort_mode", sort).apply()
             state = state.copy(sortMode = sort, loading = true)
-            reload(state.selectedSource, state.allSources)
+            reload(sourceId = null, allSources = true)
         },
         onToggleLayout = {
             val layout = if (state.layoutMode == "grid") "list" else "grid"
             uiPrefs.edit().putString("layout_mode", layout).apply()
             state = state.copy(layoutMode = layout)
         },
-        onRetry = { reload(state.selectedSource, state.allSources) },
+        onRetry = { reload(sourceId = null, allSources = true) },
         onLoadMore = { loadMore() },
         onAddRepository = {
             state = state.copy(repoDialog = true, error = null, info = null)
@@ -491,7 +459,8 @@ private fun NovelSectionContentBody() {
                         val installed = result.getOrThrow()
                         Toast.makeText(context, "تم تثبيت ${installed.name} بنجاح", Toast.LENGTH_LONG).show()
                         state = state.copy(installingId = null, repoDialog = false)
-                        reload(installed.id)
+                        // Keep the all-sources feed after installing a direct plugin.
+                        reload(sourceId = null, allSources = true)
                     }
                 }
             }
@@ -571,49 +540,9 @@ private fun NovelSectionContentBody() {
                 )
             }
         },
-        onRemoveSource = { sourceId ->
-            scope.launch {
-                val name = state.sources.firstOrNull { it.id == sourceId }?.name ?: sourceId
-                manager.uninstall(sourceId)
-                Toast.makeText(context, "تمت إزالة $name من المصادر المثبتة", Toast.LENGTH_SHORT).show()
-                state = state.copy(info = null)
-                reload(state.selectedSource, state.allSources)
-            }
-        },
     )
 
-    if (state.sourcesDialog) {
-        NovelSourcesCatalogDialog(
-            entries = state.repoEntries,
-            installedSources = state.sources,
-            installingId = state.installingId,
-            languageFilter = state.sourceLanguageFilter,
-            loading = state.catalogLoading,
-            error = state.error,
-            onLanguageFilter = { state = state.copy(sourceLanguageFilter = it) },
-            onInstall = installEntry,
-            onRemoveSource = { sourceId ->
-                scope.launch {
-                    val name = state.sources.firstOrNull { it.id == sourceId }?.name ?: sourceId
-                    manager.uninstall(sourceId)
-                    state = state.copy(info = "تمت إزالة $name من المصادر المثبتة")
-                    reload(state.selectedSource, state.allSources)
-                }
-            },
-            onReload = {
-                state = state.copy(catalogLoading = true, error = null)
-                scope.launch {
-                    val result = runCatching { manager.loadRepositories() }
-                    state = state.copy(
-                        repoEntries = result.getOrDefault(emptyList()),
-                        catalogLoading = false,
-                        error = result.exceptionOrNull()?.message,
-                    )
-                }
-            },
-            onDismiss = { state = state.copy(sourcesDialog = false, error = null) },
-        )
-    }
+
 }
 
 @Composable
@@ -622,10 +551,7 @@ private fun NovelShell(
     favoriteKeys: Set<String>,
     onToggleFavorite: (NovelItem) -> Unit,
     onToggleFavoriteFilter: () -> Unit,
-    onShowSources: () -> Unit,
     onSearch: (String) -> Unit,
-    onSelectSource: (String) -> Unit,
-    onSelectAllSources: () -> Unit,
     onSelectSort: (String) -> Unit,
     onToggleLayout: () -> Unit,
     onRetry: () -> Unit,
@@ -636,15 +562,11 @@ private fun NovelShell(
     onInstall: (NovelRepositoryEntry) -> Unit,
     onInstallDirect: () -> Unit,
     onRemoveRepository: (String) -> Unit,
-    onRemoveSource: (String) -> Unit,
     onOpen: (NovelItem) -> Unit,
     onContinueRead: (NovelItem) -> Unit,
     onCloseRepo: () -> Unit,
     onLoadRepo: () -> Unit,
 ) {
-    var showAll by remember(state.selectedSource, state.query, state.allSources) {
-        mutableStateOf(true)
-    }
     val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val visibleNovels = if (state.showFavorites) {
@@ -656,18 +578,17 @@ private fun NovelShell(
         state.novels
     }
     val feedNovels = visibleNovels
-    val displayedNovels = if (showAll) feedNovels else feedNovels.take(4)
+    val displayedNovels = feedNovels
 
     LaunchedEffect(
         state.layoutMode,
-        showAll,
         feedNovels.size,
         state.loading,
         state.loadingMore,
         state.hasMore,
         state.showFavorites,
     ) {
-        if (!showAll || state.showFavorites || state.loading || !state.hasMore) return@LaunchedEffect
+        if (state.showFavorites || state.loading || !state.hasMore) return@LaunchedEffect
         if (state.layoutMode == "grid") {
             snapshotFlow { gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }.collect { lastVisible ->
                 if (lastVisible >= feedNovels.lastIndex - 3) onLoadMore()
@@ -710,15 +631,6 @@ private fun NovelShell(
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
-                FilledTonalIconButton(
-                    onClick = onAddRepository,
-                    modifier = Modifier.size(48.dp).semantics { contentDescription = "إضافة مصدر روايات" },
-                    shape = CircleShape,
-                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = NovelColors.accent,
-                        contentColor = Color.White,
-                    ),
-                ) { MslSvgIcon(MslSvgIcons.Add, "إضافة مصدر", tint = Color.White, modifier = Modifier.size(24.dp)) }
             }
 
             OutlinedTextField(
@@ -741,61 +653,29 @@ private fun NovelShell(
             )
 
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 44.dp),
+                Modifier.fillMaxWidth().heightIn(min = 42.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(Modifier.weight(1f)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        if (state.allSources) {
-                            "جميع المصادر"
-                        } else {
-                            "${state.sources.firstOrNull {
-                                it.id == state.selectedSource
-                            }?.name ?: "المصادر"} · ${state.sources.size} مثبتة"
-                        },
+                        "أعمال من جميع مصادر الروايات المثبتة",
                         color = NovelColors.textPrimary,
                         fontWeight = FontWeight.SemiBold,
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     Text(
-                        "مصادر عربية وإنجليزية",
+                        "${state.sources.size} مصدر متاح · تُعرض الأعمال هنا",
                         color = NovelColors.textMuted,
                         style = MaterialTheme.typography.labelSmall,
                     )
                 }
-                TextButton(onClick = onShowSources, modifier = Modifier.heightIn(min = 44.dp)) {
-                    Text("استعراض المصادر", color = NovelColors.accent)
-                }
-            }
-
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(end = 2.dp)) {
-                item {
-                    FilterChip(
-                        selected = state.allSources,
-                        onClick = onSelectAllSources,
-                        label = { Text("الكل") },
-                        shape = CircleShape,
-                        colors = novelChipColors(),
-                    )
-                }
-                item {
-                    FilterChip(
-                        selected = state.showFavorites,
-                        onClick = onToggleFavoriteFilter,
-                        label = { Text("مكتبتي") },
-                        shape = CircleShape,
-                        colors = novelChipColors(),
-                    )
-                }
-                items(state.sources, key = { it.id }) { source ->
-                    FilterChip(
-                        selected = !state.allSources && state.selectedSource == source.id,
-                        onClick = { onSelectSource(source.id) },
-                        label = { Text(source.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        shape = CircleShape,
-                        colors = novelChipColors(),
-                    )
-                }
+                FilterChip(
+                    selected = state.showFavorites,
+                    onClick = onToggleFavoriteFilter,
+                    label = { Text("مكتبتي") },
+                    shape = CircleShape,
+                    colors = novelChipColors(),
+                )
             }
         }
 
@@ -808,26 +688,14 @@ private fun NovelShell(
                     when {
                         state.showFavorites -> "مكتبتي"
                         state.query.isNotBlank() -> "نتائج البحث"
-                        showAll -> "كل الروايات"
-                        else -> "وصل حديثًا"
+                        else -> "كل الروايات"
                     },
                     color = NovelColors.textPrimary,
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                 )
-                if (!showAll && state.query.isBlank() && !state.showFavorites) {
-                    Text(
-                        "حكايات جديدة أُضيفت مؤخرًا",
-                        color = NovelColors.textSecondary,
-                        style = MaterialTheme.typography.labelSmall,
-                    )
-                }
             }
-            if (!showAll && state.query.isBlank() && !state.showFavorites) {
-                TextButton(onClick = { showAll = true }, modifier = Modifier.heightIn(min = 44.dp)) {
-                    Text("عرض الكل", color = NovelColors.accent, fontWeight = FontWeight.SemiBold)
-                }
-            } else if (showAll && state.query.isBlank() && !state.showFavorites) {
+            if (state.query.isBlank() && !state.showFavorites) {
                 IconButton(
                     onClick = onToggleLayout,
                     modifier = Modifier.size(48.dp).semantics {
@@ -838,7 +706,7 @@ private fun NovelShell(
             }
         }
 
-        if (showAll && state.query.isBlank() && !state.showFavorites) {
+        if (state.query.isBlank() && !state.showFavorites) {
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -902,7 +770,7 @@ private fun NovelShell(
                             onToggleFavorite = onToggleFavorite,
                         )
                     }
-                    if (state.loadingMore && showAll) {
+                    if (state.loadingMore) {
                         item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
                             Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
                                 CircularProgressIndicator(
@@ -933,7 +801,7 @@ private fun NovelShell(
                             onToggleFavorite = onToggleFavorite,
                         )
                     }
-                    if (state.loadingMore && showAll) {
+                    if (state.loadingMore) {
                         item {
                             Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
                                 CircularProgressIndicator(
@@ -1177,15 +1045,16 @@ private fun NovelAddSourceSheet(
                         }
                     }
                 }
-                val supportedEntries = state.repoEntries.filter { it.lang.toNovelLanguageCode() != null }
+                // Novel repositories are not restricted to the device language or to Arabic/English.
+                val supportedEntries = state.repoEntries
                 if (state.repoEntries.isNotEmpty()) {
                     Text(
-                        "مصادر عربية وإنجليزية · ${supportedEntries.size}",
+                        "مصادر متاحة في المستودع · ${supportedEntries.size}",
                         color = NovelColors.textPrimary,
                         fontWeight = FontWeight.SemiBold,
                     )
                     if (supportedEntries.isEmpty()) {
-                        Text("لم يعثر الفهرس على مصادر عربية أو إنجليزية.", color = NovelColors.textSecondary)
+                        Text("لم يعثر المستودع على مصادر.", color = NovelColors.textSecondary)
                     } else {
                         LazyColumn(
                             Modifier.weight(1f),

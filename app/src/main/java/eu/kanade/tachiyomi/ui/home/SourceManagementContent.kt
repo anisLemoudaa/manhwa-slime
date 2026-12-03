@@ -144,7 +144,7 @@ fun SourceManagementContent(onBack: () -> Unit) {
                 ) {
                     Text(
                         text = kind.label,
-                        color = if (selected) Color.White else MslDesignTokens.textSecondary,
+                        color = if (selected) Color(0xFF10170A) else MslDesignTokens.textSecondary,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                         style = MaterialTheme.typography.titleSmall,
                     )
@@ -174,14 +174,16 @@ private fun MangaSourcesManagementContent() {
     val tabs = listOf(BrowseTab.sourcesTab(), extensionsTab(extensionsViewModel))
     val pagerState = androidx.compose.foundation.pager.rememberPagerState { tabs.size }
 
-    CompositionLocalProviderRtl {
-        TabbedScreen(
-            titleRes = MR.strings.label_sources,
-            tabs = tabs,
-            state = pagerState,
-            searchQuery = extensionsSearchQuery,
-            onChangeSearchQuery = extensionsViewModel::search,
-        )
+    NovelTheme {
+        CompositionLocalProviderRtl {
+            TabbedScreen(
+                titleRes = MR.strings.label_sources,
+                tabs = tabs,
+                state = pagerState,
+                searchQuery = extensionsSearchQuery,
+                onChangeSearchQuery = extensionsViewModel::search,
+            )
+        }
     }
 }
 
@@ -203,7 +205,7 @@ private fun NovelSourcesManagementBody() {
     var catalogEntries by remember { mutableStateOf(emptyList<NovelRepositoryEntry>()) }
     var loading by remember { mutableStateOf(true) }
     var catalogLoading by remember { mutableStateOf(false) }
-    var catalogLanguageFilter by rememberSaveable { mutableStateOf("supported") }
+    var catalogLanguageFilter by rememberSaveable { mutableStateOf("all") }
     var installingId by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var catalogOpen by remember { mutableStateOf(false) }
@@ -536,12 +538,13 @@ private fun isValidSourceUrl(value: String): Boolean = runCatching {
 
 /** Keeps the manager palette aligned with the existing novel section theme. */
 private object NovelColorsForManager {
-    val background = Color(0xFFFBF8F3)
-    val surface = Color(0xFFFFFEFC)
-    val textSecondary = Color(0xFF6B6880)
-    val accent = Color(0xFF5B3DF5)
-    val success = Color(0xFF37845E)
-    val error = Color(0xFFB3261E)
+    // Match the dark graphite + lime palette used by the rest of the app and NovelTheme.
+    val background = Color(0xFF0A0F12)
+    val surface = Color(0xFF172229)
+    val textSecondary = Color(0xFFBEC9C0)
+    val accent = Color(0xFFB9E653)
+    val success = Color(0xFF52AD78)
+    val error = Color(0xFFE16B72)
 }
 
 /** Provides RTL for the existing browse components when hosted inside the shared source screen. */

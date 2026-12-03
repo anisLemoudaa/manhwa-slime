@@ -315,10 +315,12 @@ object MslFollowGraph {
                 revision.value = revisionCounter.incrementAndGet()
                 null
             } else {
-                if (result.second.contains("Google sign-in required", ignoreCase = true)) {
+                if (result.first == 0) {
+                    "لا يوجد اتصال بالخادم. لم تتغير حالة المتابعة؛ أعد المحاولة عند عودة الاتصال."
+                } else if (result.second.contains("Google sign-in required", ignoreCase = true)) {
                     "سجّل الدخول بحساب Google لتتمكن من المتابعة"
                 } else {
-                    "تعذّرت العملية (${result.first})"
+                    "تعذّرت العملية (HTTP ${result.first})"
                 }
             }
         } catch (_: Exception) {
@@ -523,7 +525,7 @@ private fun MslSocialProfileContent(
                 onClick = {
                     if (!signedIn) {
                         message = "سجّل الدخول بحساب Google لتتمكن من المتابعة"
-                        MslAuth.startGoogle(context, true)
+                        MslAuth.startGoogle(context, false)
                     } else {
                         busy = true
                         scope.launch {

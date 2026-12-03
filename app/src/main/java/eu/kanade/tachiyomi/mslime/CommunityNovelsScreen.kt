@@ -25,6 +25,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -56,10 +58,12 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.novel.NovelOfflineStore
+import eu.kanade.tachiyomi.util.system.activeNetworkState
 import coil3.compose.SubcomposeAsyncImage
 import coil3.compose.SubcomposeAsyncImageContent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -98,17 +102,26 @@ class CommunityNovelOpenScreen(private val novelId: String) : Screen() {
         val scope = rememberCoroutineScope()
         var novel by remember { mutableStateOf<CommunityNovelApi.Novel?>(null) }
         var loaded by remember { mutableStateOf(false) }
+        var loadError by remember { mutableStateOf<String?>(null) }
         var selectedChapter by remember { mutableStateOf<CommunityNovelApi.Chapter?>(null) }
         var page by remember { mutableStateOf(CommunityPage.DETAILS) }
 
         suspend fun reloadNovel(targetId: String = novelId) {
             loaded = false
+            loadError = null
             try {
+                if (!runCatching { context.activeNetworkState().isOnline }.getOrDefault(false)) {
+                    loadError = "لا يوجد اتصال بالإنترنت. تحقق من الشبكة ثم أعد المحاولة."
+                    novel = null
+                    return
+                }
                 novel = withContext(Dispatchers.IO) { CommunityNovelApi.details(context, targetId) }
+                if (novel == null) loadError = "تعذّر فتح الرواية. قد تكون غير متاحة أو محجوبة بإعدادات المحتوى. تحقق من الاتصال ثم أعد المحاولة."
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 novel = null
+                loadError = "حدث خطأ أثناء تحميل الرواية. تحقق من الاتصال ثم أعد المحاولة."
             } finally {
                 loaded = true
             }
@@ -121,7 +134,7 @@ class CommunityNovelOpenScreen(private val novelId: String) : Screen() {
                 CircularProgressIndicator(color = PdfAccentSoft)
             }
             current == null -> Column(Modifier.fillMaxSize().background(PdfBg), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                Text("تعذّر فتح الرواية، أو أنها محجوبة لمحتوى +18.", color = MslDesignTokens.textPrimary)
+                Text(loadError ?: "تعذّر فتح الرواية. تحقق من الاتصال ثم أعد المحاولة.", color = MslDesignTokens.textPrimary, textAlign = TextAlign.Center)
                 PdfButton("إعادة المحاولة", { scope.launch { reloadNovel() } }, modifier = Modifier.padding(top = 12.dp), compact = true)
                 PdfButton("رجوع", { navigator.pop() }, modifier = Modifier.padding(top = 8.dp), compact = true)
             }
@@ -171,18 +184,47 @@ fun CommunityNovelsScreen() {
     var filter by remember { mutableStateOf("latest") }
     var query by remember { mutableStateOf("") }
     var category by remember { mutableStateOf<String?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    var loadError by remember { mutableStateOf<String?>(null) }
 
-    fun reload() {
-        scope.launch {
-            novels = withContext(Dispatchers.IO) { CommunityNovelApi.list(context, filter, query, category) }
-            mine = withContext(Dispatchers.IO) { CommunityNovelApi.mine(context) }
+    suspend fun loadCommunity() {
+        loading = true
+        loadError = null
+        try {
+            if (!runCatching { context.activeNetworkState().isOnline }.getOrDefault(false)) {
+                loadError = "لا يوجد اتصال بالإنترنت. تحقق من الشبكة ثم أعد المحاولة."
+                return
+            }
+            val result = withContext(Dispatchers.IO) {
+                CommunityNovelApi.list(context, filter, query, category) to CommunityNovelApi.mine(context)
+            }
+            val remoteNovels = result.first
+            val remoteMine = result.second
+            if (remoteNovels == null || remoteMine == null) {
+                loadError = "تعذّر تحميل روايات المجتمع. تحقق من الاتصال ثم أعد المحاولة."
+            } else {
+                novels = remoteNovels
+                mine = remoteMine
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            loadError = "حدث خطأ أثناء تحميل روايات المجتمع. أعد المحاولة."
+        } finally {
+            loading = false
         }
     }
-    LaunchedEffect(filter, query, category) { reload() }
+    fun reload() {
+        scope.launch { loadCommunity() }
+    }
+    LaunchedEffect(filter, query, category) {
+        if (query.isNotBlank()) delay(350)
+        loadCommunity()
+    }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         when (page) {
-            CommunityPage.HOME -> CommunityHome(novels, mine, filter, query, category, { query = it }, { filter = it }, { category = it }, { selected = it; page = CommunityPage.DETAILS }, { selected = null; page = CommunityPage.EDIT_NOVEL })
+            CommunityPage.HOME -> CommunityHome(novels, mine, filter, query, category, loading, loadError, { reload() }, { query = it }, { filter = it }, { category = it }, { selected = it; page = CommunityPage.DETAILS }, { selected = null; page = CommunityPage.EDIT_NOVEL })
             CommunityPage.DETAILS -> selected?.let { novel ->
                 CommunityDetails(
                     novel = novel,
@@ -202,16 +244,15 @@ fun CommunityNovelsScreen() {
 }
 
 @Composable private fun PdfPage(title: String, back: (() -> Unit)? = null, onSearch: (() -> Unit)? = null, onNotifications: (() -> Unit)? = null, onLibrary: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
-    val context = LocalContext.current
     Column(Modifier.fillMaxSize().background(PdfBg).padding(horizontal = 12.dp)) {
         Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (back != null) IconButton(onClick = { back() }, modifier = Modifier.size(42.dp)) { MslSvgIcon(MslSvgIcons.Back, "رجوع", tint = MslDesignTokens.textPrimary) }
+            if (back != null) IconButton(onClick = back, modifier = Modifier.size(42.dp)) { MslSvgIcon(MslSvgIcons.Back, "رجوع", tint = MslDesignTokens.textPrimary) }
             Text(title, color = MslDesignTokens.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), textAlign = if (back == null) TextAlign.End else TextAlign.Center)
-            IconButton(onClick = { (onSearch ?: { Toast.makeText(context, "استخدم خانة البحث أسفل الصفحة", Toast.LENGTH_SHORT).show() })() }, modifier = Modifier.size(42.dp)) { MslSvgIcon(MslSvgIcons.Search, "بحث", tint = MslDesignTokens.textPrimary) }
+            if (onSearch != null) IconButton(onClick = onSearch, modifier = Modifier.size(42.dp)) { MslSvgIcon(MslSvgIcons.Search, "بحث", tint = MslDesignTokens.textPrimary) }
             if (onNotifications != null) {
                 IconButton(onClick = onNotifications, modifier = Modifier.size(42.dp)) { MslSvgIcon(MslSvgIcons.Notifications, "الإشعارات", tint = PdfAccentSoft) }
             }
-            IconButton(onClick = { (onLibrary ?: { Toast.makeText(context, "المكتبة متاحة عبر زر الحفظ في تفاصيل الرواية", Toast.LENGTH_SHORT).show() })() }, modifier = Modifier.size(42.dp)) { MslSvgIcon(MslSvgIcons.Library, "المكتبة", tint = PdfAccentSoft) }
+            if (onLibrary != null) IconButton(onClick = onLibrary, modifier = Modifier.size(42.dp)) { MslSvgIcon(MslSvgIcons.Library, "المكتبة", tint = PdfAccentSoft) }
         }
         HorizontalDivider(color = PdfLine, thickness = 1.dp)
         Column(Modifier.fillMaxSize().padding(top = 10.dp), content = content)
@@ -316,9 +357,10 @@ private fun CommunityFavoriteButton(novel: CommunityNovelApi.Novel, modifier: Mo
     }
 }
 
-@Composable private fun CommunityHome(novels: List<CommunityNovelApi.Novel>, mine: List<CommunityNovelApi.Novel>, filter: String, query: String, category: String?, onQuery: (String) -> Unit, onFilter: (String) -> Unit, onCategory: (String?) -> Unit, onOpen: (CommunityNovelApi.Novel) -> Unit, onCreate: () -> Unit) {
+@Composable private fun CommunityHome(novels: List<CommunityNovelApi.Novel>, mine: List<CommunityNovelApi.Novel>, filter: String, query: String, category: String?, loading: Boolean, loadError: String?, onRetry: () -> Unit, onQuery: (String) -> Unit, onFilter: (String) -> Unit, onCategory: (String?) -> Unit, onOpen: (CommunityNovelApi.Novel) -> Unit, onCreate: () -> Unit) {
     var showCategories by remember { mutableStateOf(false) }
-    PdfPage("روايات المجتمع") {
+    val searchFocusRequester = remember { FocusRequester() }
+    PdfPage("روايات المجتمع", onSearch = { searchFocusRequester.requestFocus() }) {
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
@@ -342,15 +384,25 @@ private fun CommunityFavoriteButton(novel: CommunityNovelApi.Novel, modifier: Mo
         Spacer(Modifier.height(9.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("all" to "الكل", "latest" to "الأحدث", "popular" to "الأكثر قراءة", "liked" to "الأكثر إعجابًا").forEach { (value, label) ->
-                FilterChip(selected = (value == "all" && filter == "latest") || filter == value, onClick = { onFilter(if (value == "all") "latest" else value) }, label = { Text(label, fontSize = 10.sp, maxLines = 1) }, modifier = Modifier.weight(1f), colors = FilterChipDefaults.filterChipColors(selectedContainerColor = PdfAccent, containerColor = PdfSurface, labelColor = MslDesignTokens.textPrimary, selectedLabelColor = Color.White))
+                FilterChip(selected = filter == value, onClick = { onFilter(value) }, label = { Text(label, fontSize = 10.sp, maxLines = 1) }, modifier = Modifier.weight(1f), colors = FilterChipDefaults.filterChipColors(selectedContainerColor = PdfAccent, containerColor = PdfSurface, labelColor = MslDesignTokens.textPrimary, selectedLabelColor = Color.White))
             }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 15.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) { Text("روايات مميزة", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp); Spacer(Modifier.weight(1f)); Text("عرض الكل", color = PdfAccentSoft, fontSize = 11.sp, modifier = Modifier.clickable { onFilter("latest") }) }
+        Row(Modifier.fillMaxWidth().padding(top = 15.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) { Text("روايات مميزة", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp); Spacer(Modifier.weight(1f)); Text("عرض الكل", color = PdfAccentSoft, fontSize = 11.sp, modifier = Modifier.clickable { onFilter("all") }) }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { (novels.ifEmpty { mine }).take(3).forEach { FeaturedCard(it, onOpen) } }
         Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) { Text("${if (category == null) "الأحدث" else categoryLabel(category)}", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp); Spacer(Modifier.weight(1f)); Row(Modifier.clickable { showCategories = true }, verticalAlignment = Alignment.CenterVertically) { Text("التصنيفات", color = PdfMuted, fontSize = 11.sp); MslSvgIcon(MslSvgIcons.ExpandMore, null, tint = PdfMuted, modifier = Modifier.size(16.dp)) } }
-        OutlinedTextField(query, onQuery, modifier = Modifier.fillMaxWidth().height(48.dp), singleLine = true, placeholder = { Text("ابحث عن رواية", color = PdfMuted) }, textStyle = LocalTextStyle.current.copy(color = MslDesignTokens.textPrimary, fontSize = 12.sp), colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = PdfLine, focusedBorderColor = PdfAccent, unfocusedContainerColor = PdfSurface, focusedContainerColor = PdfSurface))
+        OutlinedTextField(query, onQuery, modifier = Modifier.fillMaxWidth().height(48.dp).focusRequester(searchFocusRequester), singleLine = true, placeholder = { Text("ابحث عن رواية", color = PdfMuted) }, textStyle = LocalTextStyle.current.copy(color = MslDesignTokens.textPrimary, fontSize = 12.sp), colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = PdfLine, focusedBorderColor = PdfAccent, unfocusedContainerColor = PdfSurface, focusedContainerColor = PdfSurface))
         Spacer(Modifier.height(8.dp))
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 16.dp)) { items(novels, key = { it.id }) { NovelRow(it, onOpen) } }
+        when {
+            loading -> Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = PdfAccentSoft) }
+            loadError != null -> Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = PdfSurface), border = BorderStroke(1.dp, PdfLine)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(loadError, color = MslDesignTokens.textPrimary, textAlign = TextAlign.Center, fontSize = 12.sp)
+                    PdfButton("إعادة المحاولة", onRetry, primary = true, compact = true)
+                }
+            }
+            novels.isEmpty() -> Text("لا توجد روايات مطابقة حالياً.", color = PdfMuted, modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp), textAlign = TextAlign.Center, fontSize = 12.sp)
+            else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 16.dp)) { items(novels, key = { it.id }) { NovelRow(it, onOpen) } }
+        }
         if (mine.isNotEmpty()) { Text("مسوداتي", color = PdfAccentSoft, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)); mine.filter { it.status != "published" }.forEach { NovelRow(it, onOpen) } }
         if (showCategories) AlertDialog(onDismissRequest = { showCategories = false }, confirmButton = { PdfButton("إغلاق", { showCategories = false }, compact = true) }, title = { Text("اختر التصنيف") }, text = { Column { Text("الكل", modifier = Modifier.fillMaxWidth().clickable { onCategory(null); showCategories = false }.padding(vertical = 10.dp)); listOf("fantasy" to "فانتازيا", "romance" to "رومانسية", "action" to "أكشن", "mystery" to "غموض", "horror" to "رعب", "adventure" to "مغامرة", "drama" to "دراما").forEach { (value, label) -> Text(label, modifier = Modifier.fillMaxWidth().clickable { onCategory(value); showCategories = false }.padding(vertical = 10.dp)) } } })
     }
@@ -535,7 +587,7 @@ private suspend fun downloadCommunityNovelChapter(context: android.content.Conte
                 when {
                     MslSupabase.uid(context).isBlank() -> PdfButton(
                         "تسجيل الدخول لمتابعة المؤلف",
-                        { MslAuth.startGoogle(context, true) },
+                        { MslAuth.startGoogle(context, false) },
                         compact = true,
                     )
                     MslSupabase.uid(context) == novel.authorId -> Unit

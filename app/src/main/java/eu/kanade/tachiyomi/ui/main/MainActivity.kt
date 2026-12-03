@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
@@ -216,14 +217,15 @@ class MainActivity : BaseActivity() {
                         .collectLatest { incognito = it }
                 }
 
-                val scaffoldInsets = WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal)
+                val horizontalInsets = WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal)
+                val scaffoldInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
                 Scaffold(
                     topBar = {
                         AppStateBanners(
                             downloadedOnlyMode = downloadOnly,
                             incognitoMode = incognito,
                             indexing = indexing,
-                            modifier = Modifier.windowInsetsPadding(scaffoldInsets),
+                            modifier = Modifier.windowInsetsPadding(horizontalInsets),
                         )
                     },
                     contentWindowInsets = scaffoldInsets,

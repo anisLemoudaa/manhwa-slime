@@ -19,5 +19,5 @@
 ## التحقق
 - فحوص نصية للتعديلات والمسارات المستهدفة.
 - `unzip -t` للأرشيف النهائي.
-- تعذر تشغيل بناء Kotlin/Android لأن Gradle Wrapper يحتاج تنزيل Gradle 9.8.0، والاتصال بـ `services.gradle.org` فشل بـ `UnknownHostException`.
-- لذلك لا يُدّعى أن APK بُني أو أن تسجيل الدخول تم اختباره على خادم Supabase حي.
+- تعذرت المحاولة الأولى لبناء Kotlin/Android لأن تنزيل Gradle 9.8.0 من `services.gradle.org` فشل بـ `UnknownHostException`؛ نجح لاحقاً `:app:assembleDebug` في 3 ديسمبر 2026 بعد استكمال إصلاحات الترجمة.
+- أُنتج APK Debug لـ ARM64 برقم `versionCode=51`. لم يُختبر تسجيل الدخول على خادم Supabase حي أو على جهاز Android حقيقي.

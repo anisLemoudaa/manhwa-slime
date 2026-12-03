@@ -309,7 +309,7 @@ data object LibraryTab : Tab {
                                     searchQuery = state.searchQuery.orEmpty(),
                                     onSearch = viewModel::search,
                                     onRetryFavorites = { scope.launch { MslFavorites.load(context, force = true) } },
-                                    onLogin = { MslAuth.startGoogle(context, true) },
+                                    onLogin = { MslAuth.startGoogle(context, false) },
                                     onOpenManga = { navigator.push(MangaScreen(it)) },
                                     onOpenNovel = { sourceId, path, title -> navigator.push(NovelDetailsScreen(sourceId, path, title)) },
                                     onOpenCommunityNovel = { navigator.push(CommunityNovelOpenScreen(it)) },

@@ -144,7 +144,7 @@ private object MslNotificationRepository {
                             )
                         }
                     } else {
-                        lastError = "تعذّر تحميل الإشعارات العامة ($status)."
+                        lastError = if (status == 0) "لا يوجد اتصال بالخادم. تحقق من الإنترنت ثم أعد المحاولة." else "تعذّر تحميل الإشعارات العامة (HTTP $status)."
                     }
                 }
                 .onFailure { lastError = "تعذّر الاتصال بخدمة الإشعارات." }
@@ -176,7 +176,7 @@ private object MslNotificationRepository {
                         )
                     }
                 } else {
-                    lastError = "تعذّر تحميل إشعارات المجتمع ($status)."
+                    lastError = if (status == 0) "لا يوجد اتصال بخدمة الإشعارات. تحقق من الإنترنت ثم أعد المحاولة." else "تعذّر تحميل إشعارات المجتمع (HTTP $status)."
                 }
             }
             .onFailure { lastError = "تعذّر الاتصال بخدمة إشعارات المجتمع." }
@@ -329,7 +329,7 @@ private fun MslNotificationsContent(
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Text("سجّل الدخول لعرض إشعارات حسابك.", color = MslDesignTokens.textSecondary, textAlign = TextAlign.Center)
-                    Button(onClick = { MslAuth.startGoogle(context, true) }, modifier = Modifier.padding(top = 14.dp)) { Text("تسجيل الدخول") }
+                    Button(onClick = { MslAuth.startGoogle(context, false) }, modifier = Modifier.padding(top = 14.dp)) { Text("تسجيل الدخول") }
                 }
                 error != null -> Column(
                     Modifier.fillMaxSize().padding(24.dp),

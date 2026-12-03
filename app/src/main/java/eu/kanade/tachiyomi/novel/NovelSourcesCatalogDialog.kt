@@ -44,7 +44,7 @@ fun NovelSourcesCatalogDialog(
         when (languageFilter) {
             "ar" -> entry.lang.toNovelLanguageCode() == "ar"
             "en" -> entry.lang.toNovelLanguageCode() == "en"
-            else -> entry.lang.toNovelLanguageCode() != null
+            else -> true
         }
     }
 
@@ -74,7 +74,7 @@ fun NovelSourcesCatalogDialog(
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(
-                    "supported" to "الكل",
+                    "all" to "كل اللغات",
                     "ar" to "العربية",
                     "en" to "الإنجليزية",
                 ).forEach { (key, label) ->

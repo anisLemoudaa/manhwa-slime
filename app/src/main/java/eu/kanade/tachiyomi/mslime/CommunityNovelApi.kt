@@ -55,13 +55,13 @@ object CommunityNovelApi {
         return if (r.first in 200..299) JSONArray(r.second) else null
     }
 
-    fun list(ctx: Context, filter: String = "latest", query: String = "", category: String? = null): List<Novel> {
+    fun list(ctx: Context, filter: String = "latest", query: String = "", category: String? = null): List<Novel>? {
         val clauses = mutableListOf("status=eq.published")
         if (query.isNotBlank()) clauses += "title=ilike.*${query.trim().replace("*", "")}*"
         if (!category.isNullOrBlank()) clauses += "primary_category=eq.$category"
         if (filter == "liked") {
-            val likedRows = get(ctx, "/rest/v1/community_novel_likes?select=novel_id&user_id=eq.${uid(ctx)}&limit=100")
-            val ids = likedRows?.let { rows -> List(rows.length()) { i -> rows.getJSONObject(i).optString("novel_id") }.filter(String::isNotBlank) } ?: emptyList()
+            val likedRows = get(ctx, "/rest/v1/community_novel_likes?select=novel_id&user_id=eq.${uid(ctx)}&limit=100") ?: return null
+            val ids = List(likedRows.length()) { i -> likedRows.getJSONObject(i).optString("novel_id") }.filter(String::isNotBlank)
             if (ids.isEmpty()) return emptyList()
             clauses += "id=in.(${ids.joinToString(",")})"
         }
@@ -70,13 +70,13 @@ object CommunityNovelApi {
             "liked" -> "updated_at.desc"
             else -> "updated_at.desc"
         }
-        val rows = get(ctx, "/rest/v1/community_novels?select=*&${clauses.joinToString("&")}&order=$order&limit=40") ?: return emptyList()
+        val rows = get(ctx, "/rest/v1/community_novels?select=*&${clauses.joinToString("&")}&order=$order&limit=40") ?: return null
         return parseNovels(rows).filterNot { MslAdultContentFilter.isEnabled(ctx) && isAdult(it) }
     }
 
-    fun mine(ctx: Context): List<Novel> {
+    fun mine(ctx: Context): List<Novel>? {
         val id = uid(ctx).takeIf { it.isNotBlank() } ?: return emptyList()
-        val rows = get(ctx, "/rest/v1/community_novels?select=*&author_id=eq.$id&order=updated_at.desc&limit=50") ?: return emptyList()
+        val rows = get(ctx, "/rest/v1/community_novels?select=*&author_id=eq.$id&order=updated_at.desc&limit=50") ?: return null
         return parseNovels(rows).filterNot { MslAdultContentFilter.isEnabled(ctx) && isAdult(it) }
     }
 

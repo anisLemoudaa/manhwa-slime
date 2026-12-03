@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.mslime
 
 import android.content.Context
+import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -69,7 +70,9 @@ private object MslDiscoveryApi {
             JSONObject().put("p_query", query).put("p_limit", 20).put("p_offset", offset).toString(),
             token,
         )
-        check(result.first in 200..299) { "تعذّر البحث (${result.first})" }
+        check(result.first in 200..299) {
+            if (result.first == 0) "لا يوجد اتصال بالخادم. تحقق من الإنترنت ثم أعد المحاولة." else "تعذّر البحث (HTTP ${result.first})"
+        }
         val rows = JSONArray(result.second)
         return List(rows.length()) { index ->
             val row = rows.getJSONObject(index)
@@ -89,7 +92,9 @@ private object MslDiscoveryApi {
     fun getPrivacy(context: Context): Map<String, String> {
         val token = MslSupabase.token(context) ?: error("سجّل الدخول أولاً")
         val response = MslSupabase.call("POST", "/rest/v1/rpc/get_my_privacy_settings", "{}", token)
-        check(response.first in 200..299) { "تعذّر تحميل الإعدادات (${response.first})" }
+        check(response.first in 200..299) {
+            if (response.first == 0) "لا يوجد اتصال بالخادم. تحقق من الإنترنت ثم أعد المحاولة." else "تعذّر تحميل الإعدادات (HTTP ${response.first})"
+        }
         val json = runCatching { JSONObject(response.second) }.getOrElse {
             JSONArray(response.second).optJSONObject(0) ?: JSONObject()
         }
@@ -221,7 +226,11 @@ private fun MslUserSearchContent(onBack: () -> Unit, onOpen: (String) -> Unit) {
                                                 else MslFollowGraph.follow(context, user.id)
                                             }
                                             followBusy = followBusy - user.id
-                                            if (failure == null) followStates[user.id] = !isFollowing
+                                            if (failure == null) {
+                                                followStates[user.id] = !isFollowing
+                                            } else {
+                                                Toast.makeText(context, failure, Toast.LENGTH_LONG).show()
+                                            }
                                         }
                                     }) { Text(if (isFollowing) "إلغاء" else "متابعة") }
                                 }

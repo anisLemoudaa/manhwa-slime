@@ -3,6 +3,7 @@
 package eu.kanade.tachiyomi.mslime
 
 import android.content.Context
+import android.os.NetworkOnMainThreadException
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
@@ -66,7 +67,10 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.net.URL
 
 data class MslComment(
@@ -145,23 +149,54 @@ object MslSupabase {
     fun titleKey(title: String): String =
         title.lowercase().replace(Regex("[^\\p{L}\\p{Nd}]+"), " ").trim().take(200)
 
+    /**
+     * Executes a Supabase request without allowing ordinary network loss to escape into UI coroutines.
+     * A transport failure is represented by status 0 (not an HTTP status); callers must treat it as
+     * an unsuccessful request and keep their last locally available state.
+     */
     fun call(method: String, path: String, body: String?, token: String?, prefer: String? = null): Pair<Int, String> {
-        val c = URL(BASE + path).openConnection() as HttpURLConnection
-        c.requestMethod = method
-        c.connectTimeout = 15000
-        c.readTimeout = 20000
-        c.setRequestProperty("apikey", KEY)
-        c.setRequestProperty("content-type", "application/json")
-        if (token != null) c.setRequestProperty("Authorization", "Bearer $token")
-        if (prefer != null) c.setRequestProperty("Prefer", prefer)
-        if (body != null) {
-            c.doOutput = true
-            c.outputStream.use { it.write(body.toByteArray()) }
+        var connection: HttpURLConnection? = null
+        return try {
+            val request = URL(BASE + path).openConnection() as HttpURLConnection
+            connection = request
+            request.requestMethod = method
+            request.connectTimeout = 10_000
+            request.readTimeout = 15_000
+            request.useCaches = false
+            request.setRequestProperty("Accept", "application/json")
+            request.setRequestProperty("apikey", KEY)
+            request.setRequestProperty("content-type", "application/json; charset=utf-8")
+            if (token != null) request.setRequestProperty("Authorization", "Bearer $token")
+            if (prefer != null) request.setRequestProperty("Prefer", prefer)
+            if (body != null) {
+                request.doOutput = true
+                request.outputStream.use { output ->
+                    output.write(body.toByteArray(Charsets.UTF_8))
+                }
+            }
+            val code = request.responseCode
+            val stream = if (code in 200..299) request.inputStream else request.errorStream
+            val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            code to text
+        } catch (failure: NetworkOnMainThreadException) {
+            val message = "تعذّر تنفيذ طلب الشبكة على خيط الواجهة. أعد المحاولة، وإذا تكرر الخطأ فأرسل تقرير المشكلة."
+            android.util.Log.e("MslSupabase", "Network request attempted on the main thread: $method $path", failure)
+            0 to JSONObject().put("code", "MAIN_THREAD_NETWORK_ERROR").put("message", message).toString()
+        } catch (failure: SecurityException) {
+            val message = "لا يملك التطبيق صلاحية الوصول إلى الشبكة."
+            android.util.Log.e("MslSupabase", "Network permission failure for $method $path", failure)
+            0 to JSONObject().put("code", "NETWORK_PERMISSION_ERROR").put("message", message).toString()
+        } catch (failure: IOException) {
+            val message = when (failure) {
+                is UnknownHostException -> "لا يوجد اتصال صالح بالخادم. تحقق من الإنترنت أو DNS ثم أعد المحاولة."
+                is SocketTimeoutException -> "انتهت مهلة الاتصال بالخادم. تحقق من الشبكة ثم أعد المحاولة."
+                else -> "تعذّر الاتصال بالخادم. تحقق من الإنترنت ثم أعد المحاولة."
+            }
+            android.util.Log.w("MslSupabase", "Supabase transport failure for $method $path", failure)
+            0 to JSONObject().put("code", "NETWORK_ERROR").put("message", message).toString()
+        } finally {
+            connection?.disconnect()
         }
-        val code = c.responseCode
-        val stream = if (code in 200..299) c.inputStream else c.errorStream
-        val text = stream?.bufferedReader()?.readText() ?: ""
-        return code to text
     }
 
     private fun sp(ctx: Context) = ctx.getSharedPreferences("msl_auth", Context.MODE_PRIVATE)
@@ -196,10 +231,26 @@ object MslSupabase {
                     JSONObject().put("refresh_token", refresh).toString(),
                     null,
                 )
-            if (r.first in 200..299) return saveSession(ctx, JSONObject(r.second))
+            if (r.first in 200..299) {
+                return runCatching { saveSession(ctx, JSONObject(r.second)) }.getOrNull()
+            }
+            // Never replace an existing identity with a new anonymous user after refresh failure.
+            // Preserve the stored credentials so the owner can explicitly restore the old account.
+            android.util.Log.w("MslSupabase", "Session refresh failed (HTTP ${r.first}); preserving identity")
+            return null
+        }
+        // An expired access token without a refresh token is still an existing session.
+        // Only a fresh installation with no stored session keys may create a guest account.
+        val hasPreviousSession =
+            !access.isNullOrEmpty() ||
+                !p.getString("uid", null).isNullOrEmpty() ||
+                !p.getString("email", null).isNullOrEmpty()
+        if (hasPreviousSession) {
+            android.util.Log.w("MslSupabase", "Expired session has no refresh token; preserving identity")
+            return null
         }
         val s = call("POST", "/auth/v1/signup", "{\"data\":{}}", null)
-        return if (s.first in 200..299) saveSession(ctx, JSONObject(s.second)) else null
+        return if (s.first in 200..299) runCatching { saveSession(ctx, JSONObject(s.second)) }.getOrNull() else null
     }
 
     fun list(key: String, sort: Int): List<MslComment>? {
@@ -311,7 +362,7 @@ object MslSupabase {
                     "resolution=merge-duplicates,return=minimal",
                 )
             }
-            if (r.first in 200..299) null else "تعذّر التصويت (${r.first})"
+            if (r.first in 200..299) null else if (r.first == 0) "لا يوجد اتصال بالخادم. لم يُسجّل التصويت؛ أعد المحاولة عند عودة الاتصال." else "تعذّر التصويت (HTTP ${r.first})"
         } catch (e: Exception) {
             "تعذّر الاتصال بالإنترنت"
         }
@@ -345,15 +396,20 @@ object MslImages {
 
     fun load(url: String): Bitmap? {
         cache.get(url)?.let { return it }
+        var connection: HttpURLConnection? = null
         return try {
             val c = URL(url).openConnection() as HttpURLConnection
-            c.connectTimeout = 10000
-            c.readTimeout = 15000
+            connection = c
+            c.connectTimeout = 8000
+            c.readTimeout = 12000
+            c.instanceFollowRedirects = true
             val b = c.inputStream.use { BitmapFactory.decodeStream(it) }
             if (b != null) cache.put(url, b)
             b
         } catch (e: Exception) {
             null
+        } finally {
+            connection?.disconnect()
         }
     }
 }

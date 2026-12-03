@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -111,9 +110,9 @@ fun MslSelfProfileTabContent() {
     val tabNavigator = LocalTabNavigator.current
     val navigator = LocalNavigator.currentOrThrow
     val userId = MslSupabase.uid(context)
-    if (userId.isBlank() || MslAuth.email(context).isBlank()) {
+    if (userId.isBlank()) {
         MslLoginRequiredProfile {
-            MslAuth.startGoogle(context, true)
+            MslAuth.startGoogle(context, false)
         }
     } else {
         MslUnifiedProfileContent(
@@ -181,7 +180,8 @@ internal fun MslUnifiedProfileContent(
     var editName by remember { mutableStateOf("") }
     var saving by remember { mutableStateOf(false) }
     var adminRole by remember(userId) { mutableStateOf<String?>(null) }
-    val isMe = userId == MslSupabase.uid(context) && MslAuth.email(context).isNotBlank()
+    val currentUserId = MslSupabase.uid(context)
+    val isMe = currentUserId.isNotBlank() && userId == currentUserId
     val socialRevision by MslFollowGraph.revision.collectAsState()
 
     LaunchedEffect(userId, refresh, socialRevision) {
@@ -189,7 +189,7 @@ internal fun MslUnifiedProfileContent(
         val user = withContext(Dispatchers.IO) {
             val social = MslFollowGraph.profile(context, userId)
             val cloud = if (isMe) MslCloudSync.profile(context) else null
-            val base = social ?: if (isMe && cloud != null) {
+            val base = social ?: if (isMe) {
                 MslFollowGraph.Profile(
                     userId = userId,
                     displayName = null,
@@ -384,7 +384,7 @@ internal fun MslUnifiedProfileContent(
                         }
                     }
                     Row(
-                        Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 14.dp, vertical = 6.dp),
+                        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box {
@@ -470,8 +470,17 @@ internal fun MslUnifiedProfileContent(
                 Spacer(Modifier.height(8.dp))
                 Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.Start) {
-                    user.displayName?.takeIf(String::isNotBlank)?.let {
-                            Text(it, color = MslDesignTokens.textPrimary, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                    val displayName = user.displayName?.takeIf(String::isNotBlank)
+                    if (displayName != null) {
+                        Text(displayName, color = MslDesignTokens.textPrimary, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                    } else if (isMe) {
+                        Text(
+                            "أضف اسمك إلى ملفك الشخصي",
+                            color = MslDesignTokens.accentBright,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.clickable { editName = ""; editDialog = true },
+                        )
                     }
                     val rankLine = listOfNotNull(user.level?.let { "المستوى $it" }, user.rank?.let { "الرتبة $it" }).joinToString("  •  ")
                     if (!user.isPrivate && rankLine.isNotBlank()) Text(rankLine, color = MslDesignTokens.accentBright, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
@@ -498,18 +507,39 @@ internal fun MslUnifiedProfileContent(
                         }
                     }
                 }
-                Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    user.followerCount?.let { value -> MslSocialCount(value, "المتابعون", Modifier.weight(1f)) { onOpenList(MslFollowGraph.ListKind.FOLLOWERS) } }
-                    user.followingCount?.let { value -> MslSocialCount(value, "أتابعهم", Modifier.weight(1f)) { onOpenList(MslFollowGraph.ListKind.FOLLOWING) } }
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        user.followerCount?.let { value ->
+                            MslSocialCount(value, "المتابعون", Modifier.weight(1f)) {
+                                onOpenList(MslFollowGraph.ListKind.FOLLOWERS)
+                            }
+                        }
+                        user.followingCount?.let { value ->
+                            MslSocialCount(value, "أتابعهم", Modifier.weight(1f)) {
+                                onOpenList(MslFollowGraph.ListKind.FOLLOWING)
+                            }
+                        }
+                    }
                     if (isMe) {
-                        Button(onClick = { editName = user.displayName.orEmpty(); editDialog = true }, modifier = Modifier.weight(1.25f), enabled = !saving) {
+                        Button(
+                            onClick = { editName = user.displayName.orEmpty(); editDialog = true },
+                            modifier = Modifier.fillMaxWidth().height(48.dp),
+                            enabled = !saving,
+                        ) {
                             Text(if (saving) "جارٍ الحفظ…" else "تعديل الملف")
                         }
                     } else {
                         Button(
                             onClick = {
-                                if (MslAuth.email(context).isBlank()) {
-                                    MslAuth.startGoogle(context, true)
+                                if (MslSupabase.uid(context).isBlank()) {
+                                    MslAuth.startGoogle(context, false)
                                 } else {
                                     scope.launch {
                                         val error = withContext(Dispatchers.IO) {
@@ -519,8 +549,10 @@ internal fun MslUnifiedProfileContent(
                                     }
                                 }
                             },
-                            modifier = Modifier.weight(1.25f),
-                        ) { Text(if (user.isFollowing) "إلغاء المتابعة" else "متابعة") }
+                            modifier = Modifier.fillMaxWidth().height(48.dp),
+                        ) {
+                            Text(if (user.isFollowing) "إلغاء المتابعة" else "متابعة")
+                        }
                     }
                 }
                 if (isMe) {
@@ -963,18 +995,25 @@ private fun MslProfileSettingDivider() {
 }
 
 private fun updateProfileName(context: Context, name: String, fallback: MslFollowGraph.Profile?): MslCloudSync.ProfileSaveResult {
+    val cleanedName = name.trim()
+    if (cleanedName.isBlank()) return MslCloudSync.ProfileSaveResult(false, "اكتب اسمًا ظاهرًا صالحًا قبل الحفظ.")
     val remote = MslCloudSync.profile(context)
     val avatar = remote?.avatar ?: fallback?.avatarData ?: MslCloudSync.imageData(context, "msl_avatar.img")
     val cover = remote?.cover ?: fallback?.coverData ?: MslCloudSync.imageData(context, "msl_cover.img")
-    val level = remote?.level ?: fallback?.level ?: 1
-    return MslCloudSync.saveProfileDetailed(
+    val result = MslCloudSync.saveProfileDetailed(
         context,
-        name,
+        cleanedName,
         avatar,
         cover,
-        level,
     )
+    if (result.saved) {
+        // The comments composer and other local UI read this cached name instead of querying Supabase.
+        MslCloudSync.cacheProfileName(context, cleanedName)
+    }
+    return result
 }
+
+private const val MAX_PROFILE_IMAGE_BYTES = 12L * 1024L * 1024L
 
 private fun updateProfileImage(
     context: Context,
@@ -983,29 +1022,63 @@ private fun updateProfileImage(
     isAvatar: Boolean,
     fallback: MslFollowGraph.Profile?,
 ): MslCloudSync.ProfileSaveResult {
+    val pendingFileName = "$fileName.pending"
+    val pendingFile = File(context.filesDir, pendingFileName)
+    pendingFile.delete()
+
+    // Stage the chosen image separately. Do not replace the currently displayed local image
+    // until Supabase confirms that the new profile payload has been saved.
+    try {
+        val input = context.contentResolver.openInputStream(uri)
+            ?: return MslCloudSync.ProfileSaveResult(false, "تعذّرت قراءة الصورة المحددة من الجهاز.")
+        input.use { source ->
+            pendingFile.outputStream().use { target ->
+                val buffer = ByteArray(16 * 1024)
+                var totalBytes = 0L
+                while (true) {
+                    val count = source.read(buffer)
+                    if (count < 0) break
+                    totalBytes += count
+                    if (totalBytes > MAX_PROFILE_IMAGE_BYTES) {
+                        throw IllegalArgumentException("PROFILE_IMAGE_TOO_LARGE")
+                    }
+                    target.write(buffer, 0, count)
+                }
+            }
+        }
+    } catch (failure: Exception) {
+        pendingFile.delete()
+        val message = if (failure.message == "PROFILE_IMAGE_TOO_LARGE") {
+            "حجم الصورة يتجاوز 12 ميغابايت. اختر صورة أصغر."
+        } else {
+            "تعذّر الوصول إلى الصورة المحددة. اخترها مرة أخرى."
+        }
+        return MslCloudSync.ProfileSaveResult(false, message)
+    }
+
+    val imageData = MslCloudSync.imageData(context, pendingFileName)
+    if (imageData.isNullOrBlank()) {
+        pendingFile.delete()
+        return MslCloudSync.ProfileSaveResult(false, "تعذّر قراءة الصورة أو ضغطها. جرّب صورة بصيغة JPG أو PNG.")
+    }
+
     val remote = MslCloudSync.profile(context)
-    val copied = runCatching {
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            File(context.filesDir, fileName).outputStream().use { output -> input.copyTo(output) }
-        } ?: return MslCloudSync.ProfileSaveResult(false, "تعذّرت قراءة الصورة المحددة من الجهاز.")
-    }.isSuccess
-    if (!copied) return MslCloudSync.ProfileSaveResult(false, "تعذّر الوصول إلى الصورة المحددة. اخترها مرة أخرى.")
-    val imageData = MslCloudSync.imageData(context, fileName)
-        ?: return MslCloudSync.ProfileSaveResult(false, "تعذّر قراءة الصورة أو ضغطها. جرّب صورة بصيغة JPG أو PNG.")
     val name = remote?.name?.takeIf(String::isNotBlank)
         ?: fallback?.displayName?.takeIf(String::isNotBlank)
         ?: context.getSharedPreferences("msl_profile", Context.MODE_PRIVATE).getString("name", null)?.takeIf(String::isNotBlank)
         ?: context.getSharedPreferences("msl_auth", Context.MODE_PRIVATE).getString("name", null)?.takeIf(String::isNotBlank)
-        ?: return MslCloudSync.ProfileSaveResult(false, "أضف الاسم الظاهر أولًا، ثم أعد اختيار الصورة.")
+        ?: "قارئ السلايم"
+
     val avatar = if (isAvatar) imageData else remote?.avatar ?: fallback?.avatarData ?: MslCloudSync.imageData(context, "msl_avatar.img")
     val cover = if (isAvatar) remote?.cover ?: fallback?.coverData ?: MslCloudSync.imageData(context, "msl_cover.img") else imageData
     val level = remote?.level ?: fallback?.level ?: 1
+    val rank = remote?.rank ?: fallback?.rank ?: "F"
+    val rankXp = remote?.rankXp ?: 0
     val result = MslCloudSync.saveProfileDetailed(
         context,
         name,
         avatar,
         cover,
-        level,
     )
     if (result.saved) {
         MslCloudSync.applyProfile(
@@ -1015,10 +1088,11 @@ private fun updateProfileImage(
                 avatar = avatar,
                 cover = cover,
                 level = level.coerceAtLeast(1),
-                rank = remote?.rank ?: fallback?.rank ?: "F",
-                rankXp = remote?.rankXp ?: 0,
+                rank = rank,
+                rankXp = rankXp,
             ),
         )
     }
+    pendingFile.delete()
     return result
 }

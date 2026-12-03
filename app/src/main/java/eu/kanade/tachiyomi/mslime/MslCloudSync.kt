@@ -34,6 +34,14 @@ object MslCloudSync {
     private fun profilePrefs(ctx: Context) =
         ctx.getSharedPreferences("msl_profile", Context.MODE_PRIVATE)
 
+    /** Keep the display name used by local surfaces (for example, the comment composer) in sync with the cloud profile. */
+    fun cacheProfileName(ctx: Context, name: String) {
+        val cleaned = name.trim()
+        if (cleaned.isNotEmpty()) {
+            profilePrefs(ctx).edit().putString("name", cleaned).apply()
+        }
+    }
+
     fun profile(ctx: Context): Profile? {
         val token = MslSupabase.token(ctx) ?: return null
         val uid = MslSupabase.uid(ctx)
@@ -65,15 +73,13 @@ object MslCloudSync {
         name: String,
         avatar: String?,
         cover: String?,
-        level: Int,
-    ): Boolean = saveProfileDetailed(ctx, name, avatar, cover, level).saved
+    ): Boolean = saveProfileDetailed(ctx, name, avatar, cover).saved
 
     fun saveProfileDetailed(
         ctx: Context,
         name: String,
         avatar: String?,
         cover: String?,
-        level: Int,
     ): ProfileSaveResult {
         if (name.isBlank()) return ProfileSaveResult(false, "اكتب اسمًا ظاهرًا صالحًا قبل الحفظ.")
         if (!ctx.activeNetworkState().isOnline) return ProfileSaveResult(false, "لا يوجد اتصال بالإنترنت الآن؛ أعد المحاولة عند عودة الاتصال.")
@@ -81,12 +87,15 @@ object MslCloudSync {
             ?: return ProfileSaveResult(false, "تعذّر إنشاء جلسة Supabase. سجّل الدخول ثم أعد المحاولة.")
         val uid = MslSupabase.uid(ctx)
         if (uid.isEmpty()) return ProfileSaveResult(false, "تعذّر تحديد الحساب الحالي. سجّل الدخول ثم أعد المحاولة.")
+        // Do not send the level column here: the production migrations deliberately
+        // revoke client INSERT/UPDATE access to level and keep progression server-owned.
+        // Including it in a PostgREST upsert rejects the whole profile save, including
+        // display_name/avatar_data/cover_data.
         val body = JSONObject()
             .put("user_id", uid)
             .put("display_name", name.trim())
             .put("avatar_data", avatar ?: JSONObject.NULL)
             .put("cover_data", cover ?: JSONObject.NULL)
-            .put("level", level.coerceAtLeast(1))
         return try {
             val result = MslSupabase.call(
                 "POST",
@@ -99,6 +108,7 @@ object MslCloudSync {
                 ProfileSaveResult(true)
             } else {
                 val message = when (result.first) {
+                    0 -> "تعذّر الوصول إلى الخادم. تحقق من اتصال الإنترنت ثم أعد المحاولة؛ لم يتم تغيير بيانات الملف."
                     401, 403 -> "رفض الخادم تعديل الملف (HTTP ${result.first}). سجّل الدخول من جديد ثم أعد المحاولة."
                     413 -> "حجم الصورة أكبر من المسموح. اختر صورة أخرى أصغر."
                     400, 422 -> "بيانات الملف غير مقبولة من الخادم (HTTP ${result.first})."
@@ -211,10 +221,20 @@ object MslCloudSync {
 
     private fun applyMangaSourcePreferences(ctx: Context, payload: JSONObject) {
         val p = ctx.appGraph.sourcePreferences
-        stringSet(payload, "enabled_languages").takeIf { it.isNotEmpty() }?.let { p.enabledLanguages.set(it) }
-        stringSet(payload, "disabled_sources").let { p.disabledSources.set(it) }
-        stringSet(payload, "pinned_sources").let { p.pinnedSources.set(it) }
-        stringSet(payload, "extension_repositories").let { p.extensionRepos.set(it) }
+        // Local user choices win. A cloud snapshot may initialize a fresh install, but must
+        // never silently disable languages (for example Arabic) explicitly enabled on-device.
+        if (!p.enabledLanguages.isSet()) {
+            stringSet(payload, "enabled_languages").takeIf { it.isNotEmpty() }?.let { p.enabledLanguages.set(it) }
+        }
+        if (!p.disabledSources.isSet()) {
+            p.disabledSources.set(stringSet(payload, "disabled_sources"))
+        }
+        if (!p.pinnedSources.isSet()) {
+            p.pinnedSources.set(stringSet(payload, "pinned_sources"))
+        }
+        if (!p.extensionRepos.isSet()) {
+            p.extensionRepos.set(stringSet(payload, "extension_repositories"))
+        }
     }
 
     private fun syncSourceSettings(ctx: Context) {
@@ -241,9 +261,9 @@ object MslCloudSync {
 
         if (remoteMangaPrefs != null) {
             applyMangaSourcePreferences(ctx, remoteMangaPrefs!!)
-        } else {
-            upsertSourceSetting(ctx, uid, token, "manga_preferences", "default", localMangaSourcePreferences(ctx))
         }
+        // Persist the resolved settings so the cloud snapshot follows the user's local choices.
+        upsertSourceSetting(ctx, uid, token, "manga_preferences", "default", localMangaSourcePreferences(ctx))
 
         val store = NovelPluginStore(ctx)
         if (remoteNovelSources != null) {
@@ -381,7 +401,6 @@ object MslCloudSync {
                             cachedName,
                             imageData(ctx, "msl_avatar.img") ?: auth.getString("picture", null),
                             imageData(ctx, "msl_cover.img"),
-                            p.getInt("cloud_level", 1).coerceAtLeast(1),
                         )
                     }
                 }

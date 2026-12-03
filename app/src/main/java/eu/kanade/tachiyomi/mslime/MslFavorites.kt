@@ -337,7 +337,7 @@ fun MslFavoriteListScreen(kind: MslFavoriteKind, onOpen: (MslFavoriteItem) -> Un
             state.loginRequired -> FavoriteMessage(
                 message = "يلزم تسجيل الدخول لعرض المفضلة ومزامنتها مع حسابك.",
                 action = "تسجيل الدخول",
-                onAction = { MslAuth.startGoogle(context, link = true) },
+                onAction = { MslAuth.startGoogle(context, link = false) },
             )
             state.error != null -> FavoriteMessage(
                 message = state.error ?: "تعذّر تحميل المفضلة.",
