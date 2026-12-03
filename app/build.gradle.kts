@@ -80,8 +80,8 @@ android {
         buildConfigField("boolean", "COIN_WALLET_ENABLED", "$coinWalletEnabled")
         buildConfigField("int", "INTERSTITIAL_CHAPTER_INTERVAL", "$interstitialChapterInterval")
 
-        versionCode = 51
-        versionName = "V1.1.6"
+        versionCode = 52
+        versionName = "V1.1.7"
 
         buildConfigField("boolean", "TELEMETRY_INCLUDED", "${Config.includeTelemetry}")
         buildConfigField("boolean", "UPDATER_ENABLED", "${Config.enableUpdater}")
