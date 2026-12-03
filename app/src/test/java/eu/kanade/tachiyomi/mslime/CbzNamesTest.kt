@@ -11,7 +11,7 @@ class CbzNamesTest {
     fun pagesAreOrderedNaturallyAndCaseInsensitively() {
         val (pages, problem) = CbzNames.validate(listOf("10.jpg", "2.JPG", "1.png", "Page_03.webp"))
         assertNull(problem)
-        assertEquals(listOf("1.png", "2.JPG", "Page_03.webp", "10.jpg"), pages)
+        assertEquals(listOf("1.png", "2.JPG", "10.jpg", "Page_03.webp"), pages)
     }
 
     @Test

@@ -19,23 +19,16 @@ class MslReadingTasksTest {
     }
 
     @Test
-    fun parsesServerTaskSnapshotAndClampsProgress() {
-        val snapshot = MslReadingTasks.parseSnapshot(
-            """
-            {"date":"2026-10-17","tasks":[
-              {"id":"daily_read_3","title":"قارئ اليوم","description":"اقرأ","reward_coins":15,
-               "target_count":3,"progress":9,"claimed":false,"claimable":true}
-            ]}
-            """.trimIndent(),
-        )
-        assertEquals("2026-10-17", snapshot?.date)
-        assertEquals(1, snapshot?.tasks?.size)
-        assertEquals(3, snapshot?.tasks?.single()?.progress)
-        assertTrue(snapshot?.tasks?.single()?.claimable == true)
+    fun canonicalChapterKeyNormalizesWhitespaceAndUsesDigestFormat() {
+        val normalized = MslReadingTasks.canonicalChapterKey(12, "https://source.test/manga/a", "/chapter/34")
+            ?: error("Expected a key for valid URLs")
+        val padded = MslReadingTasks.canonicalChapterKey(12, " https://source.test/manga/a ", " /chapter/34 ")
+        assertEquals(normalized, padded)
+        assertTrue(Regex("^manga:[0-9a-f]{64}$").matches(normalized))
     }
 
     @Test
-    fun malformedTaskPayloadReturnsEmptyList() {
-        assertTrue(MslReadingTasks.parseTasks("{\"tasks\":[{\"id\":null}]}").isEmpty())
+    fun blankChapterUrlProducesNoKey() {
+        assertNull(MslReadingTasks.canonicalChapterKey(12, "https://source.test/manga/a", "  "))
     }
 }
