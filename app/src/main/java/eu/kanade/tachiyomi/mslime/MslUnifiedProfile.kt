@@ -11,6 +11,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.absoluteOffset
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -62,6 +66,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -307,98 +312,46 @@ internal fun MslUnifiedProfileContent(
 
             val ownStats = localStats as? StatsScreenState.Success
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                Column(
-                    Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(
-                        "مساحتك الشخصية",
-                        color = MslDesignTokens.accentBright,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.4.sp,
-                    )
-                    Text(
-                        "الملف الشخصي",
-                        color = MslDesignTokens.textPrimary,
-                        fontSize = 25.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                    )
-                    Text(
-                        "إنجازاتك، قراءاتك، ومكانتك في مجتمع القرّاء.",
-                        color = MslDesignTokens.textSecondary,
-                        fontSize = 12.sp,
-                    )
+                val frameId = user.equippedFrameId?.takeIf { it.isNotBlank() }
+                val hasFrame = remember(frameId) {
+                    frameId != null && context.resources.getIdentifier(frameId, "drawable", context.packageName) != 0
                 }
-                Box(Modifier.fillMaxWidth().height(226.dp)) {
+                val avatarDiameter = 86.dp
+                val avatarBox = if (hasFrame) avatarDiameter / MslShop.frameAvatarFraction(frameId) else 104.dp
+                val coverHeight = 148.dp
+                Box(Modifier.fillMaxWidth().height(coverHeight + avatarBox / 2)) {
                     Box(
-                        modifier = Modifier.fillMaxWidth().height(170.dp).clip(MslProfileCoverShape)
-                            .background(
-                                Brush.linearGradient(
-                                    listOf(Color(0xFF14242D), Color(0xFF2D4A42), Color(0xFF52652D)),
-                                ),
-                            ),
+                        Modifier.fillMaxWidth().height(coverHeight).background(
+                            Brush.verticalGradient(listOf(MslDesignTokens.surfaceHighest, MslDesignTokens.surface)),
+                        ),
                     ) {
-                            Box(
-                                Modifier.size(220.dp).offset(x = (-54).dp, y = (-96).dp)
-                                    .background(MslDesignTokens.accent.copy(alpha = 0.13f), CircleShape),
-                            )
-                            Box(
-                                Modifier.align(Alignment.Center).offset(x = (-22).dp, y = (-12).dp)
-                                    .width(330.dp).height(112.dp).rotate(-22f)
-                                    .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape),
-                            )
-                            Box(
-                                Modifier.align(Alignment.Center).offset(x = 12.dp, y = 2.dp)
-                                    .width(282.dp).height(88.dp).rotate(24f)
-                                    .border(1.dp, MslDesignTokens.accent.copy(alpha = 0.20f), CircleShape),
-                            )
                         user.coverData?.takeIf(String::isNotBlank)?.let { cover ->
-                            MslSocialImage(cover, Modifier.fillMaxSize().clip(MslProfileCoverShape))
+                            MslSocialImage(cover, Modifier.fillMaxSize())
                         }
                         Box(
                             Modifier.fillMaxSize().background(
                                 Brush.verticalGradient(
-                                    listOf(Color(0x220A1116), Color(0x5510191E), MslDesignTokens.background.copy(alpha = 0.88f)),
+                                    listOf(
+                                        Color.Black.copy(alpha = 0.28f),
+                                        Color.Transparent,
+                                        MslDesignTokens.background,
+                                    ),
                                 ),
                             ),
                         )
-                        Column(
-                            Modifier.align(Alignment.BottomStart).padding(start = 18.dp, bottom = 22.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Text(
-                                "MANHWA SLIME",
-                                color = Color.White.copy(alpha = 0.82f),
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 2.sp,
-                            )
-                            Text(
-                                "READ. EXPLORE. REPEAT.",
-                                color = Color.White,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                letterSpacing = 0.8.sp,
-                            )
-                        }
                     }
                     Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box {
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = Color(0xB819252D),
-                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
-                            ) {
+                            Surface(shape = CircleShape, color = Color.Black.copy(alpha = 0.38f)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(42.dp)) {
+                                    IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(40.dp)) {
                                         Icon(MaterialSymbols.Rounded.MoreVert, contentDescription = "المزيد", tint = Color.White)
                                     }
                                     if (isMe) {
-                                        IconButton(onClick = { coverPicker.launch("image/*") }, modifier = Modifier.size(42.dp)) {
+                                        IconButton(onClick = { coverPicker.launch("image/*") }, modifier = Modifier.size(40.dp)) {
                                             Icon(MaterialSymbols.Rounded.Edit, contentDescription = "تغيير الغلاف", tint = Color.White)
                                         }
                                     }
@@ -429,111 +382,148 @@ internal fun MslUnifiedProfileContent(
                             }
                         }
                         Spacer(Modifier.weight(1f))
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = Color(0xB819252D),
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
-                        ) {
-                            IconButton(onClick = onBack, modifier = Modifier.size(42.dp)) {
+                        Surface(shape = CircleShape, color = Color.Black.copy(alpha = 0.38f)) {
+                            IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
                                 Icon(MaterialSymbols.AutoMirroredRounded.ArrowBack, contentDescription = "رجوع", tint = Color.White)
                             }
                         }
                     }
+                    // Circular avatar centred on the cover edge. The purchased frame is drawn on top of
+                    // the avatar and extends beyond it, so the avatar is never clipped to a square.
                     Box(
-                        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 2.dp)
-                            .size(108.dp).clip(RoundedCornerShape(30.dp))
-                            .background(MslDesignTokens.surface)
-                            .border(2.dp, MslDesignTokens.accentBright, RoundedCornerShape(30.dp)),
+                        modifier = Modifier.align(Alignment.BottomCenter).size(avatarBox)
+                            .clip(CircleShape)
+                            .then(if (isMe) Modifier.clickable { avatarPicker.launch("image/*") } else Modifier),
                         contentAlignment = Alignment.Center,
                     ) {
-                        MslSocialAvatar(
-                            user.avatarData,
-                            user.displayName.orEmpty(),
-                            96.dp,
-                            user.equippedFrameId,
-                            avatarShape = RoundedCornerShape(24.dp),
-                        )
-                        if (isMe) {
-                            Surface(
-                                modifier = Modifier.align(Alignment.BottomStart).offset(x = 5.dp, y = 4.dp),
-                                shape = CircleShape,
-                                color = MslDesignTokens.accentBright,
-                                border = BorderStroke(2.dp, MslDesignTokens.surface),
+                        if (hasFrame) {
+                            MslSocialAvatar(user.avatarData, user.displayName.orEmpty(), avatarBox, frameId, CircleShape)
+                        } else {
+                            Box(
+                                Modifier.size(avatarBox).clip(CircleShape)
+                                    .background(MslDesignTokens.background)
+                                    .border(3.dp, MslDesignTokens.accentBright, CircleShape)
+                                    .padding(5.dp),
                             ) {
-                                IconButton(onClick = { avatarPicker.launch("image/*") }, modifier = Modifier.size(32.dp)) {
-                                    Icon(MaterialSymbols.Rounded.Edit, contentDescription = "تغيير الصورة الشخصية", tint = MslDesignTokens.background)
-                                }
-                            }
-                        }
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.Start) {
-                    val displayName = user.displayName?.takeIf(String::isNotBlank)
-                    if (displayName != null) {
-                        Text(displayName, color = MslDesignTokens.textPrimary, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
-                    } else if (isMe) {
-                        Text(
-                            "أضف اسمك إلى ملفك الشخصي",
-                            color = MslDesignTokens.accentBright,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.clickable { editName = ""; editDialog = true },
-                        )
-                    }
-                    val rankLine = listOfNotNull(user.level?.let { "المستوى $it" }, user.rank?.let { "الرتبة $it" }).joinToString("  •  ")
-                    if (!user.isPrivate && rankLine.isNotBlank()) Text(rankLine, color = MslDesignTokens.accentBright, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    user.joinedAt?.takeIf(String::isNotBlank)?.let { Text("تاريخ الانضمام ${it.take(10)}", color = MslDesignTokens.textMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp)) }
-                    if (user.isPrivate) Text("بعض بيانات هذا الحساب خاصة.", color = MslDesignTokens.textSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
-                    }
-                    Spacer(Modifier.width(112.dp))
-                }
-                when {
-                    isMe && ownStats != null -> Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(7.dp),
-                    ) {
-                        MslProfileStat("الفصول", ownStats.chapters.readChapterCount.toString(), MaterialSymbols.AutoMirroredRounded.ChromeReaderMode, Modifier.weight(1f))
-                        MslProfileStat("المكتبة", ownStats.overview.libraryMangaCount.toString(), MaterialSymbols.Rounded.CollectionsBookmark, Modifier.weight(1f))
-                        MslProfileStat("ساعات", "${ownStats.overview.totalReadDuration / 3_600_000}", MaterialSymbols.Rounded.Schedule, Modifier.weight(1f))
-                        MslProfileStat("المستوى", (user.level ?: 1).toString(), MaterialSymbols.Rounded.RocketLaunch, Modifier.weight(1f))
-                    }
-                    !user.isPrivate && readingStats?.first == true && readingStats?.second != null -> readingStats?.second?.let { stats ->
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            MslProfileStat("العناوين", stats.titlesViewed.toString(), MaterialSymbols.AutoMirroredRounded.ChromeReaderMode, Modifier.weight(1f))
-                            MslProfileStat("أيام النشاط", stats.activeDays.toString(), MaterialSymbols.Rounded.Schedule, Modifier.weight(1f))
-                            MslProfileStat("التقييمات", stats.ratingsCount.toString(), MaterialSymbols.Rounded.NewReleases, Modifier.weight(1f))
-                        }
-                    }
-                }
-                Column(
-                    Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        user.followerCount?.let { value ->
-                            MslSocialCount(value, "المتابعون", Modifier.weight(1f)) {
-                                onOpenList(MslFollowGraph.ListKind.FOLLOWERS)
-                            }
-                        }
-                        user.followingCount?.let { value ->
-                            MslSocialCount(value, "أتابعهم", Modifier.weight(1f)) {
-                                onOpenList(MslFollowGraph.ListKind.FOLLOWING)
+                                MslSocialAvatar(user.avatarData, user.displayName.orEmpty(), avatarBox - 16.dp, null, CircleShape)
                             }
                         }
                     }
                     if (isMe) {
+                        Surface(
+                            modifier = Modifier.align(Alignment.BottomCenter)
+                                .absoluteOffset(x = avatarDiameter / 2 + 2.dp, y = (-(avatarBox - avatarDiameter) / 2) + 2.dp),
+                            shape = CircleShape,
+                            color = MslDesignTokens.accentBright,
+                            border = BorderStroke(2.dp, MslDesignTokens.background),
+                        ) {
+                            IconButton(onClick = { avatarPicker.launch("image/*") }, modifier = Modifier.size(30.dp)) {
+                                Icon(
+                                    MaterialSymbols.Rounded.Edit,
+                                    contentDescription = "تغيير الصورة الشخصية",
+                                    tint = MslDesignTokens.background,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    val displayName = user.displayName?.takeIf(String::isNotBlank)
+                    if (displayName != null) {
+                        Text(
+                            displayName,
+                            color = MslDesignTokens.textPrimary,
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
+                        )
+                    } else if (isMe) {
+                        Text(
+                            "أضف اسمك إلى ملفك الشخصي",
+                            color = MslDesignTokens.accentBright,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.clickable { editName = ""; editDialog = true },
+                        )
+                    }
+                    if (!user.isPrivate && (user.level != null || user.rank != null)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            user.rank?.let { rank ->
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = MslDesignTokens.accentBright.copy(alpha = 0.14f),
+                                ) {
+                                    Text(
+                                        "الرتبة $rank",
+                                        color = MslDesignTokens.accentBright,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                                    )
+                                }
+                            }
+                            user.level?.let { level ->
+                                Text("المستوى $level", color = MslDesignTokens.textSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                    user.joinedAt?.takeIf(String::isNotBlank)?.let {
+                        Text("انضم في ${it.take(10)}", color = MslDesignTokens.textMuted, fontSize = 11.sp)
+                    }
+                    if (user.isPrivate) {
+                        Text("بعض بيانات هذا الحساب خاصة.", color = MslDesignTokens.textSecondary, fontSize = 12.sp)
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                MslProfileStatStrip(
+                    items = listOfNotNull(
+                        user.followerCount?.let { Triple("المتابعون", it.toString(), { onOpenList(MslFollowGraph.ListKind.FOLLOWERS) }) },
+                        user.followingCount?.let { Triple("أتابعهم", it.toString(), { onOpenList(MslFollowGraph.ListKind.FOLLOWING) }) },
+                    ),
+                    emphasized = true,
+                )
+                val readingItems: List<Triple<String, String, (() -> Unit)?>> = when {
+                    isMe && ownStats != null -> listOf(
+                        Triple("الفصول", ownStats.chapters.readChapterCount.toString(), null),
+                        Triple("المكتبة", ownStats.overview.libraryMangaCount.toString(), null),
+                        Triple("ساعات", "${ownStats.overview.totalReadDuration / 3_600_000}", null),
+                    )
+                    !user.isPrivate && readingStats?.first == true && readingStats?.second != null -> readingStats?.second?.let { stats ->
+                        listOf(
+                            Triple("العناوين", stats.titlesViewed.toString(), null),
+                            Triple("أيام النشاط", stats.activeDays.toString(), null),
+                            Triple("التقييمات", stats.ratingsCount.toString(), null),
+                        )
+                    }.orEmpty()
+                    else -> emptyList()
+                }
+                if (readingItems.isNotEmpty()) {
+                    Spacer(Modifier.height(10.dp))
+                    MslProfileStatStrip(items = readingItems, emphasized = false)
+                }
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    if (isMe) {
                         Button(
                             onClick = { editName = user.displayName.orEmpty(); editDialog = true },
-                            modifier = Modifier.fillMaxWidth().height(48.dp),
+                            modifier = Modifier.fillMaxWidth().height(46.dp),
+                            shape = RoundedCornerShape(14.dp),
                             enabled = !saving,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MslDesignTokens.accentBright,
+                                contentColor = MslDesignTokens.background,
+                            ),
                         ) {
-                            Text(if (saving) "جارٍ الحفظ…" else "تعديل الملف")
+                            Text(if (saving) "جارٍ الحفظ…" else "تعديل الملف", fontWeight = FontWeight.Bold)
                         }
                     } else {
                         Button(
@@ -549,44 +539,32 @@ internal fun MslUnifiedProfileContent(
                                     }
                                 }
                             },
-                            modifier = Modifier.fillMaxWidth().height(48.dp),
+                            modifier = Modifier.fillMaxWidth().height(46.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MslDesignTokens.accentBright,
+                                contentColor = MslDesignTokens.background,
+                            ),
                         ) {
-                            Text(if (user.isFollowing) "إلغاء المتابعة" else "متابعة")
+                            Text(if (user.isFollowing) "إلغاء المتابعة" else "متابعة", fontWeight = FontWeight.Bold)
                         }
                     }
                 }
                 if (isMe) {
-                    Column(
+                    Surface(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                        verticalArrangement = Arrangement.spacedBy(9.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        color = MslDesignTokens.surface,
+                        border = BorderStroke(1.dp, MslDesignTokens.border),
                     ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                            MslProfileShortcut(
-                                title = "متجر الملف",
-                                subtitle = "إطارات وعناصر",
-                                icon = MaterialSymbols.Rounded.Palette,
-                                modifier = Modifier.weight(1f),
-                            ) { navigator.push(MslShopScreen()) }
-                            MslProfileShortcut(
-                                title = "الإنجازات",
-                                subtitle = "شارات وتقدمك",
-                                icon = MaterialSymbols.Rounded.VerifiedUser,
-                                modifier = Modifier.weight(1f),
-                            ) { navigator.push(MslAchievementsScreen()) }
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                            MslProfileShortcut(
-                                title = "عضوية VIP",
-                                subtitle = "مزايا الحساب",
-                                icon = MaterialSymbols.Rounded.RocketLaunch,
-                                modifier = Modifier.weight(1f),
-                            ) { navigator.push(MslVipScreen()) }
-                            MslProfileShortcut(
-                                title = "اكتشف القراء",
-                                subtitle = "اعثر على مستخدمين",
-                                icon = MaterialSymbols.Rounded.Search,
-                                modifier = Modifier.weight(1f),
-                            ) { navigator.push(MslUserSearchScreen()) }
+                        Column {
+                            MslProfileSettingRow("متجر الملف", "إطارات وعناصر", MaterialSymbols.Rounded.Palette) { navigator.push(MslShopScreen()) }
+                            MslProfileSettingDivider()
+                            MslProfileSettingRow("الإنجازات", "شارات وتقدمك", MaterialSymbols.Rounded.VerifiedUser) { navigator.push(MslAchievementsScreen()) }
+                            MslProfileSettingDivider()
+                            MslProfileSettingRow("عضوية VIP", "مزايا الحساب", MaterialSymbols.Rounded.RocketLaunch) { navigator.push(MslVipScreen()) }
+                            MslProfileSettingDivider()
+                            MslProfileSettingRow("اكتشف القراء", "اعثر على مستخدمين", MaterialSymbols.Rounded.Search) { navigator.push(MslUserSearchScreen()) }
                         }
                     }
                 }
@@ -777,6 +755,44 @@ private fun ProfileFavoriteSection(
                             Text(title, color = MslDesignTokens.textPrimary, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MslProfileStatStrip(
+    items: List<Triple<String, String, (() -> Unit)?>>,
+    emphasized: Boolean,
+) {
+    if (items.isEmpty()) return
+    Surface(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        shape = RoundedCornerShape(16.dp),
+        color = if (emphasized) MslDesignTokens.surfaceRaised else MslDesignTokens.surface,
+        border = BorderStroke(1.dp, MslDesignTokens.border),
+    ) {
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+            items.forEachIndexed { index, (label, value, onClick) ->
+                if (index > 0) {
+                    Box(Modifier.fillMaxHeight().padding(vertical = 12.dp).width(1.dp).background(MslDesignTokens.border))
+                }
+                Column(
+                    Modifier.weight(1f)
+                        .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+                        .padding(vertical = if (emphasized) 14.dp else 11.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        value,
+                        color = if (emphasized) MslDesignTokens.accentBright else MslDesignTokens.textPrimary,
+                        fontSize = if (emphasized) 20.sp else 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                    )
+                    Text(label, color = MslDesignTokens.textSecondary, fontSize = 11.sp, maxLines = 1)
                 }
             }
         }

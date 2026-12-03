@@ -91,19 +91,38 @@ object MslCloudSync {
         // revoke client INSERT/UPDATE access to level and keep progression server-owned.
         // Including it in a PostgREST upsert rejects the whole profile save, including
         // display_name/avatar_data/cover_data.
-        val body = JSONObject()
-            .put("user_id", uid)
+        // An upsert (POST ... on_conflict=user_id, merge-duplicates) makes PostgREST emit
+        // "ON CONFLICT DO UPDATE SET user_id = ..., display_name = ...". The production grants
+        // only allow UPDATE on display_name/avatar_data/cover_data/level/updated_at, so touching
+        // user_id is rejected with 403 (42501) and the whole save fails. Update the existing row
+        // without user_id first, and insert only when the row does not exist yet.
+        val editable = JSONObject()
             .put("display_name", name.trim())
             .put("avatar_data", avatar ?: JSONObject.NULL)
             .put("cover_data", cover ?: JSONObject.NULL)
         return try {
-            val result = MslSupabase.call(
-                "POST",
-                "/rest/v1/user_profiles?on_conflict=user_id",
-                body.toString(),
+            var result = MslSupabase.call(
+                "PATCH",
+                "/rest/v1/user_profiles?user_id=eq.$uid",
+                editable.toString(),
                 token,
-                "resolution=merge-duplicates,return=minimal",
+                "return=representation",
             )
+            val updatedRows = if (result.first in 200..299) {
+                runCatching { JSONArray(result.second).length() }.getOrDefault(0)
+            } else {
+                -1
+            }
+            if (updatedRows == 0) {
+                val insertBody = JSONObject(editable.toString()).put("user_id", uid)
+                result = MslSupabase.call(
+                    "POST",
+                    "/rest/v1/user_profiles",
+                    insertBody.toString(),
+                    token,
+                    "return=minimal",
+                )
+            }
             if (result.first in 200..299) {
                 ProfileSaveResult(true)
             } else {

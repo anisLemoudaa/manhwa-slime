@@ -16,6 +16,19 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.snapshotFlow
+import eu.kanade.tachiyomi.mslime.MslCatalogSearchBar
+import eu.kanade.tachiyomi.mslime.MslWorkCard
+import eu.kanade.tachiyomi.mslime.MslWorkGrid
+import eu.kanade.tachiyomi.mslime.MslWorkGridSkeleton
+import eu.kanade.tachiyomi.mslime.mslFetchProgressively
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Refresh
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -92,7 +105,7 @@ private data class MangaCatalogPageResult(
     val error: String? = null,
 )
 
-private val mangaCatalogDispatcher: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(4)
+private val mangaCatalogDispatcher: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(8)
 
 data object BrowseTab : Tab {
 
@@ -201,17 +214,34 @@ data object BrowseTab : Tab {
                     return@launch
                 }
 
-                val results: List<MangaCatalogPageResult> = supervisorScope {
-                    sourceSnapshot.map { source -> async { fetchPage(source, 1) } }.awaitAll()
-                }
-                entries = results.flatMap { it.items }
-                nextPages = results.mapNotNull { result -> result.nextPage?.let { result.sourceId to it } }.toMap()
-                failedSources = results.count { it.error != null }
-                if (entries.isEmpty()) {
-                    errorMessage = results.firstNotNullOfOrNull { it.error }
-                        ?: "لم تُرجع المصادر أعمالاً في هذه الصفحة. اسحب للتحديث أو جرّب لاحقاً."
-                }
-                loading = false
+                val pagePointers = mutableMapOf<Long, Int>()
+                val sourceErrors = mutableListOf<String>()
+                var failed = 0
+                // Show each source's works as soon as it answers instead of waiting for the slowest one.
+                mslFetchProgressively(
+                    items = sourceSnapshot,
+                    fetch = { source -> fetchPage(source, 1) },
+                    onResult = { result ->
+                        result.error?.let {
+                            failed++
+                            sourceErrors += it
+                        }
+                        result.nextPage?.let { pagePointers[result.sourceId] = it }
+                        nextPages = pagePointers.toMap()
+                        failedSources = failed
+                        if (result.items.isNotEmpty()) {
+                            entries = entries + result.items
+                            loading = false
+                        }
+                    },
+                    onFinished = {
+                        if (entries.isEmpty()) {
+                            errorMessage = sourceErrors.firstOrNull()
+                                ?: "لم تُرجع المصادر أعمالاً في هذه الصفحة. اسحب للتحديث أو جرّب لاحقاً."
+                        }
+                        loading = false
+                    },
+                )
             }
         }
 
@@ -265,35 +295,34 @@ data object BrowseTab : Tab {
             return
         }
 
-        Column(Modifier.fillMaxSize().background(MslDesignTokens.background)) {
-            MslPageIntro(
-                eyebrow = "كتالوج الأعمال",
-                title = "المانهوا والمانغا",
-                subtitle = "أعمال من جميع مصادر المانهوا المفعّلة والمثبتة.",
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = if (sources.isEmpty()) "كتالوج المصادر" else "${entries.size} عمل من ${sources.size} مصدر",
-                    color = MslDesignTokens.textSecondary,
-                    style = MaterialTheme.typography.labelMedium,
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { navigator.push(GlobalSearchScreen()) }) { Text("بحث") }
-                    TextButton(onClick = { reloadCatalog() }, enabled = !loading) { Text("تحديث") }
-                }
+        val gridState = rememberLazyGridState()
+        LaunchedEffect(gridState, loading, nextPages.isNotEmpty()) {
+            if (loading || nextPages.isEmpty()) return@LaunchedEffect
+            snapshotFlow { gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }.collect { lastVisible ->
+                if (lastVisible >= entries.lastIndex - 6) loadMore()
             }
+        }
+
+        Column(Modifier.fillMaxSize().background(MslDesignTokens.background)) {
+            MslCatalogSearchBar(
+                query = "",
+                placeholder = "ابحث عن مانهوا أو مانغا…",
+                onClick = { navigator.push(GlobalSearchScreen()) },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                trailing = {
+                    IconButton(onClick = { reloadCatalog() }, enabled = !loading, modifier = Modifier.size(40.dp)) {
+                        Icon(
+                            MaterialSymbols.Rounded.Refresh,
+                            contentDescription = "تحديث",
+                            tint = MslDesignTokens.textSecondary,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                },
+            )
 
             when {
-                loading && entries.isEmpty() -> Box(
-                    Modifier.fillMaxSize().weight(1f),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CircularProgressIndicator(color = MslDesignTokens.accentBright)
-                }
+                loading && entries.isEmpty() -> MslWorkGridSkeleton(gridState, Modifier.fillMaxSize().weight(1f))
                 entries.isEmpty() -> Column(
                     modifier = Modifier.fillMaxSize().weight(1f).padding(26.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -305,91 +334,37 @@ data object BrowseTab : Tab {
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     )
                     Spacer(Modifier.height(12.dp))
-                    Button(onClick = { reloadCatalog() }) { Text("إعادة المحاولة") }
+                    Button(
+                        onClick = { reloadCatalog() },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MslDesignTokens.accentBright,
+                            contentColor = MslDesignTokens.background,
+                        ),
+                    ) { Text("إعادة المحاولة") }
                     TextButton(onClick = { sourceManagementVisible = true }) { Text("إدارة المصادر") }
                 }
-                else -> {
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(3),
-                        modifier = Modifier.fillMaxWidth().weight(1f),
-                        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 20.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        items(entries) { entry ->
-                            MangaCatalogCard(entry) {
-                                navigator.push(MangaScreen(entry.manga.id, true))
-                            }
-                        }
-                    }
-                    if (failedSources > 0) {
-                        Text(
-                            "تعذّر تحميل بعض المصادر ($failedSources). بقية الأعمال متاحة.",
-                            color = MslDesignTokens.textMuted,
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                            fontSize = 11.sp,
+                else -> MslWorkGrid(Modifier.fillMaxWidth().weight(1f), gridState) {
+                    items(entries) { entry ->
+                        MslWorkCard(
+                            title = entry.manga.title,
+                            cover = entry.manga,
+                            subtitle = entry.sourceName,
+                            onClick = { navigator.push(MangaScreen(entry.manga.id, true)) },
                         )
                     }
                     if (loadingMore) {
-                        CircularProgressIndicator(
-                            color = MslDesignTokens.accentBright,
-                            modifier = Modifier.align(Alignment.CenterHorizontally).padding(8.dp),
-                        )
-                    } else if (nextPages.isNotEmpty()) {
-                        TextButton(onClick = { loadMore() }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                            Text("تحميل المزيد من الأعمال")
+                        item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                            Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator(
+                                    color = MslDesignTokens.accentBright,
+                                    modifier = Modifier.size(22.dp),
+                                    strokeWidth = 2.dp,
+                                )
+                            }
                         }
                     }
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun MangaCatalogCard(
-    entry: MangaCatalogItem,
-    onClick: () -> Unit,
-) {
-    val coverShape = RoundedCornerShape(13.dp)
-    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Box(Modifier.fillMaxWidth()) {
-            MangaCover.Book(
-                data = entry.manga,
-                modifier = Modifier.fillMaxWidth(),
-                contentDescription = entry.manga.title,
-                shape = coverShape,
-                onClick = onClick,
-            )
-            Box(
-                Modifier
-                    .matchParentSize()
-                    .clip(coverShape)
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(Color.Transparent, Color(0xCC05090D)),
-                            startY = 110f,
-                        ),
-                    ),
-            )
-            Text(
-                text = entry.manga.title,
-                color = Color.White,
-                fontSize = 11.sp,
-                lineHeight = 14.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 7.dp, vertical = 8.dp),
-            )
-        }
-        Text(
-            text = entry.sourceName,
-            color = MslDesignTokens.textMuted,
-            fontSize = 9.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth(),
-        )
     }
 }

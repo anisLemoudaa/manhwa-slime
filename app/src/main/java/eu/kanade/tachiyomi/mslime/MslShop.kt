@@ -14,13 +14,10 @@ object MslShop {
 
     /** Fits the avatar completely inside the transparent opening of each frame asset. */
     fun frameAvatarFraction(frameId: String?): Float = when (frameId) {
-        "frame_dark", "frame_fire" -> 0.40f
-        "frame_ice" -> 0.41f
-        "frame_galaxy" -> 0.43f
-        "frame_king" -> 0.48f
-        "frame_samurai" -> 0.46f
+        "frame_dark", "frame_fire", "frame_galaxy", "frame_king" -> 0.50f
+        "frame_ice", "frame_samurai" -> 0.52f
         null, "" -> 1f
-        else -> 0.40f
+        else -> 0.50f
     }
 
     private fun requestPrefs(context: Context) =

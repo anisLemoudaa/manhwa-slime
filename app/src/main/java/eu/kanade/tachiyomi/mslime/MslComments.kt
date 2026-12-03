@@ -442,7 +442,7 @@ private fun rankColor(r: String): Color = when (r) {
     "D" -> Color(0xFF43A047)
     "C" -> Color(0xFF26A69A)
     "B" -> Color(0xFF2DB8FD)
-    "A" -> Color(0xFF9C6BFF)
+    "A" -> Color(0xFFB9E653)
     "S" -> Color(0xFFFFB300)
     "SS" -> Color(0xFFFF7043)
     else -> Color(0xFFFF4D6D)
@@ -483,7 +483,7 @@ private fun MslAvatar(url: String, name: String, size: Dp, mine: Boolean) {
             }
         }
     }
-    val palette = listOf(0xFF2DB8FD, 0xFF9C6BFF, 0xFF26A69A, 0xFFFFB300, 0xFFFF7043, 0xFFFF4D6D)
+    val palette = listOf(0xFF2DB8FD, 0xFFB9E653, 0xFF26A69A, 0xFFFFB300, 0xFFFF7043, 0xFFFF4D6D)
     val bg = Color(palette[(name.hashCode() and 0x7fffffff) % palette.size])
     val b = bmp
     Box(
@@ -818,13 +818,13 @@ fun MslCommentsDialog(title: String, onDismiss: () -> Unit, discussionKey: Strin
                                                     if (c.isPinned) {
                                                         Surface(
                                                             shape = RoundedCornerShape(50),
-                                                            color = Color(0xFF9C6BFF).copy(alpha = 0.18f),
+                                                            color = MslDesignTokens.accent.copy(alpha = 0.18f),
                                                         ) {
                                                             Tx(
                                                                 "مثبّت في الأعلى",
                                                                 11.sp,
                                                                 FontWeight.Bold,
-                                                                Color(0xFFB79BFF),
+                                                                MslDesignTokens.accentBright,
                                                                 1,
                                                                 Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                                                             )

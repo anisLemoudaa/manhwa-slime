@@ -75,7 +75,12 @@ import eu.kanade.tachiyomi.mslime.MslFavoriteKind
 import eu.kanade.tachiyomi.mslime.MslFavorites
 import eu.kanade.tachiyomi.mslime.MslTranslate
 import eu.kanade.tachiyomi.mslime.MslWallet
+import eu.kanade.tachiyomi.mslime.MslCatalogSearchBar
 import eu.kanade.tachiyomi.mslime.MslSvgIcon
+import eu.kanade.tachiyomi.mslime.MslWorkCard
+import eu.kanade.tachiyomi.mslime.MslWorkGrid
+import eu.kanade.tachiyomi.mslime.MslWorkGridSkeleton
+import eu.kanade.tachiyomi.mslime.mslFetchProgressively
 import eu.kanade.tachiyomi.mslime.MslSvgIcons
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -195,8 +200,8 @@ private fun NovelSectionContentBody() {
             NovelUiState(
                 selectedSource = null,
                 allSources = true,
-                sortMode = uiPrefs.getString("sort_mode", "new") ?: "new",
-                layoutMode = uiPrefs.getString("layout_mode", "grid") ?: "grid",
+                sortMode = "new",
+                layoutMode = "grid",
             ),
         )
     }
@@ -215,7 +220,7 @@ private fun NovelSectionContentBody() {
         searchJob?.cancel()
         searchJob = scope.launch {
             val querySnapshot = state.query.trim()
-            if (querySnapshot.isNotEmpty()) delay(400)
+            if (querySnapshot.isNotEmpty()) delay(250)
             val sources = runCatching {
                 if (!pluginsInitialized) {
                     manager.ensureLoaded()
@@ -262,44 +267,58 @@ private fun NovelSectionContentBody() {
             } else {
                 null
             }
-            val responses = targets.map { source ->
-                async(Dispatchers.IO) {
-                    runCatching {
+            fun isCurrent() = state.query.trim() == querySnapshot && state.selectedSource == sid && state.allSources == allSources
+            val collected = mutableListOf<NovelItem>()
+            val errors = mutableListOf<String>()
+            var anyNonEmpty = false
+
+            fun visibleNovels(): List<NovelItem> = collected.toList()
+                .filterNot { MslAdultContentFilter.isEnabled(context) && it.isAdultContent() }
+                .distinctBy { "${it.sourceId}:${it.path}" }
+                .let { items ->
+                    if (sortMode == "rating") items.sortedByDescending { it.ratingValue() ?: -1.0 } else items
+                }
+
+            // Show each source's results as soon as it answers instead of waiting for the slowest one.
+            mslFetchProgressively(
+                items = targets,
+                fetch = { source ->
+                    val response: Pair<List<NovelItem>, String?> = runCatching {
                         val result = when {
                             querySnapshot.isNotBlank() -> manager.search(source.id, querySnapshot, page = 1)
                             sortMode == "popular" -> manager.popular(source.id, page = 1)
                             else -> manager.latest(source.id, page = 1)
                         }
-                        result.map { it.copy(sourceId = source.id, sourceName = source.name) } to null
+                        result.map { it.copy(sourceId = source.id, sourceName = source.name) } to (null as String?)
                     }.getOrElse { emptyList<NovelItem>() to (it.message ?: "تعذر تحميل ${source.name}.") }
-                }
-            }.awaitAll()
-            val novels = responses.flatMap { it.first }
-                .filterNot { MslAdultContentFilter.isEnabled(context) && it.isAdultContent() }
-                .distinctBy { "${it.sourceId}:${it.path}" }
-                .let { items ->
-                    if (sortMode ==
-                        "rating"
-                    ) {
-                        items.sortedByDescending { it.ratingValue() ?: -1.0 }
-                    } else {
-                        items
+                    response
+                },
+                onResult = { response ->
+                    collected += response.first
+                    response.second?.let { errors += it }
+                    if (response.first.isNotEmpty()) {
+                        anyNonEmpty = true
+                        if (isCurrent()) state = state.copy(novels = visibleNovels(), loading = false)
                     }
-                }
-            val latestNovel = if (querySnapshot.isNotBlank()) {
-                null
-            } else {
-                latestDeferred?.await()?.getOrNull() ?: novels.firstOrNull()
-            }
-            if (state.query.trim() == querySnapshot && state.selectedSource == sid && state.allSources == allSources) {
-                state = state.copy(
-                    novels = novels,
-                    latestNovel = latestNovel,
-                    loading = false,
-                    hasMore = responses.any { it.first.isNotEmpty() },
-                    error = if (novels.isEmpty()) responses.mapNotNull { it.second }.firstOrNull() else null,
-                )
-            }
+                },
+                onFinished = {
+                    val novels = visibleNovels()
+                    val latestNovel = if (querySnapshot.isNotBlank()) {
+                        null
+                    } else {
+                        latestDeferred?.await()?.getOrNull() ?: novels.firstOrNull()
+                    }
+                    if (isCurrent()) {
+                        state = state.copy(
+                            novels = novels,
+                            latestNovel = latestNovel,
+                            loading = false,
+                            hasMore = anyNonEmpty,
+                            error = if (novels.isEmpty()) errors.firstOrNull() else null,
+                        )
+                    }
+                },
+            )
         }
     }
 
@@ -603,125 +622,12 @@ private fun NovelShell(
     Column(
         Modifier.fillMaxSize().background(NovelColors.background),
     ) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .background(NovelColors.surface)
-                .padding(horizontal = 18.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(
-                        "مكتبة الكلمات",
-                        color = NovelColors.accentBright,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.6.sp,
-                    )
-                    Text(
-                        "الروايات",
-                        color = NovelColors.textPrimary,
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                    )
-                    Text(
-                        "اقرأ فصولك المفضلة بتجربة قراءة مريحة.",
-                        color = NovelColors.textSecondary,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-            }
-
-            OutlinedTextField(
-                value = state.query,
-                onValueChange = onSearch,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                singleLine = true,
-                shape = CircleShape,
-                placeholder = { Text("ابحث عن رواية أو مؤلف…", color = NovelColors.textMuted) },
-                leadingIcon = { MslSvgIcon(MslSvgIcons.Search, null, tint = NovelColors.accent) },
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = NovelColors.textPrimary,
-                    unfocusedTextColor = NovelColors.textPrimary,
-                    focusedContainerColor = NovelColors.background,
-                    unfocusedContainerColor = NovelColors.background,
-                    focusedBorderColor = NovelColors.accent,
-                    unfocusedBorderColor = NovelColors.divider,
-                    cursorColor = NovelColors.accent,
-                ),
-            )
-
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 42.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        "أعمال من جميع مصادر الروايات المثبتة",
-                        color = NovelColors.textPrimary,
-                        fontWeight = FontWeight.SemiBold,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    Text(
-                        "${state.sources.size} مصدر متاح · تُعرض الأعمال هنا",
-                        color = NovelColors.textMuted,
-                        style = MaterialTheme.typography.labelSmall,
-                    )
-                }
-                FilterChip(
-                    selected = state.showFavorites,
-                    onClick = onToggleFavoriteFilter,
-                    label = { Text("مكتبتي") },
-                    shape = CircleShape,
-                    colors = novelChipColors(),
-                )
-            }
-        }
-
-        Row(
-            Modifier.fillMaxWidth().padding(start = 18.dp, end = 12.dp, top = 12.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    when {
-                        state.showFavorites -> "مكتبتي"
-                        state.query.isNotBlank() -> "نتائج البحث"
-                        else -> "كل الروايات"
-                    },
-                    color = NovelColors.textPrimary,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-            if (state.query.isBlank() && !state.showFavorites) {
-                IconButton(
-                    onClick = onToggleLayout,
-                    modifier = Modifier.size(48.dp).semantics {
-                        contentDescription =
-                            if (state.layoutMode == "grid") "التبديل إلى عرض القائمة" else "التبديل إلى عرض الشبكة"
-                    },
-                ) { Text(if (state.layoutMode == "grid") "☰" else "▦", color = NovelColors.accent, fontSize = 22.sp) }
-            }
-        }
-
-        if (state.query.isBlank() && !state.showFavorites) {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                items(listOf("new" to "الأحدث", "popular" to "الأشهر", "rating" to "الأعلى تقييمًا")) { option ->
-                    FilterChip(
-                        selected = state.sortMode == option.first,
-                        onClick = { onSelectSort(option.first) },
-                        label = { Text(option.second, maxLines = 1) },
-                        shape = CircleShape,
-                        colors = novelChipColors(),
-                    )
-                }
-            }
-        }
+        MslCatalogSearchBar(
+            query = state.query,
+            placeholder = "ابحث عن رواية أو مؤلف…",
+            onQueryChange = onSearch,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+        )
 
         Column(
             Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 4.dp),
@@ -745,29 +651,23 @@ private fun NovelShell(
 
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
-                state.loading -> NovelSkeletonResults(state.layoutMode)
+                state.loading -> MslWorkGridSkeleton(gridState, Modifier.fillMaxSize())
                 state.sources.isEmpty() -> EmptyNovelSources(state.error, onAddRepository, onRetry)
                 state.showFavorites && visibleNovels.isEmpty() -> EmptyFavorites()
                 displayedNovels.isEmpty() -> EmptyNovelResults(state.query, state.error != null, onRetry)
-                state.layoutMode == "grid" -> LazyVerticalGrid(
-                    columns = GridCells.Fixed(3),
-                    state = gridState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
+                state.layoutMode == "grid" -> MslWorkGrid(Modifier.fillMaxSize(), gridState) {
                     items(displayedNovels, key = { "${it.sourceId}:${it.path}" }) { item ->
-                        NovelCard(
-                            item = item,
-                            onOpen = onOpen,
-                            isFavorite =
-                            (item.sourceId ?: state.selectedSource)?.let { sourceId ->
-                                "$sourceId::${item.path}" in
-                                    favoriteKeys
-                            } ==
-                                true,
-                            onToggleFavorite = onToggleFavorite,
+                        val isFav = (item.sourceId ?: state.selectedSource)?.let { sourceId ->
+                            "$sourceId::${item.path}" in favoriteKeys
+                        } == true
+                        MslWorkCard(
+                            title = item.name,
+                            cover = item.cover,
+                            subtitle = item.sourceName,
+                            badge = if (isFav) "في مكتبتي" else null,
+                            description = "${item.name}. اضغط للفتح واضغط مطولًا ${if (isFav) "لإزالة الرواية من المكتبة" else "لإضافتها إلى المكتبة"}",
+                            onLongClick = { onToggleFavorite(item) },
+                            onClick = { onOpen(item) },
                         )
                     }
                     if (state.loadingMore) {

@@ -74,12 +74,14 @@ private fun BaseTachiyomiTheme(
             large = RoundedCornerShape(26.dp),
         )
     }
-    val targetColorScheme = remember(appTheme, isDark, isAmoled) {
+    // The lime-green and graphite identity is the only palette; legacy theme choices
+    // (Tokyo Night, Midnight Dusk, Lavender...) are ignored so no screen falls back to purple.
+    val targetColorScheme = remember(isDark) {
         getThemeColorScheme(
             context = context,
-            appTheme = appTheme,
+            appTheme = AppTheme.DEFAULT,
             isDark = isDark,
-            isAmoled = isAmoled,
+            isAmoled = false,
         )
     }
     MaterialExpressiveTheme(

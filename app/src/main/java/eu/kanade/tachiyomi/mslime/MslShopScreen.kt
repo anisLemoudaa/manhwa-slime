@@ -700,7 +700,7 @@ private fun Badge(text: String, rarity: String?, modifier: Modifier = Modifier) 
     val color = when (rarity) {
         "popular" -> Color(0xFFFFA62B)
         "new" -> Color(0xFF20B997)
-        "exclusive", "legendary" -> Color(0xFF7549E8)
+        "exclusive", "legendary" -> Color(0xFFD7AE4A)
         "equipped" -> Color(0xFF1AA87D)
         else -> Color(0xFF596D91)
     }
