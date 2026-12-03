@@ -356,6 +356,7 @@ object HomeScreen : Screen() {
             DrawerItem("الروايات", MaterialSymbols.AutoMirroredRounded.ChromeReaderMode, current == NovelTab) { navigate(NovelTab) }
             DrawerItem("الروايات المحملة", MaterialSymbols.Rounded.Download, current == DownloadedNovelsTab) { navigate(DownloadedNovelsTab) }
             DrawerItem("روايات المجتمع", MaterialSymbols.Rounded.CollectionsBookmark, current == CommunityNovelTab) { navigate(CommunityNovelTab) }
+            DrawerItem("مانهوا المجتمع", MaterialSymbols.Rounded.Explore, current == CommunityManhwaTab) { navigate(CommunityManhwaTab) }
             DrawerItem("إدارة المصادر", MaterialSymbols.Rounded.Settings, sourceManagementSelected, onClick = openSourceManagement)
             HorizontalDivider(color = MslDesignTokens.border, modifier = Modifier.padding(vertical = 8.dp, horizontal = 8.dp))
             Text("المزيد", modifier = Modifier.padding(start = 14.dp, top = 4.dp, bottom = 6.dp), color = MslDesignTokens.textMuted, fontWeight = FontWeight.Bold, fontSize = 13.sp)
