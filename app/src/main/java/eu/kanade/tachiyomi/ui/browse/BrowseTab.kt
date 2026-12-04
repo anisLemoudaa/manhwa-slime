@@ -40,7 +40,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -105,6 +107,17 @@ private data class MangaCatalogPageResult(
     val error: String? = null,
 )
 
+/** Keeps the catalog alive while a work's details screen is open on top of it. */
+private object MangaCatalogMemory {
+    var entries: List<MangaCatalogItem> = emptyList()
+    var nextPages: Map<Long, Int> = emptyMap()
+    var sources: List<CatalogueSource> = emptyList()
+    var loaded = false
+    var needsReload = false
+    var scrollIndex = 0
+    var scrollOffset = 0
+}
+
 private val mangaCatalogDispatcher: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(8)
 
 data object BrowseTab : Tab {
@@ -138,10 +151,10 @@ data object BrowseTab : Tab {
         val navigator = LocalNavigator.currentOrThrow
         val scope = rememberCoroutineScope()
         var sourceManagementVisible by remember { mutableStateOf(false) }
-        var sources by remember { mutableStateOf<List<CatalogueSource>>(emptyList()) }
-        var entries by remember { mutableStateOf<List<MangaCatalogItem>>(emptyList()) }
-        var nextPages by remember { mutableStateOf<Map<Long, Int>>(emptyMap()) }
-        var loading by remember { mutableStateOf(true) }
+        var sources by remember { mutableStateOf(MangaCatalogMemory.sources) }
+        var entries by remember { mutableStateOf(MangaCatalogMemory.entries) }
+        var nextPages by remember { mutableStateOf(MangaCatalogMemory.nextPages) }
+        var loading by remember { mutableStateOf(!MangaCatalogMemory.loaded) }
         var loadingMore by remember { mutableStateOf(false) }
         var errorMessage by remember { mutableStateOf<String?>(null) }
         var failedSources by remember { mutableStateOf(0) }
@@ -282,7 +295,18 @@ data object BrowseTab : Tab {
         }
 
         LaunchedEffect(sourceManagementVisible) {
-            if (!sourceManagementVisible) reloadCatalog()
+            if (sourceManagementVisible) {
+                MangaCatalogMemory.needsReload = true
+            } else if (!MangaCatalogMemory.loaded || MangaCatalogMemory.needsReload) {
+                MangaCatalogMemory.needsReload = false
+                reloadCatalog()
+            }
+        }
+        SideEffect {
+            MangaCatalogMemory.entries = entries
+            MangaCatalogMemory.nextPages = nextPages
+            MangaCatalogMemory.sources = sources
+            if (!loading) MangaCatalogMemory.loaded = true
         }
 
         LaunchedEffect(Unit) {
@@ -295,7 +319,13 @@ data object BrowseTab : Tab {
             return
         }
 
-        val gridState = rememberLazyGridState()
+        val gridState = rememberLazyGridState(MangaCatalogMemory.scrollIndex, MangaCatalogMemory.scrollOffset)
+        DisposableEffect(gridState) {
+            onDispose {
+                MangaCatalogMemory.scrollIndex = gridState.firstVisibleItemIndex
+                MangaCatalogMemory.scrollOffset = gridState.firstVisibleItemScrollOffset
+            }
+        }
         LaunchedEffect(gridState, loading, nextPages.isNotEmpty()) {
             if (loading || nextPages.isEmpty()) return@LaunchedEffect
             snapshotFlow { gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }.collect { lastVisible ->

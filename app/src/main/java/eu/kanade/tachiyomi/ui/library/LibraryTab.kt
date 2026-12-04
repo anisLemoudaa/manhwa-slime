@@ -227,19 +227,6 @@ data object LibraryTab : Tab {
                 }
                 else -> {
                     Column(Modifier.fillMaxSize().padding(contentPadding)) {
-                        MslPageIntro(
-                            eyebrow = "مجموعتك الخاصة",
-                            title = "المكتبة",
-                            subtitle = "كل أعمالك المحفوظة في مكان واحد.",
-                        )
-                        MslMetricRow(
-                            listOf(
-                                MslMetric(state.libraryData.favorites.size.toString(), "مانهوا"),
-                                MslMetric(favorites.items.count { it.kind == MslFavoriteKind.NOVEL }.toString(), "رواية"),
-                                MslMetric(favorites.items.count { it.kind == MslFavoriteKind.COMMUNITY }.toString(), "روايات المجتمع"),
-                            ),
-                            modifier = Modifier.padding(bottom = 10.dp),
-                        )
                         LibraryTypeFilterRow(
                             selected = unifiedLibraryType,
                             enabled = !state.selectionMode,
@@ -490,15 +477,6 @@ private fun UnifiedLibraryContent(
     }
 
     Column(Modifier.fillMaxSize().background(MslDesignTokens.background)) {
-        OutlinedTextField(
-            value = searchQuery,
-            onValueChange = { onSearch(it.ifBlank { null }) },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
-            singleLine = true,
-            shape = RoundedCornerShape(18.dp),
-            placeholder = { Text("ابحث في مكتبتك…") },
-            leadingIcon = { Icon(MaterialSymbols.Rounded.Search, contentDescription = null, tint = MslDesignTokens.accentBright) },
-        )
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,

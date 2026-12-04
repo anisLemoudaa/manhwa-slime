@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -95,7 +96,7 @@ object MslFollowGraph {
         val rank: String?,
     )
 
-    data class FavoriteItem(val title: String, val cover: String?)
+    data class FavoriteItem(val title: String, val cover: String?, val sourceId: String? = null)
 
     data class ReadingStats(val titlesViewed: Int, val activeDays: Int, val ratingsCount: Int)
 
@@ -211,7 +212,7 @@ object MslFollowGraph {
                 if (userId != ownId || itemType !in setOf("manga", "novel")) return null
                 val ownRows = MslSupabase.call(
                     "GET",
-                    "/rest/v1/user_favorites?select=title,cover&user_id=eq.$ownId&item_type=eq.$itemType&order=added_at.desc&limit=20",
+                    "/rest/v1/user_favorites?select=title,cover,source_id&user_id=eq.$ownId&item_type=eq.$itemType&order=added_at.desc&limit=20",
                     null,
                     accessToken,
                 )
@@ -222,6 +223,7 @@ object MslFollowGraph {
                     FavoriteItem(
                         row.optString("title").takeIf { it.isNotBlank() && it != "null" } ?: "",
                         row.optString("cover").takeUnless { it.isBlank() || it == "null" },
+                        row.optString("source_id").takeUnless { it.isBlank() || it == "null" },
                     )
                 }
                 return true to items
@@ -233,6 +235,7 @@ object MslFollowGraph {
                 FavoriteItem(
                     row.optString("title").takeIf { it.isNotBlank() && it != "null" } ?: "",
                     row.optString("cover").takeUnless { it.isBlank() || it == "null" },
+                    row.optString("source_id").takeUnless { it.isBlank() || it == "null" },
                 )
             }
             json.optBoolean("allowed") to items
@@ -336,9 +339,9 @@ class MslSocialProfileScreen(
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         MslThemed {
-            // Public profiles are opened on a regular Voyager Navigator, not inside a TabNavigator.
-            // Keep this route on its dedicated content so it never consumes LocalTabNavigator.
-            MslSocialProfileContent(
+            // Same profile layout as the user's own profile; the unified content never touches
+            // LocalTabNavigator, so it is safe on a regular Voyager Navigator.
+            MslUnifiedProfileContent(
                 userId = userId,
                 onOpenList = { kind -> navigator.push(MslSocialListScreen(userId, kind)) },
                 onBack = navigator::pop,
@@ -715,6 +718,7 @@ private fun MslSocialListContent(
         modifier = Modifier
             .fillMaxSize()
             .background(MslDesignTokens.background)
+            .statusBarsPadding()
             .padding(horizontal = 16.dp),
     ) {
         Row(

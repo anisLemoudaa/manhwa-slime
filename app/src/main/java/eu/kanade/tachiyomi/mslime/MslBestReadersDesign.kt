@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -93,6 +94,7 @@ internal fun MslBestReadersRedesignedContent(initialPeriod: String) {
     var snapshotPeriod by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(true) }
     var refreshVersion by remember { mutableIntStateOf(0) }
+    val openUser: (String) -> Unit = { id -> navigator.push(MslSocialProfileScreen(id)) }
 
     LaunchedEffect(selectedPeriod, refreshVersion, context) {
         loading = snapshotPeriod != selectedPeriod
@@ -146,7 +148,7 @@ internal fun MslBestReadersRedesignedContent(initialPeriod: String) {
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         item(key = "heading") { MslReaderHeading() }
-                        item(key = "podium") { MslReaderPodiumCard(visibleSnapshot, selectedPeriod) }
+                        item(key = "podium") { MslReaderPodiumCard(visibleSnapshot, selectedPeriod, openUser) }
                         item(key = "periods") {
                             MslReaderPeriodTabs(
                                 selectedPeriod = selectedPeriod,
@@ -158,7 +160,7 @@ internal fun MslBestReadersRedesignedContent(initialPeriod: String) {
                             .filter { it.position in 4..10 }
                             .sortedBy { it.position }
                         items(visibleEntries, key = { it.position }) { entry ->
-                            MslReaderEntryRow(entry, selectedPeriod)
+                            MslReaderEntryRow(entry, selectedPeriod, openUser)
                         }
                         item(key = "my_rank") { MslMyReaderRank(visibleSnapshot.me) }
                         item(key = "footer") {
@@ -181,7 +183,7 @@ internal fun MslBestReadersRedesignedContent(initialPeriod: String) {
 private fun MslReaderTopBar(onBack: () -> Unit, onRefresh: () -> Unit) {
     var menuExpanded by remember { mutableStateOf(false) }
     Row(
-        modifier = Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 20.dp, bottom = 20.dp),
+        modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         MslReaderIconAction(
@@ -268,7 +270,7 @@ private fun MslReaderHeading() {
 }
 
 @Composable
-private fun MslReaderPodiumCard(snapshot: MslBestReaders.Snapshot, period: String) {
+private fun MslReaderPodiumCard(snapshot: MslBestReaders.Snapshot, period: String, onOpenUser: (String) -> Unit) {
     val leaders = snapshot.entries.filter { it.position in 1..3 }.associateBy { it.position }
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -325,7 +327,7 @@ private fun MslReaderPodiumCard(snapshot: MslBestReaders.Snapshot, period: Strin
                         verticalAlignment = Alignment.Bottom,
                     ) {
                         listOf(2, 1, 3).forEach { rank ->
-                            MslReaderPodiumWinner(rank, leaders[rank])
+                            MslReaderPodiumWinner(rank, leaders[rank], onOpenUser)
                         }
                     }
                 }
@@ -335,7 +337,7 @@ private fun MslReaderPodiumCard(snapshot: MslBestReaders.Snapshot, period: Strin
 }
 
 @Composable
-private fun RowScope.MslReaderPodiumWinner(rank: Int, entry: MslBestReaders.Entry?) {
+private fun RowScope.MslReaderPodiumWinner(rank: Int, entry: MslBestReaders.Entry?, onOpenUser: (String) -> Unit) {
     val medal = when (rank) {
         1 -> ReaderGold
         2 -> ReaderSilver
@@ -348,7 +350,11 @@ private fun RowScope.MslReaderPodiumWinner(rank: Int, entry: MslBestReaders.Entr
         else -> 32.dp
     }
     Column(
-        modifier = Modifier.weight(if (rank == 1) 1.16f else 1f).height(208.dp),
+        modifier = Modifier.weight(if (rank == 1) 1.16f else 1f).height(208.dp)
+            .then(
+                entry?.userId?.let { id -> Modifier.clip(RoundedCornerShape(16.dp)).clickable { onOpenUser(id) } }
+                    ?: Modifier,
+            ),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Bottom,
     ) {
@@ -505,9 +511,11 @@ private fun MslReaderListHeader() {
 }
 
 @Composable
-private fun MslReaderEntryRow(entry: MslBestReaders.Entry, period: String) {
+private fun MslReaderEntryRow(entry: MslBestReaders.Entry, period: String, onOpenUser: (String) -> Unit) {
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().then(
+            entry.userId?.let { id -> Modifier.clip(RoundedCornerShape(16.dp)).clickable { onOpenUser(id) } } ?: Modifier,
+        ),
         shape = RoundedCornerShape(16.dp),
         color = Color.Transparent,
         border = BorderStroke(1.dp, ReaderLine),

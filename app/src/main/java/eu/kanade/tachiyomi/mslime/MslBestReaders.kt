@@ -62,6 +62,7 @@ private const val ALL_TIME_PERIOD = "all_time"
 object MslBestReaders {
     data class Entry(
         val position: Int,
+        val userId: String?,
         val displayName: String?,
         val avatarData: String?,
         val level: Int?,
@@ -111,6 +112,7 @@ object MslBestReaders {
             val row = board.getJSONObject(index)
             Entry(
                 position = row.optInt("position", index + 1).coerceAtLeast(1),
+                userId = row.nullableString("user_id"),
                 displayName = row.nullableString("display_name"),
                 avatarData = row.nullableString("avatar_data"),
                 level = row.nullableInt("level"),

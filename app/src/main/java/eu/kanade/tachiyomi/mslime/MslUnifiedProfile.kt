@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -49,6 +50,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -87,6 +89,7 @@ import dev.zacsweers.metrox.viewmodel.metroViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import mihon.app.di.appGraph
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.ArrowBack
 import mihon.icons.materialsymbols.automirroredrounded.ChromeReaderMode
@@ -316,7 +319,7 @@ internal fun MslUnifiedProfileContent(
                 val hasFrame = remember(frameId) {
                     frameId != null && context.resources.getIdentifier(frameId, "drawable", context.packageName) != 0
                 }
-                val avatarDiameter = 86.dp
+                val avatarDiameter = 100.dp
                 val avatarBox = if (hasFrame) avatarDiameter / MslShop.frameAvatarFraction(frameId) else 104.dp
                 val coverHeight = 148.dp
                 Box(Modifier.fillMaxWidth().height(coverHeight + avatarBox / 2)) {
@@ -341,7 +344,7 @@ internal fun MslUnifiedProfileContent(
                         )
                     }
                     Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                        Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box {
@@ -592,8 +595,8 @@ internal fun MslUnifiedProfileContent(
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     when (selectedTab) {
                         0 -> {
-                            ProfileFavoriteSection("مانهوا مفضلة", mangaFavorites)
-                            ProfileFavoriteSection("روايات مفضلة", novelFavorites)
+                            ProfileFavoriteSection("مانهوا مفضلة", mangaFavorites, isNovel = false)
+                            ProfileFavoriteSection("روايات مفضلة", novelFavorites, isNovel = true)
                         }
                         1 -> {
                             Text("تعليقات عامة", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Bold, fontSize = 17.sp)
@@ -735,8 +738,25 @@ internal fun MslUnifiedProfileContent(
 private fun ProfileFavoriteSection(
     title: String,
     result: Pair<Boolean, List<MslFollowGraph.FavoriteItem>>?,
+    isNovel: Boolean,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val context = LocalContext.current
+    val sourceNames by produceState(emptyMap<String, String>(), result, isNovel) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                val ids = result?.second.orEmpty().mapNotNull { it.sourceId }.toSet()
+                if (isNovel) {
+                    eu.kanade.tachiyomi.novel.NovelManagerHolder.get(context).installed().associate { it.id to it.name }
+                } else {
+                    ids.mapNotNull { id ->
+                        val name = id.toLongOrNull()?.let { context.appGraph.sourceManager.get(it)?.name }
+                        name?.let { id to it }
+                    }.toMap()
+                }
+            }.getOrDefault(emptyMap())
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(title, color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
         when {
             result == null -> Text("تعذّر تحميل القائمة.", color = MslDesignTokens.textSecondary)
@@ -747,12 +767,23 @@ private fun ProfileFavoriteSection(
                 }
             }
             result.second.isEmpty() -> Text("لا توجد عناصر محفوظة.", color = MslDesignTokens.textSecondary)
-            else -> result.second.forEach { item ->
-                Surface(shape = MslDesignTokens.compactCardShape, color = MslDesignTokens.surface, border = androidx.compose.foundation.BorderStroke(1.dp, MslDesignTokens.border)) {
-                    Row(Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        item.cover?.takeIf(String::isNotBlank)?.let { MslSocialImage(it, Modifier.width(54.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(8.dp))) }
-                        item.title.takeIf(String::isNotBlank)?.let { title ->
-                            Text(title, color = MslDesignTokens.textPrimary, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            else -> {
+                // Same 3-column grid as the catalogs, laid out in rows because the page already scrolls.
+                val columns = 3
+                Column(verticalArrangement = Arrangement.spacedBy(MslWorkGridDefaults.verticalSpacing)) {
+                    result.second.chunked(columns).forEach { rowItems ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(MslWorkGridDefaults.horizontalSpacing)) {
+                            rowItems.forEach { item ->
+                                Box(Modifier.weight(1f)) {
+                                    MslWorkCard(
+                                        title = item.title,
+                                        cover = item.cover,
+                                        subtitle = item.sourceId?.let { sourceNames[it] },
+                                        onClick = {},
+                                    )
+                                }
+                            }
+                            repeat(columns - rowItems.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
                 }

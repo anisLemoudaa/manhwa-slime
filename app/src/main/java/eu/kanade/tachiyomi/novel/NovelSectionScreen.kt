@@ -188,6 +188,13 @@ fun NovelSectionContent() {
     NovelTheme { NovelSectionContentBody() }
 }
 
+/** Keeps the novels list, search text and scroll position while a novel's details are open on top. */
+private object NovelSectionMemory {
+    var state: NovelUiState? = null
+    var scrollIndex = 0
+    var scrollOffset = 0
+}
+
 @Composable
 private fun NovelSectionContentBody() {
     val context = LocalContext.current
@@ -195,9 +202,10 @@ private fun NovelSectionContentBody() {
     val manager = remember { NovelManagerHolder.get(context) }
     val uiPrefs = remember { context.getSharedPreferences("msl_novel_ui", android.content.Context.MODE_PRIVATE) }
     val scope = rememberCoroutineScope()
+    val restoredState = remember { NovelSectionMemory.state?.copy(loadingMore = false, repoDialog = false, installingId = null) }
     var state by remember {
         mutableStateOf(
-            NovelUiState(
+            restoredState ?: NovelUiState(
                 selectedSource = null,
                 allSources = true,
                 sortMode = "new",
@@ -390,7 +398,13 @@ private fun NovelSectionContentBody() {
         }
     }
 
-    LaunchedEffect(Unit) { reload(sourceId = null, allSources = true) }
+    androidx.compose.runtime.SideEffect { NovelSectionMemory.state = state }
+    LaunchedEffect(Unit) {
+        // Coming back from a details screen: keep the restored list instead of searching again.
+        if (restoredState == null || restoredState.loading || restoredState.sources.isEmpty()) {
+            reload(sourceId = null, allSources = true)
+        }
+    }
 
     val installEntry: (NovelRepositoryEntry) -> Unit = { entry ->
         state = state.copy(installingId = entry.id, error = null, info = null)
@@ -586,7 +600,16 @@ private fun NovelShell(
     onCloseRepo: () -> Unit,
     onLoadRepo: () -> Unit,
 ) {
-    val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState(
+        NovelSectionMemory.scrollIndex,
+        NovelSectionMemory.scrollOffset,
+    )
+    androidx.compose.runtime.DisposableEffect(gridState) {
+        onDispose {
+            NovelSectionMemory.scrollIndex = gridState.firstVisibleItemIndex
+            NovelSectionMemory.scrollOffset = gridState.firstVisibleItemScrollOffset
+        }
+    }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val visibleNovels = if (state.showFavorites) {
         state.novels.filter { item ->
@@ -2735,11 +2758,6 @@ class NovelReaderScreen(
                                 "kufi" -> "MslKufi"
                                 else -> "MslDefault"
                             }
-                            val protectedFontRule = if (sourceId == "mknov") {
-                                "body .mknov-protected, body .mknov-protected * { font-family: \"MknovProtected\", sans-serif !important; }"
-                            } else {
-                                ""
-                            }
                             webView.setOnScrollChangeListener { view, _, scrollY, _, _ ->
                                 val range = webView.scrollableRange()
                                 scrollProgress = (scrollY.toFloat() / range).coerceIn(0f, 1f)
@@ -2767,7 +2785,6 @@ class NovelReaderScreen(
                             text-align: $textAlignment !important;
                         }
                         body * { font-family: "$cssFont", sans-serif !important; }
-                        $protectedFontRule
                                 h1, h2, h3 {
                                     line-height: 1.65;
                                     color: $accent;
@@ -2810,7 +2827,7 @@ class NovelReaderScreen(
                                     )
                                 else -> "<!doctype html><html><head>$style</head><body>$sourceHtml</body></html>"
                             }
-                            val renderKey = "$sourceId|$currentIndex|$fontSize|$lineSpacing|$fontFamily|$textAlignment|$readingMargin|$pageTheme"
+                            val renderKey = "$currentIndex|$fontSize|$lineSpacing|$fontFamily|$textAlignment|$readingMargin|$pageTheme"
                             if (webView.tag != renderKey) {
                                 webView.tag = renderKey
                                 webView.loadDataWithBaseURL(

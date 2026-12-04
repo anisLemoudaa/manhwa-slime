@@ -122,6 +122,10 @@ object HomeScreen : Screen() {
     private const val TAB_FADE_DURATION = 200
     private const val TAB_NAVIGATOR_KEY = "HomeTabs"
 
+    private object HomeTabMemory {
+        var last: cafe.adriel.voyager.navigator.tab.Tab? = null
+    }
+
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
@@ -135,7 +139,10 @@ object HomeScreen : Screen() {
             context.networkStateFlow().collect { networkState = it }
         }
 
-        TabNavigator(tab = HomeDashboardTab, key = TAB_NAVIGATOR_KEY) { tabNavigator ->
+        // A pushed screen (work details, reader...) removes this screen from composition; without this the
+        // tab navigator restarts on the home tab when the user comes back.
+        TabNavigator(tab = HomeTabMemory.last ?: HomeDashboardTab, key = TAB_NAVIGATOR_KEY) { tabNavigator ->
+            androidx.compose.runtime.SideEffect { HomeTabMemory.last = tabNavigator.current }
             CompositionLocalProvider(LocalNavigator provides navigator) {
                 val favorites by MslFavorites.snapshot.collectAsState()
                 LaunchedEffect(Unit) {
