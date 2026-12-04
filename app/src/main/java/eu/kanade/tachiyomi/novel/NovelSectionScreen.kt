@@ -68,6 +68,7 @@ import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.mslime.MslAds
 import eu.kanade.tachiyomi.mslime.MslAdultContentFilter
 import eu.kanade.tachiyomi.mslime.MslChapterAccess
+import eu.kanade.tachiyomi.mslime.MslAiNovelTranslation
 import eu.kanade.tachiyomi.mslime.MslCommentsDialog
 import eu.kanade.tachiyomi.mslime.MslChatIcon
 import eu.kanade.tachiyomi.mslime.MslFavoriteItem
@@ -2305,6 +2306,10 @@ class NovelReaderScreen(
         }
 
         var html by remember { mutableStateOf<String?>(null) }
+        var translatedHtml by remember { mutableStateOf<String?>(null) }
+        var translatedChapterPath by remember { mutableStateOf<String?>(null) }
+        var showAiTranslation by remember { mutableStateOf(false) }
+        var aiTranslationInProgress by remember { mutableStateOf(false) }
         var readerWebView by remember { mutableStateOf<WebView?>(null) }
         var error by remember { mutableStateOf<String?>(null) }
         var loading by remember { mutableStateOf(true) }
@@ -2371,6 +2376,9 @@ class NovelReaderScreen(
 
             loading = true
             html = null
+            translatedHtml = null
+            translatedChapterPath = null
+            showAiTranslation = false
             error = null
             locked = false
             val cachedContent = runCatchingCancellable {
@@ -2432,6 +2440,12 @@ class NovelReaderScreen(
 
         val hasPrevious = currentIndex > 0
         val hasNext = currentIndex < chapters.lastIndex
+        val currentChapter = chapters.getOrNull(currentIndex)
+        val displayedHtml = if (showAiTranslation && translatedChapterPath == currentChapter?.path) {
+            translatedHtml ?: html
+        } else {
+            html
+        }
         var currentChapterMarkedRead by remember(currentIndex) { mutableStateOf(false) }
         fun markCurrentChapterRead() {
             if (locked || html == null) return
@@ -2539,6 +2553,55 @@ class NovelReaderScreen(
                                 context.findActivity()?.let { MslTranslate.runForView(it, readerWebView) }
                             }) {
                                 Text("ع", fontWeight = FontWeight.Bold)
+                            }
+                            TextButton(
+                                enabled = html != null && !loading && !locked && !offlineOnly && !aiTranslationInProgress,
+                                onClick = {
+                                    val chapter = currentChapter ?: return@TextButton
+                                    if (showAiTranslation && translatedChapterPath == chapter.path) {
+                                        showAiTranslation = false
+                                        return@TextButton
+                                    }
+                                    if (translatedHtml != null && translatedChapterPath == chapter.path) {
+                                        showAiTranslation = true
+                                        return@TextButton
+                                    }
+                                    val originalHtml = html ?: return@TextButton
+                                    val chapterIndexAtRequest = currentIndex
+                                    aiTranslationInProgress = true
+                                    scope.launch {
+                                        try {
+                                            val sourceLanguage = withContext(Dispatchers.IO) {
+                                                manager.installed().firstOrNull { it.id == sourceId }?.lang.orEmpty()
+                                            }
+                                            val result = MslAiNovelTranslation.translateHtml(
+                                                context = context,
+                                                sourceId = sourceId,
+                                                novelPath = novelPath,
+                                                chapterPath = chapter.path,
+                                                sourceLanguage = sourceLanguage,
+                                                html = originalHtml,
+                                            )
+                                            if (currentIndex == chapterIndexAtRequest &&
+                                                chapters.getOrNull(currentIndex)?.path == chapter.path
+                                            ) {
+                                                translatedHtml = result
+                                                translatedChapterPath = chapter.path
+                                                showAiTranslation = true
+                                            }
+                                        } catch (cancelled: CancellationException) {
+                                            throw cancelled
+                                        } catch (failure: Exception) {
+                                            snackbarHostState.showSnackbar(
+                                                failure.message ?: "تعذرت ترجمة الفصل. حاول مرة أخرى.",
+                                            )
+                                        } finally {
+                                            aiTranslationInProgress = false
+                                        }
+                                    }
+                                },
+                            ) {
+                                Text(if (aiTranslationInProgress) "جارٍ…" else if (showAiTranslation) "الأصل" else "AI")
                             }
                             TextButton(onClick = { fullscreen = !fullscreen }) {
                                 MslSvgIcon(MslSvgIcons.Fullscreen, "ملء الشاشة", tint = NovelColors.textPrimary)
@@ -2808,7 +2871,7 @@ class NovelReaderScreen(
                                 </style>
                             """.trimIndent()
 
-                            val sourceHtml = html.orEmpty()
+                            val sourceHtml = displayedHtml.orEmpty()
                             val finalHtml = when {
                                 sourceHtml.contains("</head>", ignoreCase = true) ->
                                     sourceHtml.replaceFirst(Regex("</head>", RegexOption.IGNORE_CASE), "$style</head>")
@@ -2827,7 +2890,7 @@ class NovelReaderScreen(
                                     )
                                 else -> "<!doctype html><html><head>$style</head><body>$sourceHtml</body></html>"
                             }
-                            val renderKey = "$currentIndex|$fontSize|$lineSpacing|$fontFamily|$textAlignment|$readingMargin|$pageTheme"
+                            val renderKey = "$currentIndex|${if (showAiTranslation) "ai" else "original"}|$fontSize|$lineSpacing|$fontFamily|$textAlignment|$readingMargin|$pageTheme"
                             if (webView.tag != renderKey) {
                                 webView.tag = renderKey
                                 webView.loadDataWithBaseURL(
