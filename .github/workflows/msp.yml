@@ -89,7 +89,7 @@ jobs:
           RELEASE_STORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
           RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
-        run: chmod +x gradlew && ./gradlew --no-daemon assembleRelease -PunityAdsS2sEnabled=true
+        run: chmod +x gradlew && ./gradlew --no-daemon assembleRelease -PunityAdsS2sEnabled=true -Penable-updater=true
       - name: Verify APK signatures
         run: |
           set -euo pipefail
