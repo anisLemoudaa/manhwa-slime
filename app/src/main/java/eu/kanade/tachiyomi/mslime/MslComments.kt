@@ -154,14 +154,21 @@ object MslSupabase {
      * A transport failure is represented by status 0 (not an HTTP status); callers must treat it as
      * an unsuccessful request and keep their last locally available state.
      */
-    fun call(method: String, path: String, body: String?, token: String?, prefer: String? = null): Pair<Int, String> {
+    fun call(
+        method: String,
+        path: String,
+        body: String?,
+        token: String?,
+        prefer: String? = null,
+        readTimeoutMillis: Int = 15_000,
+    ): Pair<Int, String> {
         var connection: HttpURLConnection? = null
         return try {
             val request = URL(BASE + path).openConnection() as HttpURLConnection
             connection = request
             request.requestMethod = method
             request.connectTimeout = 10_000
-            request.readTimeout = 15_000
+            request.readTimeout = readTimeoutMillis.coerceIn(1_000, 120_000)
             request.useCaches = false
             request.setRequestProperty("Accept", "application/json")
             request.setRequestProperty("apikey", KEY)

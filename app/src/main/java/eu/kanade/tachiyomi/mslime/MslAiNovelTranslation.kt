@@ -110,7 +110,13 @@ object MslAiNovelTranslation {
             val payload = JSONObject().put("text", text).put("workKey", workKey)
                 .put("chapterKey", chapterKey + "-" + batch.first().marker)
                 .put("sourceLanguage", language).put("targetLanguage", TARGET).put("mode", mode)
-            val response = MslSupabase.call("POST", ENDPOINT, payload.toString(), token)
+            val response = MslSupabase.call(
+                "POST",
+                ENDPOINT,
+                payload.toString(),
+                token,
+                readTimeoutMillis = 60_000,
+            )
             if (response.first !in 200..299) error(errorMessage(response.first, response.second))
             val translated = runCatching { JSONObject(response.second).optString("translatedText").trim() }.getOrNull().orEmpty()
             require(translated.isNotBlank()) { "أعاد خادم الترجمة نتيجة فارغة." }
