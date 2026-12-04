@@ -734,6 +734,50 @@ internal fun MslUnifiedProfileContent(
     }
 }
 
+private suspend fun openFavorite(
+    context: Context,
+    navigator: cafe.adriel.voyager.navigator.Navigator,
+    item: MslFollowGraph.FavoriteItem,
+    isNovel: Boolean,
+) {
+    val key = item.itemKey?.takeIf(String::isNotBlank)
+    if (key == null) {
+        Toast.makeText(context, "تعذّر فتح هذا العمل.", Toast.LENGTH_SHORT).show()
+        return
+    }
+    if (isNovel) {
+        val parts = key.split("::", limit = 2)
+        if (parts.size == 2 && parts.none(String::isBlank)) {
+            navigator.push(eu.kanade.tachiyomi.novel.NovelDetailsScreen(parts[0], parts[1], item.title))
+        } else {
+            Toast.makeText(context, "تعذّر فتح هذه الرواية.", Toast.LENGTH_SHORT).show()
+        }
+        return
+    }
+    val sourceId = item.sourceId?.toLongOrNull()
+    if (sourceId == null) {
+        Toast.makeText(context, "تعذّر فتح هذا العمل.", Toast.LENGTH_SHORT).show()
+        return
+    }
+    // The work may not exist in this device's database yet (another user's favorite): create the
+    // local entry first, then open it like any catalog work.
+    val manga = runCatching {
+        withContext(Dispatchers.IO) {
+            val graph = context.appGraph
+            graph.getMangaByUrlAndSourceId.await(key, sourceId)
+                ?: graph.networkToLocalManga(
+                    tachiyomi.domain.manga.model.Manga.create()
+                        .copy(url = key, title = item.title, source = sourceId, thumbnailUrl = item.cover),
+                )
+        }
+    }.getOrNull()
+    if (manga == null) {
+        Toast.makeText(context, "تعذّر فتح هذا العمل.", Toast.LENGTH_SHORT).show()
+        return
+    }
+    navigator.push(eu.kanade.tachiyomi.ui.manga.MangaScreen(manga.id, true))
+}
+
 @Composable
 private fun ProfileFavoriteSection(
     title: String,
@@ -741,6 +785,8 @@ private fun ProfileFavoriteSection(
     isNovel: Boolean,
 ) {
     val context = LocalContext.current
+    val navigator = LocalNavigator.currentOrThrow
+    val scope = rememberCoroutineScope()
     val sourceNames by produceState(emptyMap<String, String>(), result, isNovel) {
         value = withContext(Dispatchers.IO) {
             runCatching {
@@ -779,7 +825,11 @@ private fun ProfileFavoriteSection(
                                         title = item.title,
                                         cover = item.cover,
                                         subtitle = item.sourceId?.let { sourceNames[it] },
-                                        onClick = {},
+                                        onClick = {
+                                            scope.launch {
+                                                openFavorite(context, navigator, item, isNovel)
+                                            }
+                                        },
                                     )
                                 }
                             }

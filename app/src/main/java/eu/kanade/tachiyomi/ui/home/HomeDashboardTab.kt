@@ -158,7 +158,7 @@ private fun HomeDashboardContent() {
             onClick = heroAction,
         )
 
-        eu.kanade.tachiyomi.mslime.MslBestReadersPreview()
+        eu.kanade.tachiyomi.mslime.MslBestReadersHomeSection()
 
         Spacer(Modifier.height(8.dp))
         DashboardSectionHeader(

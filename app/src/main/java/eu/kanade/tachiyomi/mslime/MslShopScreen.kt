@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -676,9 +677,14 @@ private fun FramePreview(item: MslShop.Item, modifier: Modifier = Modifier) {
     ) {
         if (resourceId != 0) {
             val frameSize = minOf(maxWidth, maxHeight)
-            val avatarSize = frameSize * MslShop.frameAvatarFraction(item.assetRef)
+            val opening = MslShop.frameOpening(item.assetRef)
+            val avatarSize = frameSize * opening.diameter
             Box(
-                modifier = Modifier.size(avatarSize).clip(CircleShape).background(MslDesignTokens.surfaceHighest),
+                modifier = Modifier
+                    .offset(x = frameSize * opening.offsetX, y = frameSize * opening.offsetY)
+                    .size(avatarSize)
+                    .clip(CircleShape)
+                    .background(MslDesignTokens.surfaceHighest),
                 contentAlignment = Alignment.Center,
             ) {
                 Text("人", color = MslDesignTokens.textSecondary, style = MaterialTheme.typography.titleLarge)

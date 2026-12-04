@@ -179,6 +179,71 @@ internal fun MslBestReadersRedesignedContent(initialPeriod: String) {
     }
 }
 
+/**
+ * Home-page version of the best-readers block: the same top-3 podium card as the full screen.
+ * Tapping the card opens the full list; tapping a reader opens that reader's profile.
+ */
+@Composable
+internal fun MslBestReadersHomeSection() {
+    val context = LocalContext.current
+    val navigator = LocalNavigator.currentOrThrow
+    val period = READER_PERIOD_WEEKLY
+    var snapshot by remember { mutableStateOf<MslBestReaders.Snapshot?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    LaunchedEffect(context) {
+        snapshot = withContext(Dispatchers.IO) { MslBestReaders.load(context, period) }
+        loading = false
+    }
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        Column(Modifier.fillMaxWidth().padding(top = 18.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "أفضل القرّاء",
+                    modifier = Modifier.weight(1f),
+                    color = ReaderText,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    "عرض الكل",
+                    modifier = Modifier.clip(CircleShape).clickable { navigator.push(MslBestReadersScreen()) }
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    color = ReaderLime,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            val data = snapshot
+            if (data == null || data.entries.none { it.position in 1..3 }) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                        .clip(RoundedCornerShape(20.dp)).clickable { navigator.push(MslBestReadersScreen()) },
+                    shape = RoundedCornerShape(20.dp),
+                    color = ReaderSurface,
+                    border = BorderStroke(1.dp, ReaderLine),
+                ) {
+                    Text(
+                        if (loading) "جارٍ تحميل الترتيب…" else "افتح قائمة المتصدرين",
+                        modifier = Modifier.fillMaxWidth().padding(22.dp),
+                        color = ReaderMuted,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            } else {
+                Box(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                        .clip(RoundedCornerShape(24.dp)).clickable { navigator.push(MslBestReadersScreen()) },
+                ) {
+                    MslReaderPodiumCard(data, period) { id -> navigator.push(MslSocialProfileScreen(id)) }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun MslReaderTopBar(onBack: () -> Unit, onRefresh: () -> Unit) {
     var menuExpanded by remember { mutableStateOf(false) }

@@ -17,7 +17,9 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -186,6 +188,7 @@ fun CommunityNovelsScreen() {
     var category by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
     var loadError by remember { mutableStateOf<String?>(null) }
+    val homeGridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
 
     suspend fun loadCommunity() {
         loading = true
@@ -224,7 +227,22 @@ fun CommunityNovelsScreen() {
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         when (page) {
-            CommunityPage.HOME -> CommunityHome(novels, mine, filter, query, category, loading, loadError, { reload() }, { query = it }, { filter = it }, { category = it }, { selected = it; page = CommunityPage.DETAILS }, { selected = null; page = CommunityPage.EDIT_NOVEL })
+            CommunityPage.HOME -> CommunityHome(
+                novels = novels,
+                mine = mine,
+                filter = filter,
+                query = query,
+                category = category,
+                loading = loading,
+                loadError = loadError,
+                gridState = homeGridState,
+                onRetry = { reload() },
+                onQuery = { query = it },
+                onFilter = { filter = it },
+                onCategory = { category = it },
+                onOpen = { selected = it; page = CommunityPage.DETAILS },
+                onCreate = { selected = null; page = CommunityPage.EDIT_NOVEL },
+            )
             CommunityPage.DETAILS -> selected?.let { novel ->
                 CommunityDetails(
                     novel = novel,
@@ -357,99 +375,211 @@ private fun CommunityFavoriteButton(novel: CommunityNovelApi.Novel, modifier: Mo
     }
 }
 
-@Composable private fun CommunityHome(novels: List<CommunityNovelApi.Novel>, mine: List<CommunityNovelApi.Novel>, filter: String, query: String, category: String?, loading: Boolean, loadError: String?, onRetry: () -> Unit, onQuery: (String) -> Unit, onFilter: (String) -> Unit, onCategory: (String?) -> Unit, onOpen: (CommunityNovelApi.Novel) -> Unit, onCreate: () -> Unit) {
+private val communityFilters = listOf(
+    "all" to "الكل",
+    "latest" to "الأحدث",
+    "popular" to "الأكثر قراءة",
+    "liked" to "الأكثر إعجابًا",
+)
+
+/**
+ * Community novels home. One scrolling grid (same 3-column cards as the novels and manhwa catalogs)
+ * under a compact search bar and a single row of filters, so the list always gets the screen.
+ */
+@Composable
+private fun CommunityHome(
+    novels: List<CommunityNovelApi.Novel>,
+    mine: List<CommunityNovelApi.Novel>,
+    filter: String,
+    query: String,
+    category: String?,
+    loading: Boolean,
+    loadError: String?,
+    gridState: androidx.compose.foundation.lazy.grid.LazyGridState,
+    onRetry: () -> Unit,
+    onQuery: (String) -> Unit,
+    onFilter: (String) -> Unit,
+    onCategory: (String?) -> Unit,
+    onOpen: (CommunityNovelApi.Novel) -> Unit,
+    onCreate: () -> Unit,
+) {
     var showCategories by remember { mutableStateOf(false) }
-    val searchFocusRequester = remember { FocusRequester() }
-    PdfPage("روايات المجتمع", onSearch = { searchFocusRequester.requestFocus() }) {
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = PdfSurface),
-            border = BorderStroke(1.dp, PdfAccent.copy(alpha = 0.22f)),
-        ) {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .background(Brush.linearGradient(listOf(Color(0xFF1E3024), Color(0xFF14231F), Color(0xFF16222B))))
-                    .padding(16.dp),
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Text("مجتمع Manhwa Slime", color = PdfAccentSoft, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    Text("قصص من إبداع القرّاء", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                    Text("اكتشف أعمالاً جديدة وادعم الكتّاب.", color = Color(0xFFBDC9C2), fontSize = 11.sp)
-                    PdfButton("انشر روايتك", onCreate, true)
-                }
-            }
-        }
-        Spacer(Modifier.height(9.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("all" to "الكل", "latest" to "الأحدث", "popular" to "الأكثر قراءة", "liked" to "الأكثر إعجابًا").forEach { (value, label) ->
-                FilterChip(selected = filter == value, onClick = { onFilter(value) }, label = { Text(label, fontSize = 10.sp, maxLines = 1) }, modifier = Modifier.weight(1f), colors = FilterChipDefaults.filterChipColors(selectedContainerColor = PdfAccent, containerColor = PdfSurface, labelColor = MslDesignTokens.textPrimary, selectedLabelColor = Color.White))
-            }
-        }
-        Row(Modifier.fillMaxWidth().padding(top = 15.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) { Text("روايات مميزة", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp); Spacer(Modifier.weight(1f)); Text("عرض الكل", color = PdfAccentSoft, fontSize = 11.sp, modifier = Modifier.clickable { onFilter("all") }) }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { (novels.ifEmpty { mine }).take(3).forEach { FeaturedCard(it, onOpen) } }
-        Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) { Text("${if (category == null) "الأحدث" else categoryLabel(category)}", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp); Spacer(Modifier.weight(1f)); Row(Modifier.clickable { showCategories = true }, verticalAlignment = Alignment.CenterVertically) { Text("التصنيفات", color = PdfMuted, fontSize = 11.sp); MslSvgIcon(MslSvgIcons.ExpandMore, null, tint = PdfMuted, modifier = Modifier.size(16.dp)) } }
-        OutlinedTextField(query, onQuery, modifier = Modifier.fillMaxWidth().height(48.dp).focusRequester(searchFocusRequester), singleLine = true, placeholder = { Text("ابحث عن رواية", color = PdfMuted) }, textStyle = LocalTextStyle.current.copy(color = MslDesignTokens.textPrimary, fontSize = 12.sp), colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = PdfLine, focusedBorderColor = PdfAccent, unfocusedContainerColor = PdfSurface, focusedContainerColor = PdfSurface))
-        Spacer(Modifier.height(8.dp))
+    val drafts = remember(mine) { mine.filter { it.status != "published" } }
+    Column(Modifier.fillMaxSize().background(PdfBg)) {
+        MslCatalogSearchBar(
+            query = query,
+            placeholder = "ابحث عن رواية…",
+            onQueryChange = onQuery,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+        )
+        CommunityFilterRow(
+            filter = filter,
+            category = category,
+            onFilter = onFilter,
+            onOpenCategories = { showCategories = true },
+            onCreate = onCreate,
+        )
+        Spacer(Modifier.height(6.dp))
         when {
-            loading -> Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = PdfAccentSoft) }
-            loadError != null -> Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = PdfSurface), border = BorderStroke(1.dp, PdfLine)) {
-                Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(loadError, color = MslDesignTokens.textPrimary, textAlign = TextAlign.Center, fontSize = 12.sp)
-                    PdfButton("إعادة المحاولة", onRetry, primary = true, compact = true)
+            loading && novels.isEmpty() -> MslWorkGridSkeleton(gridState, Modifier.weight(1f).fillMaxWidth())
+            loadError != null && novels.isEmpty() -> CommunityMessage(
+                text = loadError,
+                actionLabel = "إعادة المحاولة",
+                onAction = onRetry,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            )
+            novels.isEmpty() && drafts.isEmpty() -> CommunityMessage(
+                text = "لا توجد روايات مطابقة حالياً.",
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            )
+            else -> MslWorkGrid(Modifier.weight(1f).fillMaxWidth(), gridState) {
+                items(novels, key = { it.id }) { novel -> CommunityNovelCard(novel, onOpen) }
+                if (drafts.isNotEmpty()) {
+                    item(key = "drafts_header", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                        Text(
+                            "مسوداتي",
+                            modifier = Modifier.padding(top = 6.dp),
+                            color = MslDesignTokens.textPrimary,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    items(drafts, key = { "draft_${it.id}" }) { novel -> CommunityNovelCard(novel, onOpen) }
                 }
             }
-            novels.isEmpty() -> Text("لا توجد روايات مطابقة حالياً.", color = PdfMuted, modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp), textAlign = TextAlign.Center, fontSize = 12.sp)
-            else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 16.dp)) { items(novels, key = { it.id }) { NovelRow(it, onOpen) } }
         }
-        if (mine.isNotEmpty()) { Text("مسوداتي", color = PdfAccentSoft, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)); mine.filter { it.status != "published" }.forEach { NovelRow(it, onOpen) } }
-        if (showCategories) AlertDialog(onDismissRequest = { showCategories = false }, confirmButton = { PdfButton("إغلاق", { showCategories = false }, compact = true) }, title = { Text("اختر التصنيف") }, text = { Column { Text("الكل", modifier = Modifier.fillMaxWidth().clickable { onCategory(null); showCategories = false }.padding(vertical = 10.dp)); listOf("fantasy" to "فانتازيا", "romance" to "رومانسية", "action" to "أكشن", "mystery" to "غموض", "horror" to "رعب", "adventure" to "مغامرة", "drama" to "دراما").forEach { (value, label) -> Text(label, modifier = Modifier.fillMaxWidth().clickable { onCategory(value); showCategories = false }.padding(vertical = 10.dp)) } } })
+    }
+    if (showCategories) {
+        CommunityCategoryDialog(
+            selected = category,
+            onSelect = { onCategory(it); showCategories = false },
+            onDismiss = { showCategories = false },
+        )
     }
 }
 
-@Composable private fun FeaturedCard(novel: CommunityNovelApi.Novel, onOpen: (CommunityNovelApi.Novel) -> Unit) {
-    Column(Modifier.width(84.dp).clickable { onOpen(novel) }) {
-        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f)) {
+@Composable
+private fun CommunityFilterRow(
+    filter: String,
+    category: String?,
+    onFilter: (String) -> Unit,
+    onOpenCategories: () -> Unit,
+    onCreate: () -> Unit,
+) {
+    val chipColors = FilterChipDefaults.filterChipColors(
+        containerColor = PdfSurface,
+        labelColor = MslDesignTokens.textSecondary,
+        selectedContainerColor = PdfAccent.copy(alpha = 0.16f),
+        selectedLabelColor = PdfAccentSoft,
+    )
+    androidx.compose.foundation.lazy.LazyRow(
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        item {
+            Surface(
+                onClick = onCreate,
+                shape = CircleShape,
+                color = PdfAccentSoft,
+            ) {
+                Text(
+                    "+ انشر روايتك",
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    color = PdfBg,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                )
+            }
+        }
+        items(communityFilters.size) { index ->
+            val (value, label) = communityFilters[index]
+            FilterChip(
+                selected = filter == value,
+                onClick = { onFilter(value) },
+                label = { Text(label, maxLines = 1) },
+                shape = CircleShape,
+                colors = chipColors,
+            )
+        }
+        item {
+            FilterChip(
+                selected = category != null,
+                onClick = onOpenCategories,
+                label = { Text(category?.let(::categoryLabel) ?: "التصنيفات", maxLines = 1) },
+                trailingIcon = { MslSvgIcon(MslSvgIcons.ExpandMore, null, modifier = Modifier.size(16.dp)) },
+                shape = CircleShape,
+                colors = chipColors,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CommunityNovelCard(novel: CommunityNovelApi.Novel, onOpen: (CommunityNovelApi.Novel) -> Unit) {
+    val subtitle = listOfNotNull(
+        novel.authorName.takeIf(String::isNotBlank),
+        novel.chapterCount.takeIf { it > 0 }?.let { "$it فصل" },
+    ).joinToString(" · ")
+    MslWorkCard(
+        title = novel.title.ifBlank { "بدون عنوان" },
+        cover = null,
+        subtitle = subtitle,
+        badge = if (novel.status != "published") "مسودة" else null,
+        onClick = { onOpen(novel) },
+        coverContent = {
             CommunityCoverImage(novel.coverPath, novel.title, Modifier.fillMaxSize())
-            CommunityFavoriteButton(novel, Modifier.align(Alignment.TopEnd))
+            Box(
+                Modifier.align(Alignment.TopEnd).padding(4.dp).size(32.dp)
+                    .clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                CommunityFavoriteButton(novel, Modifier.fillMaxSize())
+            }
+        },
+    )
+}
+
+@Composable
+private fun CommunityMessage(
+    text: String,
+    modifier: Modifier = Modifier,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
+) {
+    Column(
+        modifier = modifier.padding(28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(text, color = MslDesignTokens.textSecondary, textAlign = TextAlign.Center, fontSize = 13.sp)
+        if (actionLabel != null && onAction != null) {
+            Spacer(Modifier.height(12.dp))
+            PdfButton(actionLabel, onAction, primary = true, compact = true)
         }
-        if (novel.title.isNotBlank()) Text(novel.title, color = MslDesignTokens.textPrimary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 5.dp))
-        if (novel.authorName.isNotBlank()) Text(novel.authorName, color = PdfMuted, fontSize = 9.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
     }
 }
 
-@Composable private fun NovelRow(novel: CommunityNovelApi.Novel, onOpen: (CommunityNovelApi.Novel) -> Unit) {
-    Card(Modifier.fillMaxWidth().clickable { onOpen(novel) }, colors = CardDefaults.cardColors(containerColor = PdfSurface), shape = RoundedCornerShape(11.dp)) {
-        Row(Modifier.padding(9.dp), horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
-            CommunityCoverImage(novel.coverPath, novel.title, Modifier.width(84.dp).aspectRatio(2f / 3f))
-            Column(Modifier.weight(1f)) {
-                if (novel.title.isNotBlank()) Text(novel.title, color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (novel.authorName.isNotBlank()) Text(novel.authorName, color = PdfMuted, fontSize = 10.sp)
-                if (novel.description.isNotBlank()) Text(novel.description, color = PdfMuted, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(vertical = 5.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { PdfTag(categoryLabel(novel.category)); PdfTag(if (novel.completionStatus == "completed") "مكتملة" else "مستمرة") }
-                Row(
-                    modifier = Modifier.padding(top = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(9.dp),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                        MslSvgIcon(MslSvgIcons.Favorite, null, tint = PdfMuted, modifier = Modifier.size(12.dp))
-                        Text(novel.likeCount.toString(), color = PdfMuted, fontSize = 9.sp)
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                        MslSvgIcon(MslSvgIcons.Visibility, null, tint = PdfMuted, modifier = Modifier.size(12.dp))
-                        Text(novel.viewCount.toString(), color = PdfMuted, fontSize = 9.sp)
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                        MslSvgIcon(MslSvgIcons.Chapters, null, tint = PdfMuted, modifier = Modifier.size(12.dp))
-                        Text("${novel.chapterCount} فصل", color = PdfMuted, fontSize = 9.sp)
-                    }
+@Composable
+private fun CommunityCategoryDialog(selected: String?, onSelect: (String?) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = { PdfButton("إغلاق", onDismiss, compact = true) },
+        title = { Text("اختر التصنيف") },
+        text = {
+            Column {
+                (listOf<String?>(null) + communityCategoryLabels.keys).forEach { value ->
+                    Text(
+                        text = value?.let(::categoryLabel) ?: "الكل",
+                        modifier = Modifier.fillMaxWidth().clickable { onSelect(value) }.padding(vertical = 10.dp),
+                        color = if (value == selected) PdfAccentSoft else MslDesignTokens.textPrimary,
+                        fontWeight = if (value == selected) FontWeight.Bold else FontWeight.Normal,
+                    )
                 }
             }
-            CommunityFavoriteButton(novel)
-        }
-    }
+        },
+    )
 }
 
 @Composable private fun PdfTag(text: String) { Box(Modifier.background(PdfSurface2, RoundedCornerShape(6.dp)).padding(horizontal = 7.dp, vertical = 4.dp)) { Text(text, color = PdfAccentSoft, fontSize = 9.sp) } }
@@ -1242,7 +1372,20 @@ private fun encodeCover(context: android.content.Context, uri: android.net.Uri):
     if (bytes.size > 1024 * 1024) return null
     "data:image/jpeg;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
 }.getOrNull()
-private fun categoryLabel(value: String): String = mapOf("fantasy" to "فانتازيا", "romance" to "رومانسية", "action" to "أكشن", "adventure" to "مغامرة", "mystery" to "غموض", "horror" to "رعب", "drama" to "دراما", "sci_fi" to "خيال علمي", "comedy" to "كوميديا", "historical" to "تاريخي")[value] ?: "أخرى"
+private val communityCategoryLabels = linkedMapOf(
+    "fantasy" to "فانتازيا",
+    "romance" to "رومانسية",
+    "action" to "أكشن",
+    "adventure" to "مغامرة",
+    "mystery" to "غموض",
+    "horror" to "رعب",
+    "drama" to "دراما",
+    "sci_fi" to "خيال علمي",
+    "comedy" to "كوميديا",
+    "historical" to "تاريخي",
+)
+
+private fun categoryLabel(value: String): String = communityCategoryLabels[value] ?: "أخرى"
 
 fun android.content.Context.findCommunityActivity(): android.app.Activity? {
     var current: android.content.Context = this

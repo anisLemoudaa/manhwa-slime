@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
@@ -96,7 +97,12 @@ object MslFollowGraph {
         val rank: String?,
     )
 
-    data class FavoriteItem(val title: String, val cover: String?, val sourceId: String? = null)
+    data class FavoriteItem(
+        val title: String,
+        val cover: String?,
+        val sourceId: String? = null,
+        val itemKey: String? = null,
+    )
 
     data class ReadingStats(val titlesViewed: Int, val activeDays: Int, val ratingsCount: Int)
 
@@ -212,7 +218,7 @@ object MslFollowGraph {
                 if (userId != ownId || itemType !in setOf("manga", "novel")) return null
                 val ownRows = MslSupabase.call(
                     "GET",
-                    "/rest/v1/user_favorites?select=title,cover,source_id&user_id=eq.$ownId&item_type=eq.$itemType&order=added_at.desc&limit=20",
+                    "/rest/v1/user_favorites?select=title,cover,source_id,item_key&user_id=eq.$ownId&item_type=eq.$itemType&order=added_at.desc&limit=20",
                     null,
                     accessToken,
                 )
@@ -224,6 +230,7 @@ object MslFollowGraph {
                         row.optString("title").takeIf { it.isNotBlank() && it != "null" } ?: "",
                         row.optString("cover").takeUnless { it.isBlank() || it == "null" },
                         row.optString("source_id").takeUnless { it.isBlank() || it == "null" },
+                        row.optString("item_key").takeUnless { it.isBlank() || it == "null" },
                     )
                 }
                 return true to items
@@ -236,6 +243,7 @@ object MslFollowGraph {
                     row.optString("title").takeIf { it.isNotBlank() && it != "null" } ?: "",
                     row.optString("cover").takeUnless { it.isBlank() || it == "null" },
                     row.optString("source_id").takeUnless { it.isBlank() || it == "null" },
+                        row.optString("item_key").takeUnless { it.isBlank() || it == "null" },
                 )
             }
             json.optBoolean("allowed") to items
@@ -818,14 +826,19 @@ internal fun MslSocialAvatar(
     val frameResource = remember(frameId) {
         frameId?.let { context.resources.getIdentifier(it, "drawable", context.packageName) } ?: 0
     }
-    val avatarFraction = if (frameResource != 0) MslShop.frameAvatarFraction(frameId) else 1f
+    val opening = if (frameResource != 0) MslShop.frameOpening(frameId) else MslShop.frameOpening(null)
+    val avatarFraction = opening.diameter
     val color = MslDesignTokens.accentBright.copy(alpha = 0.12f)
     Box(
         modifier = Modifier.size(size),
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            modifier = Modifier.fillMaxSize(avatarFraction).clip(avatarShape).background(color),
+            modifier = Modifier
+                .offset(x = size * opening.offsetX, y = size * opening.offsetY)
+                .fillMaxSize(avatarFraction)
+                .clip(avatarShape)
+                .background(color),
             contentAlignment = Alignment.Center,
         ) {
             var bitmap by remember(data) { mutableStateOf<Bitmap?>(null) }

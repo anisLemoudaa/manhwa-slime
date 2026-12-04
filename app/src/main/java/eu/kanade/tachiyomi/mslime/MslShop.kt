@@ -13,12 +13,30 @@ object MslShop {
     val equippedFrameState = _equippedFrameState.asStateFlow()
 
     /** Fits the avatar completely inside the transparent opening of each frame asset. */
-    fun frameAvatarFraction(frameId: String?): Float = when (frameId) {
-        "frame_dark", "frame_fire", "frame_galaxy", "frame_king" -> 0.54f
-        "frame_ice", "frame_samurai" -> 0.56f
-        null, "" -> 1f
-        else -> 0.54f
+    /**
+     * Where the avatar sits inside each frame image. Measured from the frame art: the diameter of the
+     * solid inner edge and the centre of that opening, as fractions of the (square) frame image.
+     * The avatar is drawn slightly under the frame so no gap shows between the two.
+     */
+    data class FrameOpening(val diameter: Float, val centerX: Float, val centerY: Float) {
+        val offsetX: Float get() = centerX - 0.5f
+        val offsetY: Float get() = centerY - 0.5f
     }
+
+    private val noFrame = FrameOpening(1f, 0.5f, 0.5f)
+    private val frameOpenings = mapOf(
+        "frame_dark" to FrameOpening(0.54f, 0.464f, 0.512f),
+        "frame_fire" to FrameOpening(0.575f, 0.507f, 0.531f),
+        "frame_galaxy" to FrameOpening(0.595f, 0.498f, 0.519f),
+        "frame_ice" to FrameOpening(0.575f, 0.502f, 0.509f),
+        "frame_king" to FrameOpening(0.63f, 0.511f, 0.551f),
+        "frame_samurai" to FrameOpening(0.615f, 0.500f, 0.523f),
+    )
+
+    fun frameOpening(frameId: String?): FrameOpening =
+        if (frameId.isNullOrEmpty()) noFrame else frameOpenings[frameId] ?: FrameOpening(0.57f, 0.5f, 0.52f)
+
+    fun frameAvatarFraction(frameId: String?): Float = frameOpening(frameId).diameter
 
     private fun requestPrefs(context: Context) =
         context.getSharedPreferences("msl_shop_requests", Context.MODE_PRIVATE)

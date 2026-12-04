@@ -13,6 +13,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -98,6 +99,7 @@ internal fun MslWorkCard(
     badge: String? = null,
     description: String = title,
     onLongClick: (() -> Unit)? = null,
+    coverContent: (@Composable BoxScope.() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     Column(
@@ -116,7 +118,9 @@ internal fun MslWorkCard(
                 .background(MslDesignTokens.surfaceRaised)
                 .border(1.dp, MslDesignTokens.border.copy(alpha = 0.72f), MslWorkGridDefaults.coverShape),
         ) {
-            if (cover != null) {
+            if (coverContent != null) {
+                coverContent()
+            } else if (cover != null) {
                 AsyncImage(
                     model = cover,
                     contentDescription = null,
