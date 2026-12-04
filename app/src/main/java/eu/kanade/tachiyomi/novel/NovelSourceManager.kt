@@ -10,6 +10,16 @@ import okhttp3.Request
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
+internal fun shouldRefreshBundledPlugin(
+    installedUrl: String,
+    bundledUrl: String,
+    installedCode: String?,
+    bundledCode: String,
+): Boolean = installedUrl == bundledUrl && installedCode != bundledCode
+
+internal fun shouldRetireBundledPlugin(sourceId: String, installedUrl: String): Boolean =
+    sourceId == "cenele" && installedUrl == "builtin://cenele"
+
 private data class BundledNovelSource(
     val manifest: NovelRepositoryEntry,
     val assetPath: String,
@@ -28,16 +38,12 @@ class NovelSourceManager(
     }
     private val bundledSources = listOf(
         BundledNovelSource(
-            NovelRepositoryEntry("cenele", "فضاء الروايات", "https://cenele.com", "ar", "1.0.0", "builtin://cenele"),
-            "novel-plugins/cenele.js",
-        ),
-        BundledNovelSource(
             NovelRepositoryEntry(
                 "kolnovel",
                 "ملوك الروايات",
                 "https://kolnovel.com",
                 "ar",
-                "1.0.0",
+                "1.1.0",
                 "builtin://kolnovel",
             ),
             "novel-plugins/kolnovel.js",
@@ -48,13 +54,13 @@ class NovelSourceManager(
                 "شمس الروايات",
                 "https://sunovels.com",
                 "ar",
-                "1.0.0",
+                "1.1.0",
                 "builtin://sunovels",
             ),
             "novel-plugins/sunovels.js",
         ),
         BundledNovelSource(
-            NovelRepositoryEntry("mknov", "مملكة الروايات", "https://mknov.com", "ar", "1.0.0", "builtin://mknov"),
+            NovelRepositoryEntry("mknov", "مملكة الروايات", "https://mknov.com", "ar", "1.1.0", "builtin://mknov"),
             "novel-plugins/mknov.js",
         ),
     )
@@ -149,15 +155,34 @@ class NovelSourceManager(
 
     suspend fun ensureLoaded() = withContext(Dispatchers.IO) {
         val installed = store.installed().toMutableList()
+        installed.removeAll { shouldRetireBundledPlugin(it.metadata.id, it.pluginUrl) }
         val loadedBundledIds = mutableSetOf<String>()
         bundledSources.forEach { source ->
-            if (installed.any { it.metadata.id == source.manifest.id }) return@forEach
             runCatching {
                 val code = appContext.assets.open(source.assetPath).bufferedReader().use { it.readText() }
-                val info = host.loadPlugin(source.manifest, code)
-                val file = store.savePlugin(source.manifest.url, code)
-                installed += NovelInstalledPlugin(source.manifest.url, info, null, file.name)
-                loadedBundledIds += info.id
+                val installedIndex = installed.indexOfFirst { it.metadata.id == source.manifest.id }
+                if (installedIndex < 0) {
+                    val info = host.loadPlugin(source.manifest, code)
+                    val file = store.savePlugin(source.manifest.url, code)
+                    installed += NovelInstalledPlugin(source.manifest.url, info, null, file.name)
+                    loadedBundledIds += info.id
+                } else {
+                    val current = installed[installedIndex]
+                    val existingCode = runCatching {
+                        store.pluginFile(current).takeIf { it.exists() }?.readText()
+                    }.getOrNull()
+                    if (shouldRefreshBundledPlugin(current.pluginUrl, source.manifest.url, existingCode, code)) {
+                        val info = host.loadPlugin(source.manifest, code)
+                        val file = store.savePlugin(source.manifest.url, code)
+                        installed[installedIndex] = NovelInstalledPlugin(
+                            source.manifest.url,
+                            info,
+                            current.repositoryUrl,
+                            file.name,
+                        )
+                        loadedBundledIds += info.id
+                    }
+                }
             }
         }
         store.setInstalled(installed)

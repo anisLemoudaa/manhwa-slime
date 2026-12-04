@@ -2,6 +2,7 @@ const cheerio = require("cheerio");
 const { fetchApi } = require("@libs/fetch");
 
 const BASE = "https://cenele.com";
+const CHAPTERS_PER_REQUEST = 100;
 
 function absolute(url) {
   const value = String(url || "").trim();
@@ -42,6 +43,99 @@ async function loadPage(url) {
     );
   }
   return cheerio.load(await response.text());
+}
+
+async function postChaptersAjax(config, values) {
+  const response = await fetchApi(config.ajaxurl, {
+    method: "POST",
+    headers: { "X-Requested-With": "XMLHttpRequest" },
+    body: new URLSearchParams(values),
+  });
+  if (!response.ok) {
+    const note = response.headers.get("x-msl-access-note");
+    throw new Error(
+      note ? "واجهة فصول فضاء الروايات منعت الطلب (تحقق/حظر وصول)." : `تعذر تحميل فصول فضاء الروايات: HTTP ${response.status}`,
+    );
+  }
+  const payload = await response.json();
+  if (!payload || !payload.success) throw new Error("رفضت واجهة فصول فضاء الروايات الطلب.");
+  return payload;
+}
+
+function novelConfigFrom($) {
+  let config = null;
+  $("script").each((_, element) => {
+    if (config) return;
+    const text = $(element).html() || $(element).text() || "";
+    const match = text.match(/(?:var\s+)?nhvNovelV2\s*=\s*(\{[\s\S]*?\})\s*;/);
+    if (match) {
+      try {
+        config = JSON.parse(match[1]);
+      } catch (_) {
+        config = null;
+      }
+    }
+  });
+  return config;
+}
+
+function chaptersFromAjaxHtml(html, novelUrl, chapters, seen) {
+  const $ = cheerio.load(String(html || ""));
+  const anchors = $(".wp-manga-chapter a[href]").length ? $(".wp-manga-chapter a[href]") : $("a[href]");
+  anchors.each((_, element) => {
+    const anchor = $(element);
+    const chapterPath = absolute(anchor.attr("href"));
+    if (!chapterPath || !chapterPath.startsWith(novelUrl + "/") || seen.has(chapterPath)) return;
+    const chapterName = anchor.text().trim();
+    if (!chapterName) return;
+    seen.add(chapterPath);
+    chapters.push({ name: chapterName, path: chapterPath, chapterNumber: chapterNumber(chapterName) });
+  });
+}
+
+async function allChapters($page, novelUrl) {
+  const chapters = [];
+  const seen = new Set();
+  const config = novelConfigFrom($page);
+  const fallback = () => chaptersFromAjaxHtml($page.html(), novelUrl, chapters, seen);
+  if (!config || !config.ajaxurl || !config.chaptersNonce || !config.postId) {
+    fallback();
+    return chapters;
+  }
+
+  const metadata = await postChaptersAjax(config, {
+    action: "nhv_manga_single_chapters_page",
+    nonce: config.chaptersNonce,
+    manga_id: config.postId,
+    volume: -1,
+    page: 1,
+    per_page: CHAPTERS_PER_REQUEST,
+    meta_only: 1,
+    order: "desc",
+  });
+  const volumes = Array.isArray(metadata.volumes) ? metadata.volumes : [];
+  if (!volumes.length) {
+    fallback();
+    return chapters;
+  }
+
+  for (const volume of volumes) {
+    const count = Math.max(0, Number(volume.count) || 0);
+    const pageCount = Math.max(1, Math.ceil(count / CHAPTERS_PER_REQUEST));
+    for (let page = 1; page <= pageCount; page++) {
+      const result = await postChaptersAjax(config, {
+        action: "nhv_manga_single_chapters_page",
+        nonce: config.chaptersNonce,
+        manga_id: config.postId,
+        volume: volume.num,
+        page,
+        per_page: CHAPTERS_PER_REQUEST,
+        order: "desc",
+      });
+      chaptersFromAjaxHtml(result.html, novelUrl, chapters, seen);
+    }
+  }
+  return chapters;
 }
 
 function coverFrom($, anchor) {
@@ -87,7 +181,7 @@ const plugin = {
   name: "فضاء الروايات",
   site: BASE,
   lang: "ar",
-  version: "1.0.0",
+  version: "1.1.0",
 
   async popularNovels(page, options) {
     const order = options && options.showLatestNovels ? "latest" : "views";
@@ -110,17 +204,7 @@ const plugin = {
     const name = hero.find("h1.nhv-novel-title").first().text().trim();
     if (!hero.length || !name) throw new Error("لم أجد صفحة الرواية في فضاء الروايات.");
     const image = hero.find(".nhv-novel-cover img, img").first();
-    const chapters = [];
-    const seen = new Set();
-    $(".wp-manga-chapter a[href]").each((_, element) => {
-      const anchor = $(element);
-      const chapterPath = absolute(anchor.attr("href"));
-      if (!chapterPath || seen.has(chapterPath)) return;
-      const chapterName = anchor.text().trim();
-      if (!chapterName) return;
-      seen.add(chapterPath);
-      chapters.push({ name: chapterName, path: chapterPath, chapterNumber: chapterNumber(chapterName) });
-    });
+    const chapters = await allChapters($, url.replace(/\/+$/, ""));
     const uniqueText = (selector) =>
       $(selector)
         .toArray()
@@ -143,11 +227,11 @@ const plugin = {
 
   async parseChapter(path) {
     const $ = await loadPage(absolute(path));
-    const content = $(".reading-content story-layer").first();
+    const content = $(".reading-content .entry-content").first();
     if (!content.length || !content.html()) {
       throw new Error("تعذر العثور على نص الفصل في فضاء الروايات.");
     }
-    content.find(".nhv-reader-promo, input, script").remove();
+    content.find(".nhv-reader-promo, input, script, style, iframe").remove();
     const hasParagraphText = content.find("p").toArray().some((element) => $(element).text().trim());
     if (!hasParagraphText) throw new Error("فصل فضاء الروايات لا يحتوي نصًا قابلًا للعرض.");
     return content.html();

@@ -2735,6 +2735,11 @@ class NovelReaderScreen(
                                 "kufi" -> "MslKufi"
                                 else -> "MslDefault"
                             }
+                            val protectedFontRule = if (sourceId == "mknov") {
+                                "body .mknov-protected, body .mknov-protected * { font-family: \"MknovProtected\", sans-serif !important; }"
+                            } else {
+                                ""
+                            }
                             webView.setOnScrollChangeListener { view, _, scrollY, _, _ ->
                                 val range = webView.scrollableRange()
                                 scrollProgress = (scrollY.toFloat() / range).coerceIn(0f, 1f)
@@ -2762,6 +2767,7 @@ class NovelReaderScreen(
                             text-align: $textAlignment !important;
                         }
                         body * { font-family: "$cssFont", sans-serif !important; }
+                        $protectedFontRule
                                 h1, h2, h3 {
                                     line-height: 1.65;
                                     color: $accent;
@@ -2804,7 +2810,7 @@ class NovelReaderScreen(
                                     )
                                 else -> "<!doctype html><html><head>$style</head><body>$sourceHtml</body></html>"
                             }
-                            val renderKey = "$currentIndex|$fontSize|$lineSpacing|$fontFamily|$textAlignment|$readingMargin|$pageTheme"
+                            val renderKey = "$sourceId|$currentIndex|$fontSize|$lineSpacing|$fontFamily|$textAlignment|$readingMargin|$pageTheme"
                             if (webView.tag != renderKey) {
                                 webView.tag = renderKey
                                 webView.loadDataWithBaseURL(

@@ -2,6 +2,8 @@ const cheerio = require("cheerio");
 const { fetchApi } = require("@libs/fetch");
 
 const BASE = "https://sunovels.com";
+const CHAPTERS_PER_PAGE = 50;
+const PAGE_BATCH_SIZE = 4;
 
 function absolute(url) {
   const value = String(url || "").trim();
@@ -48,20 +50,62 @@ async function loadPage(url) {
   return cheerio.load(await response.text());
 }
 
-function coverFrom($, anchor) {
-  let image = $(anchor).find("img").first();
-  if (!image.length) image = $(anchor).closest("li, .novelBox, article").find("img").first();
-  return absolute(
-    image.attr("data-src") ||
-      image.attr("data-lazy-src") ||
-      image.attr("data-original") ||
-      image.attr("src"),
-  ) || null;
+function nextFlightPayload($) {
+  const chunks = [];
+  const pattern = /self\.__next_f\.push\(\[1,("(?:\\.|[^"\\])*")\]\)/g;
+  $("script").each((_, element) => {
+    const script = $(element).text() || "";
+    let match;
+    while ((match = pattern.exec(script))) {
+      try {
+        chunks.push(JSON.parse(match[1]));
+      } catch (_) {
+        // Ignore malformed or unrelated Next.js stream chunks.
+      }
+    }
+  });
+  return chunks.join("\n");
+}
+
+function embeddedCoverFromNextFlight(payload, href) {
+  const path = String(href || "")
+    .replace(/^https?:\/\/[^/]+/i, "")
+    .split(/[?#]/)[0];
+  if (!path) return "";
+  const marker = `"href":${JSON.stringify(path)}`;
+  let position = payload.indexOf(marker);
+  while (position >= 0) {
+    const nextHref = payload.indexOf('"href":', position + marker.length);
+    const component = payload.slice(position, nextHref < 0 ? position + 1800 : nextHref);
+    const source = component.match(/"src":"([^"]+)"/);
+    if (source && !/placeholder(?:[./?#]|$)/i.test(source[1])) return source[1];
+    position = payload.indexOf(marker, position + marker.length);
+  }
+  return "";
+}
+
+function coverFrom($, anchor, payload, route) {
+  const node = $(anchor);
+  let image = node.is("img") ? node : node.find("img").first();
+  if (!image.length) image = node.closest("li, .novelBox, article").find("img").first();
+  const candidates = [
+    image.attr("data-src"),
+    image.attr("data-lazy-src"),
+    image.attr("data-original"),
+    image.attr("src"),
+  ];
+  let source = candidates.find((value) => value && !/placeholder(?:[./?#]|$)/i.test(value));
+  if (!source) {
+    const href = route || node.attr("href") || node.closest("a[href]").attr("href");
+    source = embeddedCoverFromNextFlight(payload || "", href);
+  }
+  return absolute(source) || null;
 }
 
 function novelsFrom($, selector) {
   const items = [];
   const seen = new Set();
+  const payload = nextFlightPayload($);
   $(selector).each((_, element) => {
     const anchor = $(element).is("a") ? $(element) : $(element).find("a[href]").first();
     if (!anchor.length) return;
@@ -75,9 +119,38 @@ function novelsFrom($, selector) {
       anchor.text().trim();
     if (!name) return;
     seen.add(href);
-    items.push({ name, path: href, cover: coverFrom($, anchor) });
+    items.push({ name, path: href, cover: coverFrom($, anchor, payload, href) });
   });
   return items;
+}
+
+function pageCountFrom($) {
+  const values = [];
+  $(".pagination a, .pagination button, .pagination span, .pagination li").each((_, element) => {
+    const text = digits($(element).text().trim());
+    if (/^\d+$/.test(text)) values.push(Number(text));
+    const attrs = $(element).attr("data-page");
+    if (attrs != null && /^\d+$/.test(String(attrs))) values.push(Number(attrs) + 1);
+    const href = $(element).attr("href") || "";
+    const queryPage = href.match(/[?&]page=(\d+)/i);
+    if (queryPage) values.push(Number(queryPage[1]) + 1);
+  });
+  return Math.max(1, ...values.filter(Number.isFinite));
+}
+
+function chaptersFromPage($, novelPath, page, chapters, seen) {
+  const rows = $(".chaptersList .list-item");
+  rows.each((index, element) => {
+    const row = $(element);
+    const chapterName = row.find(".chapter-title").first().text().trim() || row.text().trim();
+    if (!chapterName) return;
+    const number = chapterNumber(chapterName);
+    const routeNumber = number === undefined ? page * CHAPTERS_PER_PAGE + index + 1 : number;
+    const chapterPath = `${novelPath}/${routeNumber}`;
+    if (seen.has(chapterPath)) return;
+    seen.add(chapterPath);
+    chapters.push({ name: chapterName, path: chapterPath, chapterNumber: number });
+  });
 }
 
 const plugin = {
@@ -85,26 +158,23 @@ const plugin = {
   name: "شمس الروايات",
   site: BASE,
   lang: "ar",
-  version: "1.0.0",
+  version: "1.1.0",
 
   async popularNovels(_page, options) {
-    const url = options && options.showLatestNovels
-      ? `${BASE}/library`
-      : `${BASE}/`;
+    const url = options && options.showLatestNovels ? `${BASE}/library` : `${BASE}/`;
     const $ = await loadPage(url);
     return novelsFrom($, 'a[href*="/novel/"]');
   },
 
   async searchNovels(query) {
-    const $ = await loadPage(
-      `${BASE}/search?title=${encodeURIComponent(String(query || "").trim())}`,
-    );
+    const $ = await loadPage(`${BASE}/search?title=${encodeURIComponent(String(query || "").trim())}`);
     return novelsFrom($, 'a[href*="/novel/"]');
   },
 
   async parseNovel(path) {
     const url = novelUrl(path);
-    const $ = await loadPage(`${url}?activeTab=chapters`);
+    const firstPageUrl = `${url}?activeTab=chapters&page=0`;
+    const $ = await loadPage(firstPageUrl);
     const header = $(".novel-header").first();
     if (!header.length) throw new Error("لم أجد صفحة الرواية في شمس الروايات.");
     const name =
@@ -112,18 +182,23 @@ const plugin = {
       $("title").first().text().split("|")[0].trim() ||
       header.find("h1").first().text().trim();
     const image = header.find(".cover img, img").first();
+    const payload = nextFlightPayload($);
+    const totalPages = pageCountFrom($);
     const chapters = [];
     const seen = new Set();
-    $(".chaptersList .list-item").each((_, element) => {
-      const row = $(element);
-      const chapterName = row.find(".chapter-title").first().text().trim() || row.text().trim();
-      const number = chapterNumber(chapterName);
-      if (number === undefined) return;
-      const chapterPath = `${url}/${number}`;
-      if (seen.has(chapterPath)) return;
-      seen.add(chapterPath);
-      chapters.push({ name: chapterName, path: chapterPath, chapterNumber: number });
-    });
+    chaptersFromPage($, url, 0, chapters, seen);
+
+    for (let start = 1; start < totalPages; start += PAGE_BATCH_SIZE) {
+      const pages = [];
+      for (let page = start; page < Math.min(totalPages, start + PAGE_BATCH_SIZE); page++) pages.push(page);
+      const results = await Promise.all(
+        pages.map(async (page) => ({ page, $: await loadPage(`${url}?activeTab=chapters&page=${page}`) })),
+      );
+      results.sort((a, b) => a.page - b.page).forEach(({ page, $: pageDom }) => {
+        chaptersFromPage(pageDom, url, page, chapters, seen);
+      });
+    }
+
     const genres = header
       .find(".categories a, .categories .tag")
       .toArray()
@@ -139,7 +214,7 @@ const plugin = {
     return {
       path: url,
       name,
-      cover: absolute(image.attr("data-src") || image.attr("data-lazy-src") || image.attr("src")) || null,
+      cover: coverFrom($, image, payload, url),
       summary:
         $(".description, .synopsis, .novel-description").first().text().trim() ||
         $('meta[name="description"]').attr("content") ||
@@ -149,21 +224,21 @@ const plugin = {
       status,
       genres: genres || null,
       chapters,
-      totalPages: 1,
+      totalPages,
     };
   },
 
   async parseChapter(path) {
     const $ = await loadPage(absolute(path));
     const content = $(".chapter-content").first();
+    content.find(".d-none").remove();
     const chapterText = content.text().trim();
+    if (/^(?=.*(?:الفصل المطلوب مقفل|جميع الفصول مفتوحة في التطبيق))[\s\S]{0,180}$/.test(chapterText)) {
+      throw new Error("أعادت صفحة شمس الروايات إشعار قفل فقط ولم تُرجع نص الفصل. يلزم توفير واجهة القراءة التي يستخدمها الموقع.");
+    }
     if (!content.length || !content.html() || !chapterText) {
       throw new Error("تعذر العثور على نص الفصل في شمس الروايات.");
     }
-    if (/الفصل المطلوب مقفل|جميع الفصول مفتوحة في التطبيق/.test(chapterText)) {
-      throw new Error("هذا الفصل مقفل خارج تطبيق الموقع، ولا توجد له قراءة نصية عامة. لن نتجاوز قفل الموقع.");
-    }
-    // Keep the site's chapter HTML intact, including its embedded watermark paragraphs.
     return content.html();
   },
 };
