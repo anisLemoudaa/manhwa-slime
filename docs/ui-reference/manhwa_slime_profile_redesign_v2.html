@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101318">
+<title>Manhwa Slime — الملف الشخصي</title>
+<style>
+:root{--bg:#0e1116;--panel:#171c24;--panel2:#1d2430;--line:#2a3442;--text:#f3f6fb;--muted:#9ba8b8;--green:#b7e34b;--green2:#d7f58a;--blue:#65c8e8;--gold:#f4c76b;--red:#f17e86;--radius:22px}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -15%,#263342 0,transparent 45%),var(--bg);color:var(--text);font-family:Tahoma,"Segoe UI",Arial,sans-serif;min-height:100vh}
+button{font:inherit;color:inherit;cursor:pointer} .app{max-width:520px;margin:auto;min-height:100vh;padding-bottom:92px;position:relative}
+.topbar{height:64px;display:flex;align-items:center;justify-content:space-between;padding:0 20px;position:sticky;top:0;background:#0e1116df;backdrop-filter:blur(16px);z-index:5;border-bottom:1px solid #ffffff0a}
+.brand{display:flex;align-items:center;gap:9px;font-weight:800;letter-spacing:.2px}.logo{width:30px;height:30px;border-radius:10px;background:linear-gradient(145deg,var(--green2),#77a51d);display:grid;place-items:center;color:#10150b;font-weight:1000}
+.iconbtn{width:40px;height:40px;border:1px solid var(--line);border-radius:14px;background:var(--panel);display:grid;place-items:center;font-size:18px}
+main{padding:18px 16px 26px}.eyebrow{color:var(--green);font-size:11px;font-weight:800;letter-spacing:1.2px;margin-bottom:7px}.heading{font-size:25px;font-weight:900;margin:0}.sub{color:var(--muted);font-size:13px;margin-top:7px}
+.hero{margin-top:20px;border:1px solid #ffffff17;border-radius:28px;overflow:hidden;background:linear-gradient(130deg,#273644,#1b252c 55%,#28331c);position:relative;padding:22px 20px 18px}
+.hero:before{content:"";position:absolute;width:210px;height:210px;border-radius:50%;background:#b7e34b12;left:-65px;top:-95px;filter:blur(2px)}
+.hero-top{display:flex;align-items:center;gap:17px;position:relative}
+.avatar-wrap{width:92px;height:92px;position:relative;flex:none}
+.avatar{width:92px;height:92px;border-radius:28px;background:linear-gradient(145deg,#d5e4f2,#6e879d);display:grid;place-items:center;font-size:43px;border:2px solid #d9f29a;box-shadow:0 0 0 5px #b7e34b1c}
+.online{position:absolute;width:15px;height:15px;border-radius:50%;background:#7be08d;border:3px solid #1c282c;bottom:2px;left:2px}
+.userdata{min-width:0;flex:1}.name-line{display:flex;align-items:center;gap:7px;flex-wrap:wrap}.name{font-size:21px;font-weight:900}.verified{color:#65c8e8;font-size:17px}.handle{font-size:12px;color:#b6c4d0;margin-top:5px;direction:ltr;text-align:right}
+.pills{display:flex;gap:7px;flex-wrap:wrap;margin-top:11px}.pill{font-size:11px;padding:6px 10px;border-radius:50px;background:#b7e34b1c;color:var(--green2);border:1px solid #b7e34b2c}.pill.gold{background:#f4c76b1b;color:var(--gold);border-color:#f4c76b35}
+.hero-foot{border-top:1px solid #ffffff18;margin-top:19px;padding-top:14px;display:flex;justify-content:space-between;align-items:center;color:#c0cbd4;font-size:12px}.edit{border:0;background:#ffffff12;padding:8px 12px;border-radius:12px;font-size:12px}
+.social{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:13px}.social-card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:14px 16px;display:flex;align-items:center;justify-content:space-between;text-align:right}.social-card strong{font-size:20px}.social-card span{font-size:12px;color:var(--muted)}.social-card b{color:var(--green);font-size:18px}
+.section-head{display:flex;align-items:center;justify-content:space-between;margin:24px 2px 12px}.section-head h2{font-size:16px;margin:0}.section-head small{color:var(--muted);font-size:11px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.stat{background:linear-gradient(155deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:17px;padding:13px 7px;text-align:center}.stat .ico{font-size:18px}.stat strong{display:block;font-size:18px;margin:7px 0 4px}.stat span{display:block;font-size:10px;color:var(--muted)}
+.feature-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.feature{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:15px;text-align:right;min-height:94px;transition:.2s}.feature:active,.social-card:active{transform:scale(.98)}.feature .ficon{width:35px;height:35px;border-radius:12px;background:#b7e34b19;color:var(--green);display:grid;place-items:center;font-size:18px;margin-bottom:10px}.feature strong{display:block;font-size:13px}.feature small{display:block;color:var(--muted);font-size:10px;margin-top:5px;line-height:1.5}
+.menu{display:flex;flex-direction:column;gap:8px}.menu-row{display:flex;align-items:center;gap:12px;background:var(--panel);border:1px solid var(--line);padding:13px;border-radius:16px;text-align:right;width:100%}.menu-icon{width:37px;height:37px;display:grid;place-items:center;background:var(--panel2);border-radius:12px;font-size:17px}.menu-copy{flex:1}.menu-copy strong{font-size:13px;display:block}.menu-copy small{font-size:10px;color:var(--muted);display:block;margin-top:4px}.chev{color:#8190a1;font-size:20px}
+.history{display:flex;gap:11px;overflow:auto;padding-bottom:6px}.book{min-width:105px;width:105px}.cover{height:132px;border-radius:14px;background:linear-gradient(145deg,#4b5b6b,#1b2933);display:grid;place-items:center;font-size:32px;border:1px solid #ffffff1a}.book:nth-child(2) .cover{background:linear-gradient(145deg,#7d4d4d,#2a242b)}.book:nth-child(3) .cover{background:linear-gradient(145deg,#75643e,#28271d)}.book b{font-size:11px;display:block;margin-top:7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.book small{color:var(--muted);font-size:10px}
+.tabs{display:flex;background:var(--panel);padding:4px;border:1px solid var(--line);border-radius:14px;gap:4px}.tabs button{flex:1;border:0;background:transparent;color:var(--muted);padding:10px;border-radius:11px;font-size:12px}.tabs button.active{background:#b7e34b1c;color:var(--green2);font-weight:800}
+.tabcontent{margin-top:12px;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:16px}.progress{height:8px;border-radius:20px;background:#2c3540;overflow:hidden;margin:12px 0}.progress i{display:block;height:100%;width:68%;background:linear-gradient(90deg,#8fb82d,var(--green2));border-radius:20px}
+.bottom{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:min(520px,100%);padding:10px 12px calc(10px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(5,1fr);background:#12171eeF;border-top:1px solid var(--line);backdrop-filter:blur(18px);z-index:10}
+.navitem{background:none;border:0;color:#8190a1;display:flex;flex-direction:column;align-items:center;gap:5px;font-size:10px;padding:5px}.navitem span:first-child{font-size:19px}.navitem.active{color:var(--green2)}
+.toast{position:fixed;bottom:90px;left:50%;transform:translate(-50%,15px);opacity:0;background:#e2f4b7;color:#18200e;padding:11px 16px;border-radius:14px;font-size:12px;transition:.25s;z-index:30;pointer-events:none;white-space:nowrap}.toast.show{opacity:1;transform:translate(-50%,0)}
+.modalback{position:fixed;inset:0;background:#0009;display:none;align-items:flex-end;justify-content:center;z-index:20}.modalback.show{display:flex}.modal{width:min(520px,100%);background:#1a2029;border:1px solid var(--line);border-radius:26px 26px 0 0;padding:22px 20px 30px;box-shadow:0 -20px 70px #0008}.modal h3{margin:0 0 14px}.field{width:100%;background:#11161d;border:1px solid var(--line);border-radius:13px;padding:13px;color:white;margin:7px 0 14px;outline:none}.primary{width:100%;border:0;border-radius:14px;padding:13px;background:var(--green);color:#18200e;font-weight:900}.secondary{width:100%;border:1px solid var(--line);border-radius:14px;padding:12px;background:transparent;margin-top:8px}
+
+/* Polished SVG icon set */
+svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.iconbtn svg{width:20px;height:20px}.stat .ico svg{width:22px;height:22px;color:var(--green)}
+.feature .ficon svg{width:21px;height:21px}.menu-icon svg{width:19px;height:19px;color:var(--green2)}
+.navitem svg{width:20px;height:20px}.navitem span:first-child{display:grid;place-items:center}
+.verified{width:19px;height:19px;fill:#65c8e8;stroke:#10212a;stroke-width:1.2}
+.inline-icon{width:15px;height:15px;vertical-align:-3px;margin-left:4px;color:var(--green)}
+.edit svg{width:14px;height:14px;vertical-align:-3px;margin-left:4px}
+.feature .ficon,.menu-icon{font-size:0}
+.profile-hero{padding:0;background:#19222c}
+.cover-art{height:154px;position:relative;overflow:hidden;background:linear-gradient(115deg,#162a37 0%,#355366 38%,#293d3d 68%,#53642d 100%);background-size:cover;background-position:center}
+.cover-art:after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,#10171dcc,transparent 75%)}
+.cover-glow{position:absolute;width:240px;height:240px;border-radius:50%;background:#c4f36b36;filter:blur(40px);top:-130px;left:12%}
+.cover-orbit{position:absolute;border:1px solid #e4f5d344;border-radius:50%;transform:rotate(-22deg)}
+.orbit-one{width:330px;height:120px;top:8px;left:-40px}.orbit-two{width:280px;height:95px;top:29px;left:10px;transform:rotate(25deg)}
+.cover-caption{position:absolute;z-index:1;right:18px;bottom:16px;display:flex;flex-direction:column;gap:5px}
+.cover-caption strong{font-size:12px;letter-spacing:2px;color:#f3f8e9;text-shadow:0 2px 12px #000}
+.cover-tag{font-size:8px;letter-spacing:2px;color:#d5f58b}
+.cover-edit,.avatar-edit{position:absolute;z-index:3;width:32px;height:32px;border:1px solid #ffffff45;border-radius:11px;background:#101820b8;backdrop-filter:blur(8px);display:grid;place-items:center;color:white}
+.cover-edit{left:14px;top:14px}.cover-edit svg,.avatar-edit svg{width:15px;height:15px}
+.profile-info{display:flex;align-items:flex-end;gap:14px;padding:0 18px;position:relative;margin-top:-42px;z-index:2}
+.avatar-wrap{width:100px;height:100px;position:relative;flex:none}
+.avatar{width:100px;height:100px;border-radius:29px;background:linear-gradient(145deg,#dce9f3,#879db0);border:3px solid #1a222b;box-shadow:0 0 0 2px var(--green);overflow:hidden;background-size:cover;background-position:center;display:grid;place-items:center;color:#253242;font-size:28px;font-weight:900}
+.avatar-edit{right:-5px;bottom:-5px;width:29px;height:29px;border-radius:10px}
+.profile-info .userdata{padding-bottom:4px}
+.profile-hero .hero-foot{margin:15px 18px 0;padding:13px 0 17px}
+
+@media(min-width:520px){body{padding:18px 0}.app{border:1px solid #ffffff12;border-radius:28px;overflow:hidden;min-height:calc(100vh - 36px)}.bottom{bottom:18px;border-radius:0 0 28px 28px}}
+@media(max-width:370px){.stats{grid-template-columns:repeat(2,1fr)}.avatar-wrap,.avatar{width:78px;height:78px}.avatar{font-size:35px}.name{font-size:18px}}
+</style>
+</head>
+<body>
+<div class="app">
+<header class="topbar"><button class="iconbtn" onclick="toast('الإشعارات — نموذج تفاعلي')" aria-label="الإشعارات"><svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg></button><div class="brand"><span class="logo">M</span><span>MANHWA SLIME</span></div><button class="iconbtn" onclick="toast('الإعدادات السريعة')" aria-label="المزيد"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg></button></header>
+<main>
+<div class="eyebrow">مساحتك الشخصية</div><h1 class="heading">الملف الشخصي</h1><p class="sub">إنجازاتك، قراءاتك، ومكانتك في مجتمع القرّاء.</p>
+<section class="hero profile-hero">
+ <div class="cover-art" id="coverArt">
+  <div class="cover-glow"></div><div class="cover-orbit orbit-one"></div><div class="cover-orbit orbit-two"></div>
+  <div class="cover-caption"><span class="cover-tag">PROFILE COVER</span><strong>READ. EXPLORE. REPEAT.</strong></div>
+  <button class="cover-edit" onclick="document.getElementById('coverUpload').click()" aria-label="تغيير صورة الغلاف"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg></button>
+  <input id="coverUpload" type="file" accept="image/*" hidden onchange="loadImage(event,'coverArt')">
+ </div>
+ <div class="profile-info">
+  <div class="avatar-wrap">
+   <div class="avatar" id="avatar">SR</div><i class="online"></i>
+   <button class="avatar-edit" onclick="document.getElementById('avatarUpload').click()" aria-label="تغيير الصورة الشخصية"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg></button>
+   <input id="avatarUpload" type="file" accept="image/*" hidden onchange="loadImage(event,'avatar')">
+  </div>
+  <div class="userdata"><div class="name-line"><span class="name" id="username">Shadow Reader</span><svg class="verified" viewBox="0 0 24 24"><path d="m9 12 2 2 4-4"/><path d="M12 2.8 14.4 4l2.7-.1 1.1 2.5 2.1 1.7-.8 2.6.8 2.6-2.1 1.7-1.1 2.5-2.7-.1-2.4 1.2-2.4-1.2-2.7.1-1.1-2.5-2.1-1.7.8-2.6-.8-2.6 2.1-1.7 1.1-2.5 2.7.1Z"/></svg></div><div class="handle">@shadow_reader</div><div class="pills"><span class="pill">المستوى 24</span><span class="pill gold">الرتبة A</span></div></div>
+ </div>
+ <div class="hero-foot"><span><svg class="inline-icon" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4"/></svg> عضو منذ 2024 · قارئ نشط</span><button class="edit" onclick="openModal()"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg> تعديل الملف</button></div>
+</section>
+<div class="social"><button class="social-card" onclick="toast('قائمة المتابعين — بيانات تجريبية')"><div><strong>128</strong><br><span>المتابعون</span></div><b>↗</b></button><button class="social-card" onclick="toast('قائمة المتابَعين — بيانات تجريبية')"><div><strong>86</strong><br><span>المتابَعون</span></div><b>＋</b></button></div>
+<div class="section-head"><h2>ملخص نشاطك</h2><small>منذ بداية استخدامك</small></div>
+<div class="stats">
+ <div class="stat"><div class="ico"><svg viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 1 4 17.5Z"/><path d="M4 17.5A2.5 2.5 0 0 1 6.5 15H20M8 7h8"/></svg></div><strong>342</strong><span>فصل مقروء</span></div><div class="stat"><div class="ico"><svg viewBox="0 0 24 24"><path d="M5 4h14v16H5z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></div><strong>76</strong><span>في المكتبة</span></div><div class="stat"><div class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div><strong>128س</strong><span>وقت القراءة</span></div><div class="stat"><div class="ico"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 15v5h14v-5"/></svg></div><strong>24</strong><span>المستوى</span></div>
+</div>
+<div class="section-head"><h2>مساحتك وإنجازاتك</h2><small>اكتشف المزيد</small></div>
+<div class="feature-grid">
+ <button class="feature" onclick="toast('فتح متجر الإطارات والعناصر')"><span class="ficon"><svg viewBox="0 0 24 24"><path d="m12 3 2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2Z"/><path d="m19 15 .9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9Z"/></svg></span><strong>متجر الملف الشخصي</strong><small>إطارات، ألقاب، وعناصر مميزة</small></button>
+ <button class="feature" onclick="toast('فتح مركز الإنجازات')"><span class="ficon"><svg viewBox="0 0 24 24"><path d="M8 4h8v5a4 4 0 0 1-8 0Z"/><path d="M8 6H4v2a4 4 0 0 0 4 4M16 6h4v2a4 4 0 0 1-4 4M12 13v5M8 21h8M9 18h6"/></svg></span><strong>الإنجازات</strong><small>شاهد شاراتك وتقدمك</small></button>
+ <button class="feature" onclick="toast('فتح العضوية المميزة')"><span class="ficon"><svg viewBox="0 0 24 24"><path d="m3 8 4 3 5-6 5 6 4-3-2 11H5Z"/><path d="M5 21h14"/></svg></span><strong>عضوية VIP</strong><small>مزايا وامتيازات الحساب</small></button>
+ <button class="feature" onclick="toast('البحث عن القراء')"><span class="ficon"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="8" r="3.5"/><path d="M4 20a6.5 6.5 0 0 1 13 0M19 8v6M16 11h6"/></svg></span><strong>اكتشف القرّاء</strong><small>ابحث عن المستخدمين وتابعهم</small></button>
+</div>
+<div class="section-head"><h2>متابعة القراءة</h2><small>آخر ما قرأت</small></div>
+<div class="history">
+ <div class="book"><div class="cover">⚔️</div><b>ظلال الإمبراطور</b><small>الفصل 82</small></div>
+ <div class="book"><div class="cover">🌙</div><b>قمر الشتاء</b><small>الفصل 19</small></div>
+ <div class="book"><div class="cover">🐉</div><b>طريق التنين</b><small>الفصل 146</small></div>
+</div>
+<div class="section-head"><h2>إحصاءات القراءة</h2><small>نظرة على تقدمك</small></div>
+<div class="tabs"><button class="active" onclick="switchTab(this,'rank')">الرتبة</button><button onclick="switchTab(this,'library')">المكتبة</button><button onclick="switchTab(this,'time')">الوقت</button></div>
+<div class="tabcontent" id="tabcontent"><strong>تقدمك نحو الرتبة التالية</strong><div class="progress"><i></i></div><div style="display:flex;justify-content:space-between;color:var(--muted);font-size:11px"><span>الرتبة A</span><span>68% · الرتبة S</span></div></div>
+<div class="section-head"><h2>الحساب والإعدادات</h2><small>إدارة تجربتك</small></div>
+<div class="menu">
+ <button class="menu-row" onclick="toast('إعدادات الحساب')"><span class="menu-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span><span class="menu-copy"><strong>الحساب</strong><small>بيانات الحساب والمزامنة</small></span><span class="chev">‹</span></button>
+ <button class="menu-row" onclick="toast('إعدادات القارئ')"><span class="menu-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.5"/><path d="m19 14 .2.1 1 1.8-1.8 3.1-2-.4a7 7 0 0 1-1.7 1L14 21h-4l-.7-1.4a7 7 0 0 1-1.7-1l-2 .4-1.8-3.1 1-1.8a7 7 0 0 1 0-2l-1-1.8 1.8-3.1 2 .4a7 7 0 0 1 1.7-1L10 5h4l.7 1.4a7 7 0 0 1 1.7 1l2-.4 1.8 3.1-1 1.8a7 7 0 0 1-.2 2.1Z"/></svg></span><span class="menu-copy"><strong>إعدادات القارئ</strong><small>طريقة العرض وتجربة القراءة</small></span><span class="chev">‹</span></button>
+ <button class="menu-row" onclick="toast('إعدادات الخصوصية')"><span class="menu-icon"><svg viewBox="0 0 24 24"><path d="M12 3 20 7v5c0 5-3.4 8-8 9-4.6-1-8-4-8-9V7Z"/><path d="m9 12 2 2 4-4"/></svg></span><span class="menu-copy"><strong>الخصوصية</strong><small>تحكم بما يظهر في ملفك العام</small></span><span class="chev">‹</span></button>
+ <button class="menu-row" onclick="toast('مركز المساعدة والدعم')"><span class="menu-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9a2.5 2.5 0 1 1 4.3 1.8c-1.2 1.1-1.9 1.4-1.9 3M12 17h.01"/></svg></span><span class="menu-copy"><strong>مركز المساعدة</strong><small>الأسئلة الشائعة والتواصل مع الدعم</small></span><span class="chev">‹</span></button>
+ <button class="menu-row" onclick="toast('لوحة الإدارة متاحة للحسابات المخوّلة فقط')"><span class="menu-icon"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="5" rx="2"/><rect x="13" y="10" width="8" height="11" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/></svg></span><span class="menu-copy"><strong>لوحة الإدارة</strong><small>تظهر للحسابات التي تملك صلاحية الإدارة</small></span><span class="chev">‹</span></button>
+</div>
+</main>
+<nav class="bottom">
+ <button class="navitem" onclick="nav(this,'الرئيسية')"><span><svg viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-6v-7h-4v7H4a1 1 0 0 1-1-1Z"/></svg></span><span>الرئيسية</span></button><button class="navitem" onclick="nav(this,'استكشاف')"><span><svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg></span><span>استكشاف</span></button><button class="navitem" onclick="nav(this,'مكتبتي')"><span><svg viewBox="0 0 24 24"><path d="M5 4h14v17H5zM8 8h8M8 12h8M8 16h5"/></svg></span><span>مكتبتي</span></button><button class="navitem" onclick="nav(this,'التحديثات')"><span><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><span>التحديثات</span></button><button class="navitem active" onclick="nav(this,'الملف الشخصي')"><span><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 21a7.5 7.5 0 0 1 15 0"/></svg></span><span>حسابي</span></button>
+</nav>
+</div>
+<div class="toast" id="toast"></div>
+<div class="modalback" id="modal" onclick="if(event.target===this)closeModal()"><div class="modal"><h3>تعديل الملف الشخصي</h3><label style="font-size:12px;color:var(--muted)">الاسم الظاهر</label><input class="field" id="nameInput" value="Shadow Reader"><label style="font-size:12px;color:var(--muted)">الصورة الرمزية</label><select class="field" id="avatarInput"><option value="🧑🏻‍🚀">رائد فضاء</option><option value="🦊">ثعلب</option><option value="🐺">ذئب</option><option value="🐉">تنين</option><option value="👑">تاج</option></select><button class="primary" onclick="saveProfile()">حفظ التغييرات</button><button class="secondary" onclick="closeModal()">إلغاء</button></div></div>
+<script>
+let timer;
+function loadImage(event,targetId){const file=event.target.files&&event.target.files[0];if(!file)return;if(!file.type.startsWith('image/')){toast('يرجى اختيار صورة');return}const reader=new FileReader();reader.onload=()=>{const el=document.getElementById(targetId);if(targetId==='coverArt'){el.style.backgroundImage=`linear-gradient(0deg,#10171d88,transparent),url('${reader.result}')`;el.querySelectorAll('.cover-glow,.cover-orbit,.cover-caption').forEach(x=>x.style.opacity='.25')}else{el.style.backgroundImage=`url('${reader.result}')`;el.textContent=''}};reader.readAsDataURL(file)}
+function toast(msg){const el=document.getElementById('toast');el.textContent=msg;el.classList.add('show');clearTimeout(timer);timer=setTimeout(()=>el.classList.remove('show'),2100)}
+function openModal(){document.getElementById('modal').classList.add('show');document.getElementById('nameInput').value=document.getElementById('username').textContent}
+function closeModal(){document.getElementById('modal').classList.remove('show')}
+function saveProfile(){const n=document.getElementById('nameInput').value.trim();if(n)document.getElementById('username').textContent=n;document.getElementById('avatar').textContent=document.getElementById('avatarInput').value;closeModal();toast('تم تحديث المعاينة')}
+function switchTab(btn,tab){document.querySelectorAll('.tabs button').forEach(x=>x.classList.remove('active'));btn.classList.add('active');const c=document.getElementById('tabcontent');const data={rank:'<strong>تقدمك نحو الرتبة التالية</strong><div class="progress"><i></i></div><div style="display:flex;justify-content:space-between;color:var(--muted);font-size:11px"><span>الرتبة A</span><span>68% · الرتبة S</span></div>',library:'<strong>مكتبتك منظمة كما تحب</strong><p style="color:var(--muted);font-size:12px;margin-bottom:0">76 عملًا في المكتبة · 12 عملًا مكتملًا · 8 فصول محمّلة</p>',time:'<strong>128 ساعة من القراءة</strong><p style="color:var(--muted);font-size:12px;margin-bottom:0">متوسط 1.6 ساعة يوميًا خلال آخر 30 يومًا.</p>'};c.innerHTML=data[tab]}
+function nav(btn,label){document.querySelectorAll('.navitem').forEach(x=>x.classList.remove('active'));btn.classList.add('active');if(label!=='الملف الشخصي')toast('معاينة الانتقال إلى '+label)}
+</script>
+</body></html>

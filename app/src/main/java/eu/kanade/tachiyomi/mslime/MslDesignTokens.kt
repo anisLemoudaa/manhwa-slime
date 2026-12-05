@@ -1,39 +1,57 @@
 package eu.kanade.tachiyomi.mslime
 
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 
-/**
- * Visual tokens for the ManhwaSlime reskin. Keep these independent from feature data so
- * every screen can share the same palette without introducing placeholder content.
- */
+/** Shared Manhwa Slime brand tokens: graphite surfaces, lime identity, and restrained blue/red details. */
 object MslDesignTokens {
-    val background = Color(0xFF050C1B)
-    val backgroundRaised = Color(0xFF08142A)
-    val surface = Color(0xFF0D1A35)
-    val surfaceRaised = Color(0xFF122344)
-    val surfaceHighest = Color(0xFF192B50)
-    val border = Color(0xFF2B416B)
+    private val isDark: Boolean
+        @Composable get() = MaterialTheme.colorScheme.background.luminance() < 0.5f
 
-    val accent = Color(0xFF8652FF)
-    val accentBright = Color(0xFFA65BFF)
-    val accentBlue = Color(0xFF456EFF)
-    val cyan = Color(0xFF35D7C6)
-    val success = Color(0xFF51DDAF)
-    val warning = Color(0xFFFFC55C)
-    val danger = Color(0xFFFF6484)
+    val background: Color
+        @Composable get() = if (isDark) Color(0xFF0A0F12) else Color(0xFFF3F6F0)
+    val backgroundRaised: Color
+        @Composable get() = if (isDark) Color(0xFF11191E) else Color(0xFFFFFFFF)
+    val surface: Color
+        @Composable get() = if (isDark) Color(0xFF11191E) else Color(0xFFFFFFFF)
+    val surfaceRaised: Color
+        @Composable get() = if (isDark) Color(0xFF172229) else Color(0xFFFAFCF8)
+    val surfaceHighest: Color
+        @Composable get() = if (isDark) Color(0xFF202E36) else Color(0xFFEDF2E9)
+    val border: Color
+        @Composable get() = if (isDark) Color(0xFF29363B) else Color(0xFFD8E2D4)
 
-    val textPrimary = Color(0xFFF5F6FF)
-    val textSecondary = Color(0xFFB6C2DE)
-    val textMuted = Color(0xFF8393B7)
+    val accent = Color(0xFFB9E653)
+    val accentBright: Color
+        @Composable get() = if (isDark) Color(0xFFD1F47A) else Color(0xFF55751C)
+    val accentBlue = Color(0xFF56AFCF)
+    val cyan = Color(0xFF67C8D5)
+    val rose = Color(0xFFE9828E)
+    val gold = Color(0xFFD7AE4A)
+    val success = Color(0xFF52AD78)
+    val warning = Color(0xFFB87512)
+    val danger = Color(0xFFCA4651)
 
-    val accentGradient = Brush.horizontalGradient(listOf(accentBlue, accent, accentBright))
-    val heroGradient = Brush.verticalGradient(
-        listOf(Color.Transparent, background.copy(alpha = 0.12f), background),
-    )
-    val cardGradient = Brush.linearGradient(listOf(surfaceRaised, surface))
+    val textPrimary: Color
+        @Composable get() = if (isDark) Color(0xFFF1F5EF) else Color(0xFF202A22)
+    val textSecondary: Color
+        @Composable get() = if (isDark) Color(0xFFBDC9C2) else Color(0xFF526052)
+    val textMuted: Color
+        @Composable get() = if (isDark) Color(0xFF91A099) else Color(0xFF748174)
+
+    val accentGradient: Brush
+        @Composable get() = Brush.horizontalGradient(listOf(Color(0xFF9FCB3E), Color(0xFFD0F47A)))
+    val heroGradient: Brush
+        @Composable get() = Brush.verticalGradient(
+            listOf(Color.Transparent, background.copy(alpha = 0.16f), background),
+        )
+    val cardGradient: Brush
+        @Composable get() = Brush.linearGradient(listOf(surfaceRaised, surface))
 
     val cardShape = RoundedCornerShape(20.dp)
     val compactCardShape = RoundedCornerShape(16.dp)

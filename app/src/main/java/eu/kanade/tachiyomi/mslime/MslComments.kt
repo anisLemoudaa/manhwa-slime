@@ -3,6 +3,7 @@
 package eu.kanade.tachiyomi.mslime
 
 import android.content.Context
+import android.os.NetworkOnMainThreadException
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
@@ -23,14 +24,17 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -55,17 +59,23 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import cafe.adriel.voyager.navigator.LocalNavigator
+import cafe.adriel.voyager.navigator.currentOrThrow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.net.URL
 
 data class MslComment(
     val id: String,
+    val parentId: String?,
     val userId: String,
     val name: String,
     val body: String,
@@ -85,6 +95,50 @@ object MslRank {
     private val mins = listOf(0, 50, 150, 350, 700, 1200, 2000, 3500, 5500)
     fun of(read: Int): String = names[mins.indexOfLast { read >= it }.coerceAtLeast(0)]
     fun level(read: Int): Int = read / 25 + 1
+    fun nextRankThreshold(rankXp: Int): Int? = mins.firstOrNull { it > rankXp }
+
+    private fun pendingRewards(context: Context) =
+        context.getSharedPreferences(
+            "msl_pending_rank_rewards_${MslSupabase.uid(context).ifBlank { "anonymous" }}",
+            Context.MODE_PRIVATE,
+        )
+
+    private fun queueChapterReward(context: Context, chapterKey: String) {
+        val prefs = pendingRewards(context)
+        val pending = prefs.getStringSet("chapter_keys", emptySet()).orEmpty().toMutableSet()
+        pending += chapterKey
+        prefs.edit().putStringSet("chapter_keys", pending).apply()
+    }
+
+    private fun postChapterReward(context: Context, chapterKey: String): Boolean = runCatching {
+        val token = MslSupabase.token(context) ?: return false
+        val body = JSONObject().put("p_chapter_key", chapterKey).toString()
+        val response = MslSupabase.call("POST", "/rest/v1/rpc/award_rank_xp_for_chapter", body, token)
+        if (response.first !in 200..299) return false
+        val result = JSONObject(response.second)
+        result.optBoolean("ok") || result.optBoolean("already_rewarded")
+    }.getOrDefault(false)
+
+    fun awardCompletedChapter(context: Context, chapterKey: String): Boolean {
+        val awarded = postChapterReward(context, chapterKey)
+        if (!awarded) {
+            queueChapterReward(context, chapterKey)
+        } else {
+            syncPendingChapterRewards(context)
+        }
+        return awarded
+    }
+
+    fun syncPendingChapterRewards(context: Context) {
+        val prefs = pendingRewards(context)
+        val pending = prefs.getStringSet("chapter_keys", emptySet()).orEmpty().toSet()
+        for (chapterKey in pending) {
+            if (!postChapterReward(context, chapterKey)) break
+            val current = prefs.getStringSet("chapter_keys", emptySet()).orEmpty().toMutableSet()
+            current.remove(chapterKey)
+            prefs.edit().putStringSet("chapter_keys", current).apply()
+        }
+    }
 }
 
 object MslSupabase {
@@ -95,23 +149,61 @@ object MslSupabase {
     fun titleKey(title: String): String =
         title.lowercase().replace(Regex("[^\\p{L}\\p{Nd}]+"), " ").trim().take(200)
 
-    internal fun call(method: String, path: String, body: String?, token: String?, prefer: String? = null): Pair<Int, String> {
-        val c = URL(BASE + path).openConnection() as HttpURLConnection
-        c.requestMethod = method
-        c.connectTimeout = 15000
-        c.readTimeout = 20000
-        c.setRequestProperty("apikey", KEY)
-        c.setRequestProperty("content-type", "application/json")
-        if (token != null) c.setRequestProperty("Authorization", "Bearer $token")
-        if (prefer != null) c.setRequestProperty("Prefer", prefer)
-        if (body != null) {
-            c.doOutput = true
-            c.outputStream.use { it.write(body.toByteArray()) }
+    /**
+     * Executes a Supabase request without allowing ordinary network loss to escape into UI coroutines.
+     * A transport failure is represented by status 0 (not an HTTP status); callers must treat it as
+     * an unsuccessful request and keep their last locally available state.
+     */
+    fun call(
+        method: String,
+        path: String,
+        body: String?,
+        token: String?,
+        prefer: String? = null,
+        readTimeoutMillis: Int = 15_000,
+    ): Pair<Int, String> {
+        var connection: HttpURLConnection? = null
+        return try {
+            val request = URL(BASE + path).openConnection() as HttpURLConnection
+            connection = request
+            request.requestMethod = method
+            request.connectTimeout = 10_000
+            request.readTimeout = readTimeoutMillis.coerceIn(1_000, 120_000)
+            request.useCaches = false
+            request.setRequestProperty("Accept", "application/json")
+            request.setRequestProperty("apikey", KEY)
+            request.setRequestProperty("content-type", "application/json; charset=utf-8")
+            if (token != null) request.setRequestProperty("Authorization", "Bearer $token")
+            if (prefer != null) request.setRequestProperty("Prefer", prefer)
+            if (body != null) {
+                request.doOutput = true
+                request.outputStream.use { output ->
+                    output.write(body.toByteArray(Charsets.UTF_8))
+                }
+            }
+            val code = request.responseCode
+            val stream = if (code in 200..299) request.inputStream else request.errorStream
+            val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            code to text
+        } catch (failure: NetworkOnMainThreadException) {
+            val message = "تعذّر تنفيذ طلب الشبكة على خيط الواجهة. أعد المحاولة، وإذا تكرر الخطأ فأرسل تقرير المشكلة."
+            android.util.Log.e("MslSupabase", "Network request attempted on the main thread: $method $path", failure)
+            0 to JSONObject().put("code", "MAIN_THREAD_NETWORK_ERROR").put("message", message).toString()
+        } catch (failure: SecurityException) {
+            val message = "لا يملك التطبيق صلاحية الوصول إلى الشبكة."
+            android.util.Log.e("MslSupabase", "Network permission failure for $method $path", failure)
+            0 to JSONObject().put("code", "NETWORK_PERMISSION_ERROR").put("message", message).toString()
+        } catch (failure: IOException) {
+            val message = when (failure) {
+                is UnknownHostException -> "لا يوجد اتصال صالح بالخادم. تحقق من الإنترنت أو DNS ثم أعد المحاولة."
+                is SocketTimeoutException -> "انتهت مهلة الاتصال بالخادم. تحقق من الشبكة ثم أعد المحاولة."
+                else -> "تعذّر الاتصال بالخادم. تحقق من الإنترنت ثم أعد المحاولة."
+            }
+            android.util.Log.w("MslSupabase", "Supabase transport failure for $method $path", failure)
+            0 to JSONObject().put("code", "NETWORK_ERROR").put("message", message).toString()
+        } finally {
+            connection?.disconnect()
         }
-        val code = c.responseCode
-        val stream = if (code in 200..299) c.inputStream else c.errorStream
-        val text = stream?.bufferedReader()?.readText() ?: ""
-        return code to text
     }
 
     private fun sp(ctx: Context) = ctx.getSharedPreferences("msl_auth", Context.MODE_PRIVATE)
@@ -146,17 +238,33 @@ object MslSupabase {
                     JSONObject().put("refresh_token", refresh).toString(),
                     null,
                 )
-            if (r.first in 200..299) return saveSession(ctx, JSONObject(r.second))
+            if (r.first in 200..299) {
+                return runCatching { saveSession(ctx, JSONObject(r.second)) }.getOrNull()
+            }
+            // Never replace an existing identity with a new anonymous user after refresh failure.
+            // Preserve the stored credentials so the owner can explicitly restore the old account.
+            android.util.Log.w("MslSupabase", "Session refresh failed (HTTP ${r.first}); preserving identity")
+            return null
+        }
+        // An expired access token without a refresh token is still an existing session.
+        // Only a fresh installation with no stored session keys may create a guest account.
+        val hasPreviousSession =
+            !access.isNullOrEmpty() ||
+                !p.getString("uid", null).isNullOrEmpty() ||
+                !p.getString("email", null).isNullOrEmpty()
+        if (hasPreviousSession) {
+            android.util.Log.w("MslSupabase", "Expired session has no refresh token; preserving identity")
+            return null
         }
         val s = call("POST", "/auth/v1/signup", "{\"data\":{}}", null)
-        return if (s.first in 200..299) saveSession(ctx, JSONObject(s.second)) else null
+        return if (s.first in 200..299) runCatching { saveSession(ctx, JSONObject(s.second)) }.getOrNull() else null
     }
 
     fun list(key: String, sort: Int): List<MslComment>? {
         return try {
             val r = call(
                 "POST",
-                "/rest/v1/rpc/list_comments_with_vip",
+                "/rest/v1/rpc/list_comments_with_replies",
                 JSONObject().put("p_title_key", key).put("p_sort", sort).toString(),
                 null,
             )
@@ -166,6 +274,7 @@ object MslSupabase {
                 val o = a.getJSONObject(it)
                 MslComment(
                     id = o.getString("id"),
+                    parentId = if (o.isNull("parent_id")) null else o.optString("parent_id").takeIf { it.isNotBlank() },
                     userId = o.getString("user_id"),
                     name = o.getString("author_name"),
                     body = o.getString("body"),
@@ -220,6 +329,7 @@ object MslSupabase {
         level: Int,
         rank: String,
         avatar: String,
+        parentId: String? = null,
     ): String? {
         return try {
             val tok = token(ctx) ?: return "تعذّر إنشاء الجلسة المجهولة (فعّل Anonymous sign-ins)"
@@ -231,6 +341,7 @@ object MslSupabase {
                 .put("level", level)
                 .put("rank", rank)
             if (avatar.startsWith("https://lh3.googleusercontent.com/")) j.put("author_avatar", avatar)
+            if (parentId != null) j.put("parent_id", parentId)
             val r = call("POST", "/rest/v1/comments", j.toString(), tok, "return=minimal")
             when {
                 r.first in 200..299 -> null
@@ -258,7 +369,7 @@ object MslSupabase {
                     "resolution=merge-duplicates,return=minimal",
                 )
             }
-            if (r.first in 200..299) null else "تعذّر التصويت (${r.first})"
+            if (r.first in 200..299) null else if (r.first == 0) "لا يوجد اتصال بالخادم. لم يُسجّل التصويت؛ أعد المحاولة عند عودة الاتصال." else "تعذّر التصويت (HTTP ${r.first})"
         } catch (e: Exception) {
             "تعذّر الاتصال بالإنترنت"
         }
@@ -273,11 +384,14 @@ object MslSupabase {
         }
     }
 
-    fun report(ctx: Context, id: String): Boolean {
+    fun report(ctx: Context, id: String, reason: String, description: String): Boolean {
         return try {
             val tok = token(ctx) ?: return false
-            val j = JSONObject().put("comment_id", id).put("reason", "abuse")
-            call("POST", "/rest/v1/reports", j.toString(), tok, "return=minimal").first in 200..299
+            val j = JSONObject().put(
+                "p_comment_id",
+                id,
+            ).put("p_reason", reason).put("p_description", description.take(1000))
+            call("POST", "/rest/v1/rpc/create_comment_report", j.toString(), tok).first in 200..299
         } catch (e: Exception) {
             false
         }
@@ -289,15 +403,20 @@ object MslImages {
 
     fun load(url: String): Bitmap? {
         cache.get(url)?.let { return it }
+        var connection: HttpURLConnection? = null
         return try {
             val c = URL(url).openConnection() as HttpURLConnection
-            c.connectTimeout = 10000
-            c.readTimeout = 15000
+            connection = c
+            c.connectTimeout = 8000
+            c.readTimeout = 12000
+            c.instanceFollowRedirects = true
             val b = c.inputStream.use { BitmapFactory.decodeStream(it) }
             if (b != null) cache.put(url, b)
             b
         } catch (e: Exception) {
             null
+        } finally {
+            connection?.disconnect()
         }
     }
 }
@@ -330,7 +449,7 @@ private fun rankColor(r: String): Color = when (r) {
     "D" -> Color(0xFF43A047)
     "C" -> Color(0xFF26A69A)
     "B" -> Color(0xFF2DB8FD)
-    "A" -> Color(0xFF9C6BFF)
+    "A" -> Color(0xFFB9E653)
     "S" -> Color(0xFFFFB300)
     "SS" -> Color(0xFFFF7043)
     else -> Color(0xFFFF4D6D)
@@ -371,7 +490,7 @@ private fun MslAvatar(url: String, name: String, size: Dp, mine: Boolean) {
             }
         }
     }
-    val palette = listOf(0xFF2DB8FD, 0xFF9C6BFF, 0xFF26A69A, 0xFFFFB300, 0xFFFF7043, 0xFFFF4D6D)
+    val palette = listOf(0xFF2DB8FD, 0xFFB9E653, 0xFF26A69A, 0xFFFFB300, 0xFFFF7043, 0xFFFF4D6D)
     val bg = Color(palette[(name.hashCode() and 0x7fffffff) % palette.size])
     val b = bmp
     Box(
@@ -409,9 +528,12 @@ private fun CommentMenu(mine: Boolean, onAction: () -> Unit) {
 }
 
 @Composable
-fun MslCommentsDialog(title: String, onDismiss: () -> Unit) {
+fun MslCommentsDialog(title: String, onDismiss: () -> Unit, discussionKey: String? = null) {
     val ctx = LocalContext.current
-    val key = remember(title) { MslSupabase.titleKey(title) }
+    val navigator = LocalNavigator.currentOrThrow
+    val key = remember(title, discussionKey) {
+        discussionKey?.takeIf(String::isNotBlank)?.take(200) ?: MslSupabase.titleKey(title)
+    }
     val scope = rememberCoroutineScope()
     var items by remember { mutableStateOf<List<MslComment>?>(null) }
     var votes by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
@@ -420,14 +542,20 @@ fun MslCommentsDialog(title: String, onDismiss: () -> Unit) {
     var refresh by remember { mutableIntStateOf(0) }
     var sort by remember { mutableIntStateOf(0) }
     var text by remember { mutableStateOf("") }
+    var replyTo by remember { mutableStateOf<MslComment?>(null) }
     var spoiler by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf("") }
+    var pendingReport by remember { mutableStateOf<MslComment?>(null) }
+    var reportReason by remember { mutableStateOf("abuse") }
+    var reportDescription by remember { mutableStateOf("") }
+    var reportFailure by remember { mutableStateOf("") }
+    var reporting by remember { mutableStateOf(false) }
 
     val auth = ctx.getSharedPreferences("msl_auth", Context.MODE_PRIVATE)
     val prof = ctx.getSharedPreferences("msl_profile", Context.MODE_PRIVATE)
     val signedIn = !auth.getString("email", "").isNullOrEmpty()
     val myPicture = if (signedIn) auth.getString("picture", "") ?: "" else ""
-    val myName = prof.getString("name", "قارئ السلايم") ?: "قارئ السلايم"
+    val myName = prof.getString("name", "")?.takeIf { it.isNotBlank() } ?: ""
     val me = MslSupabase.uid(ctx)
 
     LaunchedEffect(refresh, sort) {
@@ -506,6 +634,23 @@ fun MslCommentsDialog(title: String, onDismiss: () -> Unit) {
                     }
                 }
                 Spacer(modifier = Modifier.height(12.dp))
+                replyTo?.let { target ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Tx("الرد على ${target.name}", 13.sp, FontWeight.Bold, MslDesignTokens.accentBright, 1)
+                        Spacer(modifier = Modifier.weight(1f))
+                        Tx(
+                            "إلغاء",
+                            13.sp,
+                            FontWeight.Normal,
+                            MaterialTheme.colorScheme.error,
+                            1,
+                            Modifier.clickable { replyTo = null },
+                        )
+                    }
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     MslAvatar(myPicture, myName, 40.dp, true)
                     Spacer(modifier = Modifier.width(10.dp))
@@ -531,7 +676,7 @@ fun MslCommentsDialog(title: String, onDismiss: () -> Unit) {
                         modifier = Modifier.clickable { spoiler = !spoiler },
                     ) {
                         Tx(
-                            "🔥 حرق",
+                            "حرق",
                             14.sp,
                             FontWeight.Bold,
                             Color.Unspecified,
@@ -544,10 +689,13 @@ fun MslCommentsDialog(title: String, onDismiss: () -> Unit) {
                         shape = RoundedCornerShape(24.dp),
                         onClick = {
                             val body = text.trim()
-                            if (body.isNotEmpty()) {
+                            if (myName.isBlank()) {
+                                msg = "أضف اسمًا ظاهرًا إلى ملفك الشخصي قبل نشر التعليق."
+                            } else if (body.isNotEmpty()) {
                                 val read = prof.getInt("read", 0)
                                 scope.launch {
                                     val err = withContext(Dispatchers.IO) {
+                                        val serverRank = MslCloudSync.profile(ctx)?.rank ?: MslRank.of(read)
                                         MslSupabase.post(
                                             ctx,
                                             key,
@@ -555,13 +703,15 @@ fun MslCommentsDialog(title: String, onDismiss: () -> Unit) {
                                             body,
                                             spoiler,
                                             MslRank.level(read),
-                                            MslRank.of(read),
+                                            serverRank,
                                             myPicture,
+                                            parentId = replyTo?.id,
                                         )
                                     }
                                     if (err == null) {
                                         text = ""
                                         spoiler = false
+                                        replyTo = null
                                         msg = ""
                                         refresh++
                                     } else {
@@ -585,9 +735,23 @@ fun MslCommentsDialog(title: String, onDismiss: () -> Unit) {
                                 val mine = c.userId == me
                                 val my = votes[c.id] ?: 0
                                 val hidden = c.spoiler && !revealed.contains(c.id)
-                                Column(modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(
+                                            start = if (c.parentId == null) 0.dp else 36.dp,
+                                            top = 10.dp,
+                                            bottom = 10.dp,
+                                        ),
+                                ) {
                                     Row(verticalAlignment = Alignment.Top) {
-                                        MslAvatar(c.avatar, c.name, 44.dp, mine)
+                                        Box(
+                                            modifier = Modifier.clickable {
+                                                navigator.push(MslSocialProfileScreen(c.userId))
+                                            },
+                                        ) {
+                                            MslAvatar(c.avatar, c.name, 44.dp, mine)
+                                        }
                                         Spacer(modifier = Modifier.width(10.dp))
                                         Column(modifier = Modifier.weight(1f)) {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -597,7 +761,9 @@ fun MslCommentsDialog(title: String, onDismiss: () -> Unit) {
                                                     FontWeight.Bold,
                                                     Color.Unspecified,
                                                     1,
-                                                    Modifier.weight(1f, fill = false),
+                                                    Modifier.weight(1f, fill = false).clickable {
+                                                        navigator.push(MslSocialProfileScreen(c.userId))
+                                                    },
                                                 )
                                                 Spacer(modifier = Modifier.width(8.dp))
                                                 Surface(
@@ -623,18 +789,18 @@ fun MslCommentsDialog(title: String, onDismiss: () -> Unit) {
                                                 )
                                                 Spacer(modifier = Modifier.weight(1f))
                                                 CommentMenu(mine) {
-                                                    scope.launch {
-                                                        withContext(Dispatchers.IO) {
-                                                            if (mine) {
-                                                                MslSupabase.delete(
-                                                                    ctx,
-                                                                    c.id,
-                                                                )
-                                                            } else {
-                                                                MslSupabase.report(ctx, c.id)
+                                                    if (mine) {
+                                                        scope.launch {
+                                                            withContext(Dispatchers.IO) {
+                                                                MslSupabase.delete(ctx, c.id)
                                                             }
+                                                            refresh++
                                                         }
-                                                        refresh++
+                                                    } else {
+                                                        pendingReport = c
+                                                        reportReason = "abuse"
+                                                        reportDescription = ""
+                                                        reportFailure = ""
                                                     }
                                                 }
                                             }
@@ -642,13 +808,33 @@ fun MslCommentsDialog(title: String, onDismiss: () -> Unit) {
                                             if (c.isVip || c.isPinned) {
                                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                                     if (c.isVip) {
-                                                        Surface(shape = RoundedCornerShape(50), color = Color(0xFFFFC857).copy(alpha = 0.18f)) {
-                                                            Tx("👑 VIP", 11.sp, FontWeight.Bold, Color(0xFFFFC857), 1, Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
+                                                        Surface(
+                                                            shape = RoundedCornerShape(50),
+                                                            color = Color(0xFFFFC857).copy(alpha = 0.18f),
+                                                        ) {
+                                                            Tx(
+                                                                "VIP",
+                                                                11.sp,
+                                                                FontWeight.Bold,
+                                                                Color(0xFFFFC857),
+                                                                1,
+                                                                Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                                            )
                                                         }
                                                     }
                                                     if (c.isPinned) {
-                                                        Surface(shape = RoundedCornerShape(50), color = Color(0xFF9C6BFF).copy(alpha = 0.18f)) {
-                                                            Tx("مثبّت في الأعلى", 11.sp, FontWeight.Bold, Color(0xFFB79BFF), 1, Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
+                                                        Surface(
+                                                            shape = RoundedCornerShape(50),
+                                                            color = MslDesignTokens.accent.copy(alpha = 0.18f),
+                                                        ) {
+                                                            Tx(
+                                                                "مثبّت في الأعلى",
+                                                                11.sp,
+                                                                FontWeight.Bold,
+                                                                MslDesignTokens.accentBright,
+                                                                1,
+                                                                Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                                            )
                                                         }
                                                     }
                                                 }
@@ -664,7 +850,7 @@ fun MslCommentsDialog(title: String, onDismiss: () -> Unit) {
                                                     },
                                                 ) {
                                                     Tx(
-                                                        "🔥 هذا التعليق يحتوي حرقاً — اضغط لإظهاره",
+                                                        "هذا التعليق يحتوي حرقاً — اضغط لإظهاره",
                                                         13.sp,
                                                         FontWeight.Bold,
                                                         Color.Unspecified,
@@ -679,38 +865,43 @@ fun MslCommentsDialog(title: String, onDismiss: () -> Unit) {
                                                 modifier = Modifier.padding(top = 6.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
                                             ) {
+                                                Row(
+                                                    modifier = Modifier.clickable { vote(c, 1) }.padding(end = 24.dp, top = 6.dp, bottom = 6.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                ) {
+                                                    MslSvgIcon(
+                                                        MslSvgIcons.Favorite,
+                                                        null,
+                                                        tint = if (my == 1) Color(0xFFFF4D6D) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                                                        modifier = Modifier.size(15.dp),
+                                                    )
+                                                    Tx(
+                                                        c.likes.toString(),
+                                                        14.sp,
+                                                        if (my == 1) FontWeight.Bold else FontWeight.Normal,
+                                                        if (my == 1) Color(0xFFFF4D6D) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                                                    )
+                                                }
                                                 Tx(
-                                                    "♥ ${c.likes}",
-                                                    14.sp,
-                                                    if (my == 1) FontWeight.Bold else FontWeight.Normal,
-                                                    if (my ==
-                                                        1
-                                                    ) {
-                                                        Color(0xFFFF4D6D)
-                                                    } else {
-                                                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                                                    },
-                                                    1,
-                                                    Modifier.clickable {
-                                                        vote(c, 1)
-                                                    }.padding(end = 24.dp, top = 6.dp, bottom = 6.dp),
-                                                )
-                                                Tx(
-                                                    "👎 ${c.dislikes}",
+                                                    "عدم إعجاب ${c.dislikes}",
                                                     14.sp,
                                                     if (my == -1) FontWeight.Bold else FontWeight.Normal,
-                                                    if (my ==
-                                                        -1
-                                                    ) {
-                                                        Color(0xFFFFB300)
-                                                    } else {
-                                                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                                                    },
+                                                    if (my == -1) Color(0xFFFFB300) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                                                     1,
-                                                    Modifier.clickable {
-                                                        vote(c, -1)
-                                                    }.padding(top = 6.dp, bottom = 6.dp),
+                                                    Modifier.clickable { vote(c, -1) }.padding(top = 6.dp, bottom = 6.dp),
                                                 )
+                                                if (c.parentId == null) {
+                                                    Tx(
+                                                        "رد",
+                                                        13.sp,
+                                                        FontWeight.Bold,
+                                                        MslDesignTokens.accentBright,
+                                                        1,
+                                                        Modifier.clickable { replyTo = c }
+                                                            .padding(start = 18.dp, top = 6.dp, bottom = 6.dp),
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -727,5 +918,65 @@ fun MslCommentsDialog(title: String, onDismiss: () -> Unit) {
                 }
             }
         }
+    }
+    pendingReport?.let { target ->
+        val reasons = listOf(
+            "إساءة أو سب" to "abuse",
+            "محتوى غير مناسب" to "inappropriate",
+            "تنمر أو تمييز" to "bullying",
+            "سبام" to "spam",
+            "رابط ضار" to "malicious_link",
+            "حرق متعمد" to "spoiler",
+            "سبب آخر" to "other",
+        )
+        AlertDialog(
+            onDismissRequest = { if (!reporting) pendingReport = null },
+            title = { Text("إبلاغ عن تعليق") },
+            text = {
+                Column {
+                    reasons.forEach { (label, value) ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().clickable(enabled = !reporting) { reportReason = value },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = reportReason == value, onClick = {
+                                reportReason = value
+                            }, enabled = !reporting)
+                            Text(label)
+                        }
+                    }
+                    OutlinedTextField(
+                        value = reportDescription,
+                        onValueChange = { reportDescription = it.take(1000) },
+                        label = { Text("تفاصيل إضافية (اختياري)") },
+                        enabled = !reporting,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (reportFailure.isNotBlank()) Text(reportFailure, color = MaterialTheme.colorScheme.error)
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !reporting,
+                    onClick = {
+                        reporting = true
+                        scope.launch {
+                            val ok = withContext(Dispatchers.IO) {
+                                MslSupabase.report(ctx, target.id, reportReason, reportDescription)
+                            }
+                            reporting = false
+                            if (ok) {
+                                pendingReport = null
+                                msg = "تم إرسال البلاغ للمراجعة."
+                                refresh++
+                            } else {
+                                reportFailure = "تعذّر إرسال البلاغ أو سبق الإبلاغ عن هذا التعليق."
+                            }
+                        }
+                    },
+                ) { Text(if (reporting) "جارٍ الإرسال…" else "إرسال البلاغ") }
+            },
+            dismissButton = { TextButton(onClick = { if (!reporting) pendingReport = null }) { Text("إلغاء") } },
+        )
     }
 }

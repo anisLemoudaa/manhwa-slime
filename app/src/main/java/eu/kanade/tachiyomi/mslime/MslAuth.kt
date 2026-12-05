@@ -38,6 +38,20 @@ object MslAuth {
         }
     }
 
+    private fun friendlyAuthError(raw: String): String {
+        val normalized = raw.lowercase()
+        return when {
+            normalized.contains("identity is already linked to another user") ||
+                normalized.contains("identity_already_exists") ->
+                "حساب Google هذا مرتبط بالفعل بحسابك السابق. اختر «تسجيل الدخول بحساب موجود» بدلاً من «ربط حساب ضيف». لم يتم دمج الحسابات أو نقل بياناتها."
+            normalized.contains("access_denied") || normalized.contains("user_cancelled") ->
+                "تم إلغاء تسجيل الدخول. يمكنك المحاولة مرة أخرى."
+            normalized.contains("network") || normalized.contains("timeout") ->
+                "تعذّر الاتصال أثناء تسجيل الدخول. تحقق من الإنترنت ثم أعد المحاولة."
+            else -> raw.take(220)
+        }
+    }
+
     /** يعالج الرابط الراجع من المتصفح. يعيد null عند النجاح أو رسالة الخطأ. */
     fun handleRedirect(ctx: Context, uri: Uri): String? {
         val raw = uri.encodedFragment ?: uri.encodedQuery ?: return "رابط غير صالح"
@@ -48,8 +62,8 @@ object MslAuth {
                 map[URLDecoder.decode(kv.substring(0, i), "UTF-8")] = URLDecoder.decode(kv.substring(i + 1), "UTF-8")
             }
         }
-        val error = map["error_description"]
-        if (error != null) return error
+        val error = map["error_description"] ?: map["error"]
+        if (error != null) return friendlyAuthError(error)
         val access = map["access_token"] ?: return "لم يصل رمز الدخول"
         val p = payload(access)
         val exp = System.currentTimeMillis() / 1000 + (map["expires_in"]?.toLongOrNull() ?: 3600L)
@@ -86,27 +100,44 @@ object MslAuth {
                 if (link) {
                     val tok = MslSupabase.token(ctx)
                     if (tok == null) {
-                        err = "تعذّر إنشاء الجلسة المجهولة"
+                        err = "تعذّر تجديد جلسة الضيف الحالية. لا تربط هوية جديدة الآن؛ استخدم «لدي حساب سابق» لتسجيل الدخول إلى حساب Google القديم. لم يتم حذف الحساب أو استبداله."
                     } else {
                         val c = URL(
                             "$BASE/auth/v1/user/identities/authorize?provider=google&redirect_to=$redirect&skip_http_redirect=true",
                         )
                             .openConnection() as HttpURLConnection
-                        c.connectTimeout = 15000
-                        c.readTimeout = 20000
-                        c.setRequestProperty("apikey", KEY)
-                        c.setRequestProperty("Authorization", "Bearer $tok")
-                        val code = c.responseCode
-                        val body =
-                            (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.readText() ?: ""
-                        if (code in 200..299) {
-                            url = JSONObject(body).optString("url")
-                        } else {
-                            err = "تعذّر بدء الربط ($code): " + body.take(120)
+                        try {
+                            c.connectTimeout = 10_000
+                            c.readTimeout = 15_000
+                            c.setRequestProperty("Accept", "application/json")
+                            c.setRequestProperty("apikey", KEY)
+                            c.setRequestProperty("Authorization", "Bearer $tok")
+                            val code = c.responseCode
+                            val body =
+                                (if (code in 200..299) c.inputStream else c.errorStream)
+                                    ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                            if (code in 200..299) {
+                                url = JSONObject(body).optString("url")
+                            } else {
+                                err = if (code == 0) {
+                                    "لا يوجد اتصال بالإنترنت"
+                                } else {
+                                    friendlyAuthError(body).let { message ->
+                                        if (message == body.take(220)) "تعذّر بدء الربط ($code): ${body.take(120)}" else message
+                                    }
+                                }
+                            }
+                        } finally {
+                            c.disconnect()
                         }
                     }
                 } else {
-                    url = "$BASE/auth/v1/authorize?provider=google&redirect_to=$redirect"
+                    url = buildString {
+                        append("$BASE/auth/v1/authorize?provider=google&redirect_to=$redirect")
+                        append("&prompt=select_account")
+                        append("&apikey=")
+                        append(URLEncoder.encode(KEY, "UTF-8"))
+                    }
                 }
             } catch (e: Exception) {
                 err = "تعذّر الاتصال بالإنترنت"

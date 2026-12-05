@@ -61,19 +61,30 @@ fun MslFirstLoginDialog() {
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("احفظ المفضلة والعملات والمستوى والصور والتعليقات في حسابك، حتى تبقى بعد إعادة تثبيت التطبيق.")
-                Button(
-                    onClick = { finishLoginPrompt(ctx); visible = false; MslAuth.startGoogle(ctx, true) },
-                    modifier = Modifier.fillMaxWidth(),
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MslDesignTokens.surfaceRaised),
                 ) {
-                    Icon(MaterialSymbols.Rounded.Person, null)
-                    Text("  تسجيل الدخول بـ Google")
+                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(MaterialSymbols.Rounded.VolunteerActivism, null, tint = MslDesignTokens.accentBright, modifier = Modifier.size(20.dp))
+                            Text("طريقة الحصول على العملات", color = MslDesignTokens.accentBright, fontWeight = FontWeight.Bold)
+                        }
+                        Text("الطريقة المتاحة للحصول على العملات هي مشاهدة إعلانات المكافأة؛ تُضاف العملات بعد تأكيد الخادم.", color = MslDesignTokens.textSecondary, style = MaterialTheme.typography.bodySmall)
+                    }
                 }
-                OutlinedButton(
+                Button(
                     onClick = { finishLoginPrompt(ctx); visible = false; MslAuth.startGoogle(ctx, false) },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
+                    Icon(MaterialSymbols.Rounded.Person, null)
+                    Text("  تسجيل الدخول بحساب Google موجود")
+                }
+                OutlinedButton(
+                    onClick = { finishLoginPrompt(ctx); visible = false; MslAuth.startGoogle(ctx, true) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
                     Icon(MaterialSymbols.Rounded.VolunteerActivism, null)
-                    Text("  لدي حساب بالفعل")
+                    Text("  ربط Google بحساب ضيف")
                 }
                 TextButton(
                     onClick = { finishLoginPrompt(ctx); visible = false },
@@ -123,15 +134,15 @@ fun MslAccountCard() {
             } else {
                 Text("حساب ضيف", fontWeight = FontWeight.Bold, color = MslDesignTokens.textPrimary)
                 Text("اربط Google لحفظ تقدمك ومفضلاتك بعد حذف التطبيق.", color = MslDesignTokens.textSecondary)
-                Button(onClick = { MslAuth.startGoogle(ctx, true) }, modifier = Modifier.fillMaxWidth()) {
+                Button(onClick = { MslAuth.startGoogle(ctx, false) }, modifier = Modifier.fillMaxWidth()) {
                     Icon(MaterialSymbols.Rounded.Person, null)
-                    Text("  ربط حساب Google")
+                    Text("  تسجيل الدخول بحساب Google موجود")
                 }
-                OutlinedButton(onClick = { MslAuth.startGoogle(ctx, false) }, modifier = Modifier.fillMaxWidth()) {
-                    Text("لدي حساب سابق")
+                OutlinedButton(onClick = { MslAuth.startGoogle(ctx, true) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("ربط Google بحساب الضيف الحالي")
                 }
             }
-            if (MslAds.privacyOptionsRequired) {
+            if (MslAds.privacyOptionsAvailable) {
                 TextButton(onClick = { ctx.findActivity()?.let(MslAds::showPrivacyOptions) }) {
                     Icon(MaterialSymbols.Rounded.Settings, null)
                     Text("  خيارات الخصوصية والإعلانات")

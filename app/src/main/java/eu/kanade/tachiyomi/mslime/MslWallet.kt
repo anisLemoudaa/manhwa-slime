@@ -4,8 +4,11 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,6 +32,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -47,7 +52,7 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import java.util.UUID
 
-/** Client calls only user-scoped RPCs. Granting ad or purchase coins is server-only. */
+/** Client calls user-scoped RPCs. Coin credits are issued only by the signed ad-reward server callback. */
 object MslWallet {
     private val _balance = MutableStateFlow<Int?>(null)
     val balance = _balance.asStateFlow()
@@ -260,32 +265,17 @@ object MslWallet {
         return response.first in 200..299 && response.second.trim().equals("true", ignoreCase = true)
     }
 
-    fun verifyPlayPurchase(context: Context, productId: String, purchaseToken: String): Int? {
-        val token = MslSupabase.token(context) ?: return null
-        val response = MslSupabase.call(
-            "POST",
-            "/functions/v1/verify-play-purchase",
-            JSONObject()
-                .put("productId", productId)
-                .put("purchaseToken", purchaseToken)
-                .toString(),
-            token,
-        )
-        if (response.first !in 200..299) return null
-        val balance = runCatching { JSONObject(response.second).optInt("balance", -1).takeIf { it >= 0 } }.getOrNull()
-        if (balance != null) _balance.value = balance
-        return balance
-    }
+
 }
 
 @Composable
-fun MslCoinWalletHeader() {
+fun MslCoinWalletHeader(openStoreInitially: Boolean = false) {
     if (!MslWallet.enabled) return
     val context = LocalContext.current
     val walletBalance by MslWallet.balance.collectAsState()
     var balance by remember { mutableStateOf<Int?>(null) }
     var balanceLoading by remember { mutableStateOf(true) }
-    var storeVisible by remember { mutableStateOf(false) }
+    var storeVisible by remember(openStoreInitially) { mutableStateOf(openStoreInitially) }
 
     LaunchedEffect(walletBalance) { balance = walletBalance }
 
@@ -299,32 +289,44 @@ fun MslCoinWalletHeader() {
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
         shape = MslDesignTokens.cardShape,
         colors = CardDefaults.cardColors(containerColor = MslDesignTokens.surface),
-        border = BorderStroke(1.dp, MslDesignTokens.border),
+        border = BorderStroke(1.dp, MslDesignTokens.accent.copy(alpha = 0.28f)),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().clickable {
-                storeVisible = true
-            }.padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .background(Brush.linearGradient(listOf(Color(0xFF1E3024), Color(0xFF14231F), Color(0xFF16222B))))
+                .clickable { storeVisible = true }
+                .padding(horizontal = 17.dp, vertical = 16.dp),
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    stringResource(MR.strings.coin_wallet_title),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MslDesignTokens.textSecondary,
-                )
-                Text(
-                    text = if (balanceLoading) "…" else balance?.let { "$it" } ?: "—",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MslDesignTokens.accentBright,
-                )
-            }
-            TextButton(
-                onClick = { storeVisible = true },
-                colors = ButtonDefaults.textButtonColors(contentColor = MslDesignTokens.accentBright),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(stringResource(MR.strings.coin_store_button))
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("رصيد العملات", style = MaterialTheme.typography.labelLarge, color = Color(0xFFBDC9C2))
+                    Text(
+                        text = if (balanceLoading) "…" else balance?.let { "$it" } ?: "—",
+                        style = MaterialTheme.typography.headlineLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MslDesignTokens.accentBright,
+                    )
+                    Text(
+                        "الحصول على العملات متاح حصراً عبر مشاهدة إعلانات المكافأة.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFFBDC9C2),
+                    )
+                }
+                Button(
+                    onClick = { storeVisible = true },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MslDesignTokens.accent,
+                        contentColor = Color(0xFF17200D),
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    Text("مشاهدة إعلان مكافأة", fontWeight = FontWeight.Bold)
+                }
             }
         }
     }
@@ -348,64 +350,37 @@ private fun MslCoinStoreDialog(
     val activity = remember(context) { context.findActivity() }
     val scope = rememberCoroutineScope()
     var balance by remember { mutableStateOf(initialBalance) }
-    var packs by remember { mutableStateOf<List<CoinPack>>(emptyList()) }
-    var message by remember { mutableStateOf(context.stringResource(MR.strings.coin_store_choose_method)) }
+    var message by remember { mutableStateOf("شاهد إعلانًا مكافئًا للحصول على 15 عملة بعد تأكيد الخادم.") }
     var busy by remember { mutableStateOf(false) }
     var rewardEarned by remember { mutableStateOf(false) }
     var vipActive by remember { mutableStateOf(MslVip.cachedActive(context)) }
-    val closeDialog = {
-        MslPlayBilling.clearCallbacks()
-        onDismiss()
-    }
 
     LaunchedEffect(activity) {
         balance = withContext(Dispatchers.IO) { MslWallet.refresh(context) }
         onBalanceChanged(balance)
         vipActive = withContext(Dispatchers.IO) { MslVip.refresh(context)?.active ?: MslVip.cachedActive(context) }
-        if (activity != null && BuildConfig.COIN_PLAY_PURCHASES_ENABLED) {
-            MslPlayBilling.loadProducts(
-                activity,
-                onProducts = { packs = it },
-                onStatus = { message = it },
-                onBalanceChanged = { updatedBalance ->
-                    balance = updatedBalance
-                    onBalanceChanged(updatedBalance)
-                },
-            )
-        } else if (!BuildConfig.COIN_PLAY_PURCHASES_ENABLED) {
-            message = "شراء العملات عبر Google Play غير متاح حتى تفعيل التحقق الخادمي للإيصالات."
-        }
     }
 
     AlertDialog(
-        onDismissRequest = closeDialog,
+        onDismissRequest = onDismiss,
         shape = MslDesignTokens.cardShape,
         containerColor = MslDesignTokens.surface,
         titleContentColor = MslDesignTokens.textPrimary,
         textContentColor = MslDesignTokens.textSecondary,
         title = {
-            Text(
-                stringResource(MR.strings.coin_store_title),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-            )
+            Text("الحصول على العملات", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Card(
                     shape = MslDesignTokens.compactCardShape,
                     colors = CardDefaults.cardColors(containerColor = MslDesignTokens.surfaceRaised),
                     border = BorderStroke(1.dp, MslDesignTokens.border),
                 ) {
-                    Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp)) {
+                        Text("رصيدك الحالي", style = MaterialTheme.typography.labelMedium, color = MslDesignTokens.textSecondary)
                         Text(
-                            stringResource(MR.strings.coin_wallet_title),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MslDesignTokens.textSecondary,
-                        )
-                        Text(
-                            balance?.let { context.stringResource(MR.strings.coin_balance_current, it) }
-                                ?: stringResource(MR.strings.coin_balance_unavailable),
+                            balance?.let { "$it عملة" } ?: "الرصيد غير متاح",
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                             color = MslDesignTokens.accentBright,
@@ -413,8 +388,8 @@ private fun MslCoinStoreDialog(
                     }
                 }
                 Text(
-                    if (vipActive) "عضوية VIP نشطة؛ لن تُعرض إعلانات المكافآت أثناء الاشتراك."
-                    else "أكمل إعلانًا مكافئًا واحدًا لتحصل على 15 عملة بعد تأكيد الخادم.",
+                    if (vipActive) "عضوية VIP نشطة؛ إعلانات المكافآت متوقفة أثناء الاشتراك."
+                    else "الطريقة الوحيدة للحصول على العملات هي مشاهدة الإعلانات المكافأة. أكمل الإعلان لتحصل على 15 عملة بعد تأكيد الخادم.",
                     color = MslDesignTokens.textPrimary,
                 )
                 Button(
@@ -427,9 +402,7 @@ private fun MslCoinStoreDialog(
                             val session = if (BuildConfig.DEBUG) {
                                 MslWallet.RewardSession(UUID.randomUUID().toString(), "debug-user")
                             } else {
-                                runCatching {
-                                    withContext(Dispatchers.IO) { MslWallet.beginReward(context) }
-                                }.getOrNull()
+                                runCatching { withContext(Dispatchers.IO) { MslWallet.beginReward(context) } }.getOrNull()
                             }
                             if (session == null) {
                                 message = context.stringResource(MR.strings.coin_reward_start_error)
@@ -438,12 +411,11 @@ private fun MslCoinStoreDialog(
                             }
                             MslAds.showRewardedWhenReady(
                                 host,
-                                session.userId,
                                 session.id,
                                 onRewardEarned = {
                                     rewardEarned = true
                                     if (BuildConfig.DEBUG) {
-                                        message = "تم إكمال إعلان الاختبار؛ لا تُمنح عملات في نسخة Debug."
+                                        message = "اكتمل إعلان الاختبار؛ لا تُمنح عملات في نسخة Debug."
                                         busy = false
                                         return@showRewardedWhenReady
                                     }
@@ -452,9 +424,7 @@ private fun MslCoinStoreDialog(
                                         for (attempt in 0 until 30) {
                                             delay(2000)
                                             val state = runCatching {
-                                                withContext(Dispatchers.IO) {
-                                                    MslWallet.rewardStatus(context, session.id)
-                                                }
+                                                withContext(Dispatchers.IO) { MslWallet.rewardStatus(context, session.id) }
                                             }.getOrNull()
                                             if (state == "credited") {
                                                 balance = withContext(Dispatchers.IO) { MslWallet.refresh(context) }
@@ -493,71 +463,17 @@ private fun MslCoinStoreDialog(
                         disabledContentColor = MslDesignTokens.textMuted,
                     ),
                 ) {
-                    Text(
-                        if (busy) {
-                            stringResource(
-                                MR.strings.coin_reward_checking,
-                            )
-                        } else {
-                            stringResource(MR.strings.coin_reward_watch)
-                        },
-                    )
+                    Text(if (busy) stringResource(MR.strings.coin_reward_checking) else stringResource(MR.strings.coin_reward_watch))
                 }
-                if (!vipActive) {
-                    Text(
-                        stringResource(MR.strings.coin_reward_unlimited),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MslDesignTokens.textMuted,
-                    )
-                }
-                Text(
-                    stringResource(MR.strings.coin_play_title),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MslDesignTokens.textPrimary,
-                )
-                if (!BuildConfig.COIN_PLAY_PURCHASES_ENABLED) {
-                    Text("شراء العملات عبر Google Play غير متاح حاليًا؛ يمكنك جمع العملات من المكافآت اليومية والإعلانات المؤكدة.", color = MslDesignTokens.textSecondary)
-                } else if (packs.isEmpty()) {
-                    Text(stringResource(MR.strings.coin_play_products_missing), color = MslDesignTokens.textSecondary)
-                } else {
-                    packs.forEach { pack ->
-                        OutlinedButton(
-                            enabled = !busy && activity != null,
-                            onClick = {
-                                activity?.let { host -> MslPlayBilling.buy(host, pack.productId) { message = it } }
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = MslDesignTokens.compactCardShape,
-                            border = BorderStroke(1.dp, MslDesignTokens.accent),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                contentColor = MslDesignTokens.accentBright,
-                                disabledContentColor = MslDesignTokens.textMuted,
-                            ),
-                        ) {
-                            Text(stringResource(MR.strings.coin_pack_price, pack.coins, pack.formattedPrice))
-                        }
-                    }
-                }
-                Text(
-                    stringResource(MR.strings.coin_virtual_notice),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MslDesignTokens.textMuted,
-                )
                 Text(message, style = MaterialTheme.typography.bodySmall, color = MslDesignTokens.textSecondary)
-                if (busy) {
-                    CircularProgressIndicator(
-                        color = MslDesignTokens.accentBright,
-                        trackColor = MslDesignTokens.border,
-                    )
+                if (busy) CircularProgressIndicator(color = MslDesignTokens.accentBright, trackColor = MslDesignTokens.border)
+                if (!vipActive) {
+                    Text("يمكنك جمع العملات بمشاهدة الإعلانات المتاحة.", style = MaterialTheme.typography.labelSmall, color = MslDesignTokens.textMuted)
                 }
             }
         },
         confirmButton = {
-            TextButton(
-                onClick = closeDialog,
-                colors = ButtonDefaults.textButtonColors(contentColor = MslDesignTokens.accentBright),
-            ) {
+            TextButton(onClick = onDismiss, colors = ButtonDefaults.textButtonColors(contentColor = MslDesignTokens.accentBright)) {
                 Text(stringResource(MR.strings.coin_close))
             }
         },

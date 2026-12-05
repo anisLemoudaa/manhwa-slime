@@ -14,7 +14,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +25,7 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
@@ -91,6 +91,7 @@ import eu.kanade.tachiyomi.ui.more.NewUpdateScreen
 import eu.kanade.tachiyomi.ui.more.OnboardingScreen
 import eu.kanade.tachiyomi.ui.setting.SettingsScreen
 import eu.kanade.tachiyomi.mslime.MslAds
+import eu.kanade.tachiyomi.util.system.activeNetworkState
 import eu.kanade.tachiyomi.util.system.dpToPx
 import eu.kanade.tachiyomi.util.system.isBenchmarkBuildType
 import eu.kanade.tachiyomi.util.system.isNavigationBarNeedsScrim
@@ -170,8 +171,6 @@ class MainActivity : BaseActivity() {
             return
         }
 
-        MslAds.requestConsentAndInitialize(this)
-
         setComposeContent {
             val context = LocalContext.current
 
@@ -179,21 +178,22 @@ class MainActivity : BaseActivity() {
             val downloadOnly by preferences.downloadedOnly.collectAsState()
             val indexing by downloadCache.isInitializing.collectAsState()
 
-            val isSystemInDarkTheme = isSystemInDarkTheme()
+            val isDarkTheme = true
             val statusBarBackgroundColor = when {
                 indexing -> IndexingBannerBackgroundColor
                 downloadOnly -> DownloadedOnlyBannerBackgroundColor
                 incognito -> IncognitoModeBannerBackgroundColor
                 else -> MaterialTheme.colorScheme.surface
             }
-            LaunchedEffect(isSystemInDarkTheme, statusBarBackgroundColor) {
+            LaunchedEffect(isDarkTheme, statusBarBackgroundColor) {
                 // Draw edge-to-edge and set system bars color to transparent
                 val lightStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.BLACK)
                 val darkStyle = SystemBarStyle.dark(Color.TRANSPARENT)
                 enableEdgeToEdge(
                     statusBarStyle = if (statusBarBackgroundColor.luminance() > 0.5) lightStyle else darkStyle,
-                    navigationBarStyle = if (isSystemInDarkTheme) darkStyle else lightStyle,
+                    navigationBarStyle = if (isDarkTheme) darkStyle else lightStyle,
                 )
+                this@MainActivity.applyImmersiveNavigationBar()
             }
 
             Navigator(
@@ -205,7 +205,7 @@ class MainActivity : BaseActivity() {
 
                     if (isLaunch) {
                         // Set start screen
-                        handleIntentAction(intent, navigator)
+                        if (!handleIntentAction(intent, navigator)) ready = true
 
                         // Reset Incognito Mode on relaunch
                         preferences.incognitoMode.set(false)
@@ -217,14 +217,15 @@ class MainActivity : BaseActivity() {
                         .collectLatest { incognito = it }
                 }
 
-                val scaffoldInsets = WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal)
+                val horizontalInsets = WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal)
+                val scaffoldInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
                 Scaffold(
                     topBar = {
                         AppStateBanners(
                             downloadedOnlyMode = downloadOnly,
                             incognitoMode = incognito,
                             indexing = indexing,
-                            modifier = Modifier.windowInsetsPadding(scaffoldInsets),
+                            modifier = Modifier.windowInsetsPadding(horizontalInsets),
                         )
                     },
                     contentWindowInsets = scaffoldInsets,
@@ -294,6 +295,17 @@ class MainActivity : BaseActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (activeNetworkState().isOnline) {
+            window.decorView.post {
+                if (!isFinishing && !isDestroyed && activeNetworkState().isOnline) {
+                    MslAds.requestConsentAndInitialize(this)
+                }
+            }
+        }
+    }
+
     override fun onProvideAssistContent(outContent: AssistContent) {
         super.onProvideAssistContent(outContent)
         when (val screen = navigator?.lastItem) {
@@ -323,6 +335,7 @@ class MainActivity : BaseActivity() {
 
         // App updates
         LaunchedEffect(Unit) {
+            if (!context.activeNetworkState().isOnline) return@LaunchedEffect
             if (updaterEnabled) {
                 try {
                     val result = context.appGraph.updateChecker.checkForUpdate()
@@ -344,6 +357,7 @@ class MainActivity : BaseActivity() {
 
         // Extensions updates
         LaunchedEffect(Unit) {
+            if (!context.activeNetworkState().isOnline) return@LaunchedEffect
             try {
                 extensionManager.checkForUpdates()
             } catch (e: Exception) {

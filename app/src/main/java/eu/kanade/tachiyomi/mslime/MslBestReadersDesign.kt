@@ -1,0 +1,776 @@
+package eu.kanade.tachiyomi.mslime
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import cafe.adriel.voyager.navigator.LocalNavigator
+import cafe.adriel.voyager.navigator.currentOrThrow
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
+import java.util.TimeZone
+
+private const val READER_PERIOD_WEEKLY = "weekly"
+private const val READER_PERIOD_MONTHLY = "monthly"
+private const val READER_PERIOD_ALL_TIME = "all_time"
+
+private val ReaderBg = Color(0xFF0B1013)
+private val ReaderSurface = Color(0xFF121A1F)
+private val ReaderSurface2 = Color(0xFF182329)
+private val ReaderSurface3 = Color(0xFF202D34)
+private val ReaderLine = Color(0x17CDE6DA)
+private val ReaderText = Color(0xFFF2F6F2)
+private val ReaderMuted = Color(0xFF91A19A)
+private val ReaderLime = Color(0xFFB9E653)
+private val ReaderGold = Color(0xFFF4C86A)
+private val ReaderSilver = Color(0xFFC6D1D6)
+private val ReaderBronze = Color(0xFFD99A70)
+
+@Composable
+internal fun MslBestReadersRedesignedContent(initialPeriod: String) {
+    val context = LocalContext.current
+    val navigator = LocalNavigator.currentOrThrow
+    var selectedPeriod by remember(initialPeriod) {
+        mutableStateOf(
+            initialPeriod.takeIf {
+                it == READER_PERIOD_WEEKLY || it == READER_PERIOD_MONTHLY || it == READER_PERIOD_ALL_TIME
+            } ?: READER_PERIOD_WEEKLY,
+        )
+    }
+    var snapshot by remember { mutableStateOf<MslBestReaders.Snapshot?>(null) }
+    var snapshotPeriod by remember { mutableStateOf<String?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    var refreshVersion by remember { mutableIntStateOf(0) }
+    val openUser: (String) -> Unit = { id -> navigator.push(MslSocialProfileScreen(id)) }
+
+    LaunchedEffect(selectedPeriod, refreshVersion, context) {
+        loading = snapshotPeriod != selectedPeriod
+        val result = withContext(Dispatchers.IO) { MslBestReaders.load(context, selectedPeriod) }
+        if (result != null) {
+            snapshot = result
+            snapshotPeriod = selectedPeriod
+        }
+        loading = false
+    }
+    LaunchedEffect(selectedPeriod) {
+        while (isActive) {
+            delay(60_000L)
+            refreshVersion++
+        }
+    }
+
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        Box(Modifier.fillMaxSize().background(ReaderBg)) {
+            Box(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .offset(y = (-170).dp)
+                    .size(440.dp)
+                    .background(
+                        Brush.radialGradient(listOf(Color(0x20B9E653), Color.Transparent), radius = 680f),
+                        CircleShape,
+                    ),
+            )
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 440.dp)
+                    .align(Alignment.TopCenter),
+            ) {
+                MslReaderTopBar(
+                    onBack = { navigator.pop() },
+                    onRefresh = { refreshVersion++ },
+                )
+                val visibleSnapshot = snapshot.takeIf { snapshotPeriod == selectedPeriod }
+                if (visibleSnapshot == null) {
+                    MslReaderLoadingOrError(
+                        loading = loading,
+                        onRetry = { refreshVersion++ },
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                    )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 28.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        item(key = "heading") { MslReaderHeading() }
+                        item(key = "podium") { MslReaderPodiumCard(visibleSnapshot, selectedPeriod, openUser) }
+                        item(key = "periods") {
+                            MslReaderPeriodTabs(
+                                selectedPeriod = selectedPeriod,
+                                onSelect = { selectedPeriod = it },
+                            )
+                        }
+                        item(key = "list_header") { MslReaderListHeader() }
+                        val visibleEntries = visibleSnapshot.entries
+                            .filter { it.position in 4..10 }
+                            .sortedBy { it.position }
+                        items(visibleEntries, key = { it.position }) { entry ->
+                            MslReaderEntryRow(entry, selectedPeriod, openUser)
+                        }
+                        item(key = "my_rank") { MslMyReaderRank(visibleSnapshot.me) }
+                        item(key = "footer") {
+                            Text(
+                                "يتم تحديث النقاط والترتيب تلقائياً",
+                                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                                color = Color(0xFF65766E),
+                                fontSize = 10.sp,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Home-page version of the best-readers block: the same top-3 podium card as the full screen.
+ * Tapping the card opens the full list; tapping a reader opens that reader's profile.
+ */
+@Composable
+internal fun MslBestReadersHomeSection() {
+    val context = LocalContext.current
+    val navigator = LocalNavigator.currentOrThrow
+    val period = READER_PERIOD_WEEKLY
+    var snapshot by remember { mutableStateOf<MslBestReaders.Snapshot?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    LaunchedEffect(context) {
+        snapshot = withContext(Dispatchers.IO) { MslBestReaders.load(context, period) }
+        loading = false
+    }
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        Column(Modifier.fillMaxWidth().padding(top = 18.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "أفضل القرّاء",
+                    modifier = Modifier.weight(1f),
+                    color = ReaderText,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    "عرض الكل",
+                    modifier = Modifier.clip(CircleShape).clickable { navigator.push(MslBestReadersScreen()) }
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    color = ReaderLime,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            val data = snapshot
+            if (data == null || data.entries.none { it.position in 1..3 }) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                        .clip(RoundedCornerShape(20.dp)).clickable { navigator.push(MslBestReadersScreen()) },
+                    shape = RoundedCornerShape(20.dp),
+                    color = ReaderSurface,
+                    border = BorderStroke(1.dp, ReaderLine),
+                ) {
+                    Text(
+                        if (loading) "جارٍ تحميل الترتيب…" else "افتح قائمة المتصدرين",
+                        modifier = Modifier.fillMaxWidth().padding(22.dp),
+                        color = ReaderMuted,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            } else {
+                Box(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                        .clip(RoundedCornerShape(24.dp)).clickable { navigator.push(MslBestReadersScreen()) },
+                ) {
+                    MslReaderPodiumCard(data, period) { id -> navigator.push(MslSocialProfileScreen(id)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MslReaderTopBar(onBack: () -> Unit, onRefresh: () -> Unit) {
+    var menuExpanded by remember { mutableStateOf(false) }
+    Row(
+        modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        MslReaderIconAction(
+            icon = MslSvgIcons.Back,
+            description = "رجوع",
+            onClick = onBack,
+        )
+        Spacer(Modifier.width(10.dp))
+        Row(
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(31.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Brush.linearGradient(listOf(Color(0xFFD5FA7C), Color(0xFF8EBD35)))),
+                contentAlignment = Alignment.Center,
+            ) {
+                MslSvgIcon(MslSvgIcons.Library, null, Modifier.size(17.dp), tint = Color(0xFF17210E))
+            }
+            Spacer(Modifier.width(9.dp))
+            Text("Manhwa Slime", color = Color(0xFFDFE9E1), fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+        }
+        Spacer(Modifier.width(10.dp))
+        Box {
+            MslReaderIconAction(
+                icon = MslSvgIcons.More,
+                description = "المزيد",
+                onClick = { menuExpanded = true },
+            )
+            DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                DropdownMenuItem(
+                    text = { Text("تحديث الترتيب", color = ReaderText) },
+                    onClick = {
+                        menuExpanded = false
+                        onRefresh()
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MslReaderIconAction(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(42.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color.White.copy(alpha = 0.025f))
+            .border(1.dp, ReaderLine, RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        MslSvgIcon(icon, description, Modifier.size(19.dp), tint = Color(0xFFDCE6DF))
+    }
+}
+
+@Composable
+private fun MslReaderHeading() {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("أفضل القرّاء", color = ReaderText, fontSize = 27.sp, fontWeight = FontWeight.Bold, lineHeight = 34.sp)
+            Text("اقرأ أكثر، وتقدّم في قائمة النخبة.", color = ReaderMuted, fontSize = 13.sp)
+        }
+        Row(
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(Color(0x14B9E653))
+                .border(1.dp, Color(0x2CB9E653), CircleShape)
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Box(Modifier.size(6.dp).background(ReaderLime, CircleShape))
+            Text("ترتيب مباشر", color = ReaderLime, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun MslReaderPodiumCard(snapshot: MslBestReaders.Snapshot, period: String, onOpenUser: (String) -> Unit) {
+    val leaders = snapshot.entries.filter { it.position in 1..3 }.associateBy { it.position }
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        color = Color.Transparent,
+        border = BorderStroke(1.dp, Color(0x25BEE185)),
+    ) {
+        Box {
+            Box(
+                Modifier
+                    .align(Alignment.TopStart)
+                    .offset(x = (-60).dp, y = (-130).dp)
+                    .size(230.dp)
+                    .background(Brush.radialGradient(listOf(Color(0x17B9E653), Color.Transparent)), CircleShape),
+            )
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .background(Brush.linearGradient(listOf(Color(0xFF1D2A27), Color(0xFF17221F), Color(0xFF131B20))))
+                    .padding(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 14.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        MslSvgIcon(MslSvgIcons.Star, null, Modifier.size(18.dp), tint = ReaderLime)
+                        Text(periodChampionTitle(period), color = Color(0xFFC1D1C4), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    Text(
+                        periodDisplayLabel(period, snapshot.periodKey),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(Color.White.copy(alpha = 0.04f))
+                            .padding(horizontal = 9.dp, vertical = 6.dp),
+                        color = Color(0xFFAAB8AE),
+                        fontSize = 10.sp,
+                        maxLines = 1,
+                    )
+                }
+                if (leaders.isEmpty()) {
+                    Text(
+                        "لم تُسجّل نقاط في هذه الفترة بعد. أكمل فصولًا مؤهلة لتظهر في الترتيب.",
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 38.dp, horizontal = 12.dp),
+                        color = Color(0xFFC1D1C4),
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.Center,
+                    )
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().height(208.dp).padding(top = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.Bottom,
+                    ) {
+                        listOf(2, 1, 3).forEach { rank ->
+                            MslReaderPodiumWinner(rank, leaders[rank], onOpenUser)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RowScope.MslReaderPodiumWinner(rank: Int, entry: MslBestReaders.Entry?, onOpenUser: (String) -> Unit) {
+    val medal = when (rank) {
+        1 -> ReaderGold
+        2 -> ReaderSilver
+        else -> ReaderBronze
+    }
+    val avatarSize = if (rank == 1) 76.dp else 58.dp
+    val pedestalHeight = when (rank) {
+        1 -> 63.dp
+        2 -> 43.dp
+        else -> 32.dp
+    }
+    Column(
+        modifier = Modifier.weight(if (rank == 1) 1.16f else 1f).height(208.dp)
+            .then(
+                entry?.userId?.let { id -> Modifier.clip(RoundedCornerShape(16.dp)).clickable { onOpenUser(id) } }
+                    ?: Modifier,
+            ),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Bottom,
+    ) {
+        if (entry == null) {
+            Spacer(Modifier.weight(1f))
+            MslReaderPedestal(rank, pedestalHeight, medal)
+        } else {
+            Box(
+                modifier = Modifier.fillMaxWidth().height(avatarSize + 14.dp),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                Box(
+                    modifier = Modifier.offset(y = 10.dp).size(avatarSize),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    MslSocialAvatar(
+                        entry.avatarData,
+                        entry.displayName.orEmpty(),
+                        avatarSize,
+                        avatarShape = CircleShape,
+                    )
+                    if (rank == 1) {
+                        MslReaderCrown(Modifier.align(Alignment.TopCenter).offset(y = (-15).dp))
+                    }
+                    Surface(
+                        modifier = Modifier.align(Alignment.BottomCenter).offset(y = 8.dp).size(22.dp),
+                        shape = CircleShape,
+                        color = medal,
+                        border = BorderStroke(2.dp, Color(0xFF0E1515)),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(rank.toString(), color = Color(0xFF30230C), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+                        }
+                    }
+                }
+            }
+            Text(
+                entry.displayName?.takeIf(String::isNotBlank) ?: "قارئ مجهول",
+                modifier = Modifier.fillMaxWidth(),
+                color = ReaderText,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                "${formatReaderNumber(entry.points)} نقطة",
+                modifier = Modifier.padding(top = 3.dp),
+                color = ReaderLime,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
+            Spacer(Modifier.height(10.dp))
+            MslReaderPedestal(rank, pedestalHeight, medal)
+        }
+    }
+}
+
+@Composable
+private fun MslReaderCrown(modifier: Modifier = Modifier) {
+    Canvas(modifier.size(25.dp)) {
+        val scale = size.width / 24f
+        val path = Path().apply {
+            moveTo(2f * scale, 7f * scale)
+            lineTo(6.5f * scale, 11f * scale)
+            lineTo(11.5f * scale, 3f * scale)
+            lineTo(16.5f * scale, 11f * scale)
+            lineTo(22f * scale, 7f * scale)
+            lineTo(20f * scale, 18f * scale)
+            lineTo(4f * scale, 18f * scale)
+            close()
+        }
+        drawPath(path, ReaderGold)
+        drawRect(ReaderGold, topLeft = androidx.compose.ui.geometry.Offset(4f * scale, 19f * scale), size = androidx.compose.ui.geometry.Size(16f * scale, 2.5f * scale))
+    }
+}
+
+@Composable
+private fun MslReaderPedestal(rank: Int, height: androidx.compose.ui.unit.Dp, color: Color) {
+    val topTint = when (rank) {
+        1 -> Color(0x45B6D95D)
+        2 -> Color(0x2EA9BBC5)
+        else -> Color(0x2CD89A70)
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(height)
+            .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp, bottomStart = 4.dp, bottomEnd = 4.dp))
+            .background(Brush.verticalGradient(listOf(topTint, Color.Transparent))),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(2.dp).background(color))
+        Text(
+            "%02d".format(Locale.US, rank),
+            color = Color.White.copy(alpha = 0.5f),
+            fontSize = 23.sp,
+            fontWeight = FontWeight.ExtraBold,
+        )
+    }
+}
+
+@Composable
+private fun MslReaderPeriodTabs(selectedPeriod: String, onSelect: (String) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color(0xFF11191D))
+            .border(1.dp, ReaderLine, RoundedCornerShape(14.dp))
+            .padding(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        MslReaderPeriodTab("الأسبوع", READER_PERIOD_WEEKLY, selectedPeriod, onSelect)
+        MslReaderPeriodTab("الشهر", READER_PERIOD_MONTHLY, selectedPeriod, onSelect)
+        MslReaderPeriodTab("كل الوقت", READER_PERIOD_ALL_TIME, selectedPeriod, onSelect)
+    }
+}
+
+@Composable
+private fun RowScope.MslReaderPeriodTab(label: String, period: String, selectedPeriod: String, onSelect: (String) -> Unit) {
+    val selected = period == selectedPeriod
+    Box(
+        modifier = Modifier
+            .weight(1f)
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (selected) ReaderLime else Color.Transparent)
+            .clickable { onSelect(period) }
+            .padding(horizontal = 5.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            color = if (selected) Color(0xFF17200E) else ReaderMuted,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun MslReaderListHeader() {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, top = 2.dp, bottom = 0.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("قائمة المتصدرين", color = ReaderText, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Text("أفضل 10 قرّاء", color = ReaderMuted, fontSize = 11.sp)
+    }
+}
+
+@Composable
+private fun MslReaderEntryRow(entry: MslBestReaders.Entry, period: String, onOpenUser: (String) -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().then(
+            entry.userId?.let { id -> Modifier.clip(RoundedCornerShape(16.dp)).clickable { onOpenUser(id) } } ?: Modifier,
+        ),
+        shape = RoundedCornerShape(16.dp),
+        color = Color.Transparent,
+        border = BorderStroke(1.dp, ReaderLine),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Brush.horizontalGradient(listOf(ReaderSurface2, ReaderSurface)))
+                .padding(horizontal = 12.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(11.dp),
+        ) {
+            Text(
+                "%02d".format(Locale.US, entry.position),
+                modifier = Modifier.width(22.dp),
+                color = Color(0xFF83938B),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+            )
+            MslSocialAvatar(
+                entry.avatarData,
+                entry.displayName.orEmpty(),
+                45.dp,
+                avatarShape = RoundedCornerShape(14.dp),
+            )
+            Column(Modifier.weight(1f)) {
+                Text(
+                    entry.displayName?.takeIf(String::isNotBlank) ?: "قارئ مجهول",
+                    color = ReaderText,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val details = buildList {
+                    entry.chapterCount?.let { add("قرأ ${formatReaderNumber(it)} فصلًا ${periodActivityLabel(period)}") }
+                    entry.level?.let { add("المستوى $it") }
+                }.joinToString(" · ")
+                if (details.isNotBlank()) {
+                    Text(details, modifier = Modifier.padding(top = 4.dp), color = ReaderMuted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text(formatReaderNumber(entry.points), color = Color(0xFFE5EEE7), fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                Text("نقطة", color = ReaderMuted, fontSize = 9.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MslMyReaderRank(me: MslBestReaders.Me) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(top = 5.dp),
+        shape = RoundedCornerShape(17.dp),
+        color = Color.Transparent,
+        border = BorderStroke(1.dp, Color(0x65B9E653)),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Brush.horizontalGradient(listOf(Color(0xFF29351D), Color(0xFF18221B))))
+                .padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                me.position?.let { "%02d".format(Locale.US, it) } ?: "—",
+                modifier = Modifier.width(24.dp),
+                color = ReaderLime,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.ExtraBold,
+                textAlign = TextAlign.Center,
+            )
+            MslSocialAvatar(
+                me.avatarData,
+                "صورتك",
+                45.dp,
+                avatarShape = RoundedCornerShape(14.dp),
+            )
+            Column(Modifier.weight(1f)) {
+                Text("ترتيبك الحالي", color = ReaderText, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(
+                    readerRankHint(me),
+                    modifier = Modifier.padding(top = 4.dp),
+                    color = ReaderMuted,
+                    fontSize = 9.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text(formatReaderNumber(me.points), color = ReaderLime, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                Text("نقطة", color = ReaderMuted, fontSize = 9.sp)
+            }
+            Text(
+                "أنت",
+                modifier = Modifier
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(Color(0x17B9E653))
+                    .padding(horizontal = 7.dp, vertical = 4.dp),
+                color = ReaderLime,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+    }
+}
+
+@Composable
+private fun MslReaderLoadingOrError(loading: Boolean, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier.padding(26.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (loading) {
+            CircularProgressIndicator(color = ReaderLime, strokeWidth = 2.dp)
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(ReaderSurface)
+                    .border(1.dp, ReaderLine, RoundedCornerShape(20.dp))
+                    .padding(22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text("تعذر تحميل ترتيب القراء", color = ReaderText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    "تحقق من اتصال الإنترنت ثم حاول مجدداً.",
+                    color = ReaderMuted,
+                    fontSize = 12.sp,
+                    textAlign = TextAlign.Center,
+                )
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(ReaderLime)
+                        .clickable(onClick = onRetry)
+                        .padding(horizontal = 18.dp, vertical = 10.dp),
+                ) {
+                    Text("إعادة المحاولة", color = Color(0xFF17200E), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+private fun periodChampionTitle(period: String): String = when (period) {
+    READER_PERIOD_WEEKLY -> "نخبة هذا الأسبوع"
+    READER_PERIOD_MONTHLY -> "نخبة هذا الشهر"
+    else -> "نخبة القرّاء"
+}
+
+private fun periodDisplayLabel(period: String, periodKey: String): String {
+    if (period == READER_PERIOD_ALL_TIME) return "كل الوقت"
+    val date = runCatching {
+        SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+            isLenient = false
+            timeZone = TimeZone.getTimeZone("UTC")
+        }.parse(periodKey)
+    }.getOrNull() ?: return if (period == READER_PERIOD_WEEKLY) "هذا الأسبوع" else "هذا الشهر"
+
+    val formatter = when (period) {
+        READER_PERIOD_WEEKLY -> SimpleDateFormat("'الأسبوع' w · YYYY", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+            calendar = Calendar.getInstance(TimeZone.getTimeZone("UTC"), Locale.US).apply {
+                firstDayOfWeek = Calendar.MONDAY
+                minimalDaysInFirstWeek = 4
+            }
+        }
+        else -> SimpleDateFormat("MMMM · yyyy", Locale.forLanguageTag("ar")).apply { timeZone = TimeZone.getTimeZone("UTC") }
+    }
+    return formatter.format(date)
+}
+
+private fun periodActivityLabel(period: String): String = when (period) {
+    READER_PERIOD_WEEKLY -> "هذا الأسبوع"
+    READER_PERIOD_MONTHLY -> "هذا الشهر"
+    else -> "إجمالًا"
+}
+
+private fun readerRankHint(me: MslBestReaders.Me): String = when {
+    me.position == 1 -> "أنت في الصدارة"
+    me.position != null && me.pointsToNext != null && me.nextPosition != null ->
+        "تبعد ${formatReaderNumber(me.pointsToNext)} نقطة عن المركز ${me.nextPosition}"
+    me.position == null -> "واصل القراءة لتحسين مركزك"
+    else -> "واصل القراءة لتحسين مركزك"
+}
+
+private fun formatReaderNumber(value: Int): String = String.format(Locale.US, "%,d", value.coerceAtLeast(0))

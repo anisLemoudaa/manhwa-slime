@@ -115,7 +115,6 @@ class ExtensionManager(
         }
     }
 
-    private var subLanguagesEnabledOnFirstRun = preferences.enabledLanguages.isSet()
 
     suspend fun getLoadedExtensions(): List<Extension.Loaded> {
         initialized.await()
@@ -251,7 +250,10 @@ class ExtensionManager(
      * the new languages will not be added to respect the user enabled choices.
      */
     private fun enableAdditionalSubLanguages(extensions: List<Extension.Available>) {
-        if (subLanguagesEnabledOnFirstRun || extensions.isEmpty()) {
+        // Check at execution time, not when ExtensionManager is constructed.
+        // The extension store may finish loading after the user has already selected
+        // languages; a cached first-run flag would then overwrite those choices.
+        if (preferences.enabledLanguages.isSet() || extensions.isEmpty()) {
             return
         }
 
@@ -268,7 +270,6 @@ class ExtensionManager(
         }
 
         preferences.enabledLanguages.set(defaultLanguages + languagesToEnable)
-        subLanguagesEnabledOnFirstRun = true
     }
 
     /**

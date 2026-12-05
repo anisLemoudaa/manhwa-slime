@@ -2,14 +2,6 @@ package eu.kanade.tachiyomi.ui.home
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -17,46 +9,62 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Badge
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationItemColors
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteDefaults
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteItem
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
-import androidx.compose.material3.adaptive.navigationsuite.rememberNavigationSuiteScaffoldState
-import androidx.compose.material3.surfaceColorAtElevation
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.material3.DrawerValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastForEach
@@ -65,142 +73,432 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import cafe.adriel.voyager.navigator.tab.LocalTabNavigator
 import cafe.adriel.voyager.navigator.tab.TabNavigator
 import eu.kanade.presentation.util.Screen
-import eu.kanade.presentation.util.isTabletUi
+import eu.kanade.presentation.util.Tab
+import eu.kanade.tachiyomi.R
+import eu.kanade.tachiyomi.mslime.MslDesignTokens
+import eu.kanade.tachiyomi.mslime.MslSvgIcon
+import eu.kanade.tachiyomi.mslime.MslSvgIcons
+import eu.kanade.tachiyomi.mslime.MslBestReadersScreen
+import eu.kanade.tachiyomi.mslime.MslAchievementsScreen
+import eu.kanade.tachiyomi.mslime.MslFavoriteKind
+import eu.kanade.tachiyomi.mslime.MslFavorites
+import eu.kanade.tachiyomi.mslime.MslNotificationsScreen
+import eu.kanade.tachiyomi.mslime.MslShopScreen
+import eu.kanade.tachiyomi.mslime.MslWalletScreen
+import eu.kanade.tachiyomi.mslime.CommunityReaderChromeState
+import eu.kanade.tachiyomi.ui.home.DownloadedNovelsTab
 import eu.kanade.tachiyomi.ui.browse.BrowseTab
 import eu.kanade.tachiyomi.ui.download.DownloadQueueScreen
 import eu.kanade.tachiyomi.ui.history.HistoryTab
 import eu.kanade.tachiyomi.ui.library.LibraryTab
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
-import eu.kanade.tachiyomi.ui.more.MoreTab
+import eu.kanade.tachiyomi.ui.home.NovelTab
 import eu.kanade.tachiyomi.ui.profile.ProfileTab
+import eu.kanade.tachiyomi.ui.more.MoreTab
 import eu.kanade.tachiyomi.ui.updates.UpdatesTab
+import eu.kanade.tachiyomi.util.system.activeNetworkState
+import eu.kanade.tachiyomi.util.system.networkStateFlow
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
-import mihon.app.di.appGraph
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.automirroredrounded.ChromeReaderMode
+import mihon.icons.materialsymbols.rounded.CollectionsBookmark
+import mihon.icons.materialsymbols.rounded.Download
+import mihon.icons.materialsymbols.rounded.AttachMoney
+import mihon.icons.materialsymbols.rounded.Explore
+import mihon.icons.materialsymbols.rounded.LocalLibrary
+import mihon.icons.materialsymbols.rounded.Person
+import mihon.icons.materialsymbols.rounded.Settings
 import soup.compose.material.motion.animation.materialFadeThroughIn
 import soup.compose.material.motion.animation.materialFadeThroughOut
-import tachiyomi.i18n.MR
-import tachiyomi.presentation.core.i18n.pluralStringResource
+import mihon.app.di.appGraph
 
 object HomeScreen : Screen() {
-
     private val librarySearchEvent = Channel<String>()
     private val openTabEvent = Channel<Tab>()
-    private val showBottomNavEvent = Channel<Boolean>()
+    internal val downloadedRefreshEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    private const val TAB_FADE_DURATION = 200
+    private const val TAB_NAVIGATOR_KEY = "HomeTabs"
 
-    @Suppress("ConstPropertyName")
-    private const val TabFadeDuration = 200
-
-    @Suppress("ConstPropertyName")
-    private const val TabNavigatorKey = "HomeTabs"
-
-    private val TABS = listOf(
-        HomeDashboardTab,
-        LibraryTab,
-        BrowseTab,
-        NovelTab,
-        ProfileTab,
-    )
+    private object HomeTabMemory {
+        var last: cafe.adriel.voyager.navigator.tab.Tab? = null
+    }
 
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
-        TabNavigator(
-            tab = HomeDashboardTab,
-            key = TabNavigatorKey,
-        ) { tabNavigator ->
-            // Provide usable navigator to content screen
-            CompositionLocalProvider(LocalNavigator provides navigator) {
-                val tabletUi = isTabletUi()
-                var showBottomBar by remember { mutableStateOf(true) }
+        val context = LocalContext.current
+        val scope = rememberCoroutineScope()
+        var networkState by remember(context) { mutableStateOf(context.activeNetworkState()) }
+        val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+        var sourceManagementVisible by rememberSaveable { mutableStateOf(false) }
 
-                LaunchedEffect(tabletUi) {
-                    showBottomNavEvent.receiveAsFlow().collectLatest { show ->
-                        showBottomBar = show
-                    }
+        LaunchedEffect(context) {
+            context.networkStateFlow().collect { networkState = it }
+        }
+
+        // A pushed screen (work details, reader...) removes this screen from composition; without this the
+        // tab navigator restarts on the home tab when the user comes back.
+        TabNavigator(tab = HomeTabMemory.last ?: HomeDashboardTab, key = TAB_NAVIGATOR_KEY) { tabNavigator ->
+            androidx.compose.runtime.SideEffect { HomeTabMemory.last = tabNavigator.current }
+            CompositionLocalProvider(LocalNavigator provides navigator) {
+                val favorites by MslFavorites.snapshot.collectAsState()
+                LaunchedEffect(Unit) {
+                    MslFavorites.load(context)
                 }
 
-                if (tabletUi) {
-                    NavigationSuiteScaffold(
-                        navigationSuiteType = NavigationSuiteType.NavigationRail,
-                        navigationSuiteColors = NavigationSuiteDefaults.colors(
-                            navigationBarContainerColor = MaterialTheme.colorScheme
-                                .surfaceColorAtElevation(2.dp),
-                            navigationRailContainerColor = MaterialTheme.colorScheme
-                                .surfaceColorAtElevation(2.dp),
-                            navigationBarContentColor = MaterialTheme.colorScheme.onSurface,
-                            navigationRailContentColor = MaterialTheme.colorScheme.onSurface,
-                        ),
-                        navigationItemVerticalArrangement = Arrangement.Center,
-                        navigationItems = {
-                            TABS.fastForEach {
-                                NavigationSuiteItem(it, NavigationSuiteType.NavigationRail)
-                            }
-                        },
-                    ) {
-                        HomeTabContent()
-                    }
-                } else {
-                    Scaffold(
-                        bottomBar = {
-                            AnimatedVisibility(
-                                visible = showBottomBar,
-                                enter = fadeIn() + slideInVertically { it / 2 },
-                                exit = fadeOut() + slideOutVertically { it / 2 },
-                            ) {
-                                FloatingBottomBar(
-                                    tabs = TABS,
-                                    navigator = navigator,
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                ModalNavigationDrawer(
+                    drawerState = drawerState,
+                    gesturesEnabled = true,
+                    scrimColor = Color.Black.copy(alpha = 0.66f),
+                    drawerContent = {
+                        ModalDrawerSheet(
+                            modifier = Modifier.widthIn(max = 292.dp),
+                            drawerContainerColor = MslDesignTokens.surface,
+                            drawerShape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp),
+                        ) {
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                DrawerContent(
+                                    current = tabNavigator.current,
+                                    sourceManagementSelected = sourceManagementVisible,
+                                    favoriteCounts = MslFavoriteKind.entries.associateWith { kind ->
+                                        favorites.items.count { it.kind == kind }
+                                    },
+                                    close = { scope.launch { drawerState.close() } },
+                                    navigate = { destination ->
+                                        sourceManagementVisible = false
+                                        tabNavigator.current = destination
+                                        if (destination == DownloadedNovelsTab) downloadedRefreshEvents.tryEmit(Unit)
+                                        scope.launch { drawerState.close() }
+                                    },
+                                    openShop = {
+                                        scope.launch {
+                                            drawerState.close()
+                                            navigator.push(MslShopScreen())
+                                        }
+                                    },
+                                    openWallet = {
+                                        scope.launch {
+                                            drawerState.close()
+                                            navigator.push(MslWalletScreen())
+                                        }
+                                    },
+                                    openBestReaders = {
+                                        scope.launch {
+                                            drawerState.close()
+                                            navigator.push(MslBestReadersScreen())
+                                        }
+                                    },
+                                    openAchievements = {
+                                        scope.launch {
+                                            drawerState.close()
+                                            navigator.push(MslAchievementsScreen())
+                                        }
+                                    },
+                                    openSourceManagement = {
+                                        sourceManagementVisible = true
+                                        scope.launch { drawerState.close() }
+                                    },
                                 )
                             }
-                        },
-                    ) { contentPadding ->
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(contentPadding),
-                        ) {
-                            HomeTabContent()
+                        }
+                    },
+                ) {
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Scaffold(
+                            contentWindowInsets = WindowInsets.safeDrawing.only(
+                                WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
+                            ),
+                            containerColor = MslDesignTokens.background,
+                            topBar = {
+                                if (!sourceManagementVisible && !CommunityReaderChromeState.readerVisible && tabNavigator.current == HomeDashboardTab) {
+                                    RootTopBar(
+                                        onOpenMenu = { scope.launch { drawerState.open() } },
+                                        onOpenNotifications = { navigator.push(MslNotificationsScreen()) },
+                                    )
+                                }
+                            },
+                            bottomBar = {
+                                val current = tabNavigator.current
+                                if (!CommunityReaderChromeState.readerVisible &&
+                                    current != ProfileTab &&
+                                    isPrimaryDestination(current)
+                                ) {
+                                    MainBottomNavigationBar(current) {
+                                        sourceManagementVisible = false
+                                        tabNavigator.current = it
+                                    }
+                                }
+                            },
+                        ) { contentPadding ->
+                            Column(Modifier.fillMaxSize().padding(contentPadding)) {
+                                if (!networkState.isOnline) {
+                                    OfflineStatusBanner {
+                                        networkState = context.activeNetworkState()
+                                        if (networkState.isOnline) {
+                                            scope.launch {
+                                                MslFavorites.load(context)
+                                                downloadedRefreshEvents.tryEmit(Unit)
+                                            }
+                                        }
+                                    }
+                                }
+                                Box(Modifier.weight(1f).fillMaxWidth()) {
+                                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                        if (sourceManagementVisible) {
+                                            SourceManagementContent(onBack = { sourceManagementVisible = false })
+                                        } else {
+                                            HomeTabContent()
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                }
+
+                BackHandler(enabled = sourceManagementVisible) { sourceManagementVisible = false }
+                BackHandler(enabled = drawerState.isOpen) { scope.launch { drawerState.close() } }
+                BackHandler(enabled = !drawerState.isOpen && tabNavigator.current != HomeDashboardTab) {
+                    tabNavigator.current = HomeDashboardTab
+                }
+
+                val goToLibraryTab = { tabNavigator.current = LibraryTab }
+                LaunchedEffect(Unit) {
+                    launch {
+                        librarySearchEvent.receiveAsFlow().collect { query ->
+                            sourceManagementVisible = false
+                            goToLibraryTab()
+                            LibraryTab.search(query)
+                        }
+                    }
+                    launch {
+                        openTabEvent.receiveAsFlow().collect { target ->
+                            sourceManagementVisible = false
+                            tabNavigator.current = when (target) {
+                                Tab.Home -> HomeDashboardTab
+                                is Tab.Library -> LibraryTab
+                                Tab.Novel -> NovelTab
+                                Tab.Account -> ProfileTab
+                                Tab.Updates -> UpdatesTab
+                                Tab.History -> HistoryTab
+                                is Tab.Browse -> {
+                                    if (target.toExtensions) BrowseTab.showExtension()
+                                    BrowseTab
+                                }
+                                is Tab.More -> MoreTab
+                            }
+                            if (target is Tab.Library && target.mangaIdToOpen != null) {
+                                navigator.push(MangaScreen(target.mangaIdToOpen))
+                            }
+                            if (target is Tab.More && target.toDownloads) navigator.push(DownloadQueueScreen)
                         }
                     }
                 }
             }
+        }
+    }
 
-            val goToLibraryTab = { tabNavigator.current = LibraryTab }
-            val goToHomeTab = { tabNavigator.current = HomeDashboardTab }
-
-            BackHandler(enabled = tabNavigator.current != HomeDashboardTab, onBack = goToHomeTab)
-
-            LaunchedEffect(Unit) {
-                launch {
-                    librarySearchEvent.receiveAsFlow().collectLatest {
-                        goToLibraryTab()
-                        LibraryTab.search(it)
+    @Composable
+    private fun RootTopBar(onOpenMenu: () -> Unit, onOpenNotifications: () -> Unit) {
+        Surface(color = MslDesignTokens.background, shadowElevation = 2.dp) {
+            Row(
+                modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(0.dp)) {
+                        Text("Manhwa", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Black, fontSize = 18.sp, letterSpacing = 0.5.sp)
+                        Text(" Slime", color = MslDesignTokens.accentBright, fontWeight = FontWeight.Black, fontSize = 18.sp, letterSpacing = 0.5.sp)
                     }
+                    androidx.compose.foundation.Image(
+                        painter = painterResource(R.drawable.ic_msl_fg),
+                        contentDescription = "شعار Manhwa Slime",
+                        modifier = Modifier.size(34.dp).clip(RoundedCornerShape(11.dp)),
+                    )
                 }
-                launch {
-                    openTabEvent.receiveAsFlow().collectLatest {
-                        tabNavigator.current = when (it) {
-                            is Tab.Library -> LibraryTab
-                            Tab.Updates -> UpdatesTab
-                            Tab.History -> HistoryTab
-                            is Tab.Browse -> {
-                                if (it.toExtensions) {
-                                    BrowseTab.showExtension()
-                                }
-                                BrowseTab
-                            }
-                            is Tab.More -> MoreTab
-                        }
+                Spacer(Modifier.weight(1f))
+                IconButton(onClick = onOpenNotifications, modifier = Modifier.size(44.dp).semantics { contentDescription = "الإشعارات" }) {
+                    Icon(painterResource(R.drawable.ic_notification_bell), contentDescription = null, tint = MslDesignTokens.accentBright)
+                }
+                IconButton(onClick = onOpenMenu, modifier = Modifier.size(44.dp).semantics { contentDescription = "القائمة الجانبية" }) {
+                    androidx.compose.foundation.Image(painter = painterResource(R.drawable.ic_msl_menu), contentDescription = null, modifier = Modifier.size(22.dp))
+                }
+            }
+        }
+    }
 
-                        if (it is Tab.Library && it.mangaIdToOpen != null) {
-                            navigator.push(MangaScreen(it.mangaIdToOpen))
-                        }
-                        if (it is Tab.More && it.toDownloads) {
-                            navigator.push(DownloadQueueScreen)
+    @Composable
+    private fun DrawerContent(
+        current: cafe.adriel.voyager.navigator.tab.Tab,
+        sourceManagementSelected: Boolean,
+        favoriteCounts: Map<MslFavoriteKind, Int>,
+        close: () -> Unit,
+        navigate: (cafe.adriel.voyager.navigator.tab.Tab) -> Unit,
+        openShop: () -> Unit,
+        openWallet: () -> Unit,
+        openBestReaders: () -> Unit,
+        openAchievements: () -> Unit,
+        openSourceManagement: () -> Unit,
+    ) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 18.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text("المزيد", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.ExtraBold, fontSize = 23.sp)
+                IconButton(onClick = close, modifier = Modifier.size(48.dp).semantics { contentDescription = "إغلاق القائمة" }) {
+                    MslSvgIcon(MslSvgIcons.Close, "إغلاق القائمة", tint = MslDesignTokens.textPrimary, modifier = Modifier.size(22.dp))
+                }
+            }
+
+            DrawerItem("الشاشة الرئيسية", MaterialSymbols.Rounded.LocalLibrary, current == HomeDashboardTab) { navigate(HomeDashboardTab) }
+            DrawerItem("المكتبة", MaterialSymbols.Rounded.CollectionsBookmark, current == LibraryTab) { navigate(LibraryTab) }
+            DrawerItem("المانهوا والمانغا", MaterialSymbols.Rounded.Explore, current == BrowseTab) { navigate(BrowseTab) }
+            DrawerItem("الروايات", MaterialSymbols.AutoMirroredRounded.ChromeReaderMode, current == NovelTab) { navigate(NovelTab) }
+            DrawerItem("الروايات المحملة", MaterialSymbols.Rounded.Download, current == DownloadedNovelsTab) { navigate(DownloadedNovelsTab) }
+            DrawerItem("روايات المجتمع", MaterialSymbols.Rounded.CollectionsBookmark, current == CommunityNovelTab) { navigate(CommunityNovelTab) }
+            DrawerItem("مانهوا المجتمع", MaterialSymbols.Rounded.Explore, current == CommunityManhwaTab) { navigate(CommunityManhwaTab) }
+            DrawerItem("إدارة المصادر", MaterialSymbols.Rounded.Settings, sourceManagementSelected, onClick = openSourceManagement)
+            HorizontalDivider(color = MslDesignTokens.border, modifier = Modifier.padding(vertical = 8.dp, horizontal = 8.dp))
+            Text("المزيد", modifier = Modifier.padding(start = 14.dp, top = 4.dp, bottom = 6.dp), color = MslDesignTokens.textMuted, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            DrawerItem("أفضل القراء", MaterialSymbols.Rounded.Person, false, onClick = openBestReaders)
+            DrawerItem("المتجر", MaterialSymbols.Rounded.AttachMoney, false, onClick = openShop)
+            DrawerItem("العملات", MaterialSymbols.Rounded.AttachMoney, false, onClick = openWallet)
+            DrawerItem("الإنجازات", MaterialSymbols.Rounded.CollectionsBookmark, false, onClick = openAchievements)
+            DrawerItem("الإعدادات", MaterialSymbols.Rounded.Settings, current == MoreTab) { navigate(MoreTab) }
+            HorizontalDivider(color = MslDesignTokens.border, modifier = Modifier.padding(vertical = 8.dp, horizontal = 8.dp))
+            Text("المفضلة", modifier = Modifier.padding(start = 14.dp, top = 4.dp, bottom = 6.dp), color = MslDesignTokens.textMuted, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            DrawerItem(
+                MslFavoriteKind.MANGA.label,
+                MaterialSymbols.Rounded.CollectionsBookmark,
+                current == FavoriteMangaTab,
+                favoriteCounts[MslFavoriteKind.MANGA] ?: 0,
+                showCount = true,
+            ) { navigate(FavoriteMangaTab) }
+            DrawerItem(
+                MslFavoriteKind.NOVEL.label,
+                MaterialSymbols.AutoMirroredRounded.ChromeReaderMode,
+                current == FavoriteNovelTab,
+                favoriteCounts[MslFavoriteKind.NOVEL] ?: 0,
+                showCount = true,
+            ) { navigate(FavoriteNovelTab) }
+            DrawerItem(
+                MslFavoriteKind.COMMUNITY.label,
+                MaterialSymbols.Rounded.CollectionsBookmark,
+                current == FavoriteCommunityTab,
+                favoriteCounts[MslFavoriteKind.COMMUNITY] ?: 0,
+                showCount = true,
+            ) { navigate(FavoriteCommunityTab) }
+
+            HorizontalDivider(color = MslDesignTokens.border, modifier = Modifier.padding(vertical = 8.dp, horizontal = 8.dp))
+            DrawerItem("الملف الشخصي", MaterialSymbols.Rounded.Person, current == ProfileTab) { navigate(ProfileTab) }
+        }
+    }
+
+    @Composable
+    private fun DrawerItem(
+        title: String,
+        icon: ImageVector,
+        selected: Boolean,
+        count: Int = 0,
+        showCount: Boolean = false,
+        onClick: () -> Unit,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(if (selected) MslDesignTokens.accent else Color.Transparent)
+                .clickable(onClick = onClick)
+                .semantics {
+                    this.selected = selected
+                    role = Role.Button
+                    contentDescription = if (showCount || count > 0) "$title، $count" else title
+                }
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp), tint = if (selected) Color.White else MslDesignTokens.accentBright)
+            Text(title, modifier = Modifier.weight(1f), color = if (selected) Color.White else MslDesignTokens.textSecondary, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 15.sp)
+            if (showCount || count > 0) Badge(containerColor = MslDesignTokens.surfaceHighest, contentColor = MslDesignTokens.accentBright) { Text(count.toString()) }
+        }
+    }
+
+    private data class BottomDestination(
+        val title: String,
+        val icon: ImageVector,
+        val tab: cafe.adriel.voyager.navigator.tab.Tab,
+    )
+
+    private fun isPrimaryDestination(tab: cafe.adriel.voyager.navigator.tab.Tab): Boolean =
+        tab == HomeDashboardTab || tab == LibraryTab || tab == NovelTab || tab == BrowseTab || tab == ProfileTab
+
+    @Composable
+    private fun MainBottomNavigationBar(
+        current: cafe.adriel.voyager.navigator.tab.Tab,
+        onSelect: (cafe.adriel.voyager.navigator.tab.Tab) -> Unit,
+    ) {
+        val destinations = listOf(
+            BottomDestination("الرئيسية", MaterialSymbols.Rounded.LocalLibrary, HomeDashboardTab),
+            BottomDestination("المكتبة", MaterialSymbols.Rounded.CollectionsBookmark, LibraryTab),
+            BottomDestination("الروايات", MaterialSymbols.AutoMirroredRounded.ChromeReaderMode, NovelTab),
+            BottomDestination("المانهوا", MaterialSymbols.Rounded.Explore, BrowseTab),
+            BottomDestination("حسابي", MaterialSymbols.Rounded.Person, ProfileTab),
+        )
+
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            color = MslDesignTokens.surface,
+            shadowElevation = 8.dp,
+        ) {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 6.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    destinations.forEach { destination ->
+                        val selected = current == destination.tab
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable { onSelect(destination.tab) }
+                                .semantics {
+                                    this.selected = selected
+                                    role = Role.Button
+                                    contentDescription = destination.title
+                                }
+                                .padding(vertical = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(
+                                imageVector = destination.icon,
+                                contentDescription = null,
+                                modifier = Modifier.size(24.dp),
+                                tint = if (selected) MslDesignTokens.accentBright else MslDesignTokens.textMuted,
+                            )
+                            Text(
+                                text = destination.title,
+                                color = if (selected) MslDesignTokens.accentBright else MslDesignTokens.textSecondary,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                     }
                 }
@@ -214,233 +512,12 @@ object HomeScreen : Screen() {
         AnimatedContent(
             targetState = tabNavigator.current,
             transitionSpec = {
-                materialFadeThroughIn(
-                    initialScale = 1f,
-                    durationMillis = TabFadeDuration,
-                ) togetherWith materialFadeThroughOut(durationMillis = TabFadeDuration)
+                materialFadeThroughIn(initialScale = 1f, durationMillis = TAB_FADE_DURATION) togetherWith
+                    materialFadeThroughOut(durationMillis = TAB_FADE_DURATION)
             },
             label = "tabContent",
-        ) {
-            tabNavigator.saveableState(key = "currentTab", it) {
-                it.Content()
-            }
-        }
-    }
-
-    @Composable
-    private fun FloatingBottomBar(
-        tabs: List<eu.kanade.presentation.util.Tab>,
-        navigator: cafe.adriel.voyager.navigator.Navigator,
-    ) {
-        val tabNavigator = LocalTabNavigator.current
-        val scope = rememberCoroutineScope()
-
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surfaceColorAtElevation(6.dp),
-            tonalElevation = 6.dp,
-            shadowElevation = 8.dp,
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(68.dp)
-                    .padding(6.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                tabs.fastForEach { tab ->
-                    val currentTab = tabNavigator.current
-                    val selected = currentTab::class == tab::class ||
-                        (tab == HomeDashboardTab && currentTab in listOf(UpdatesTab, HistoryTab, MoreTab))
-                    val hiddenDestination = currentTab in listOf(UpdatesTab, HistoryTab, MoreTab)
-                    val backgroundColor by animateColorAsState(
-                        targetValue = if (selected) {
-                            MaterialTheme.colorScheme.primaryContainer
-                        } else {
-                            Color.Transparent
-                        },
-                        label = "navBackground",
-                    )
-                    val iconScale by animateFloatAsState(
-                        targetValue = if (selected) 1.08f else 0.96f,
-                        label = "navIconScale",
-                    )
-                    val offsetY by animateDpAsState(
-                        targetValue = if (selected) (-2).dp else 0.dp,
-                        label = "navIconOffset",
-                    )
-
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxSize()
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(backgroundColor)
-                            .clickable {
-                                if (tab == HomeDashboardTab && hiddenDestination) {
-                                    tabNavigator.current = HomeDashboardTab
-                                } else if (selected) {
-                                    scope.launch { tab.onReselect(navigator) }
-                                } else {
-                                    tabNavigator.current = tab
-                                }
-                            }
-                            .padding(horizontal = 4.dp, vertical = 4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Icon(
-                            painter = tab.options.icon!!,
-                            contentDescription = tab.options.title,
-                            modifier = Modifier
-                                .size(24.dp)
-                                .graphicsLayer {
-                                    scaleX = iconScale
-                                    scaleY = iconScale
-                                }
-                                .offset(y = offsetY),
-                            tint = if (selected) {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                        )
-                        Text(
-                            text = tab.options.title,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (selected) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            fontSize = 11.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    @Composable
-    private fun NavigationSuiteItem(
-        tab: eu.kanade.presentation.util.Tab,
-        navigationSuiteType: NavigationSuiteType,
-    ) {
-        val tabNavigator = LocalTabNavigator.current
-        val navigator = LocalNavigator.currentOrThrow
-        val scope = rememberCoroutineScope()
-        val currentTab = tabNavigator.current
-        val selected = currentTab::class == tab::class ||
-            (tab == HomeDashboardTab && currentTab in listOf(UpdatesTab, HistoryTab, MoreTab))
-        val hiddenDestination = currentTab in listOf(UpdatesTab, HistoryTab, MoreTab)
-
-        val navigationItemColors = NavigationItemColors(
-            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            selectedTextColorTopIconPosition = MaterialTheme.colorScheme.primary,
-            selectedTextColorStartIconPosition = MaterialTheme.colorScheme.primary,
-            selectedIndicatorColor = MaterialTheme.colorScheme.primaryContainer,
-            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            disabledIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            disabledTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-
-        NavigationSuiteItem(
-            navigationSuiteType = navigationSuiteType,
-            selected = selected,
-            colors = navigationItemColors,
-            onClick = {
-                if (tab == HomeDashboardTab && hiddenDestination) {
-                    tabNavigator.current = HomeDashboardTab
-                } else if (!selected) {
-                    tabNavigator.current = tab
-                } else {
-                    scope.launch { tab.onReselect(navigator) }
-                }
-            },
-            icon = {
-                Icon(
-                    painter = tab.options.icon!!,
-                    contentDescription = tab.options.title,
-                )
-            },
-            label = {
-                Text(
-                    text = tab.options.title,
-                    style = MaterialTheme.typography.labelLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            },
-            badge = tabBadge(tab),
-        )
-    }
-
-    @Composable
-    private fun tabBadge(tab: eu.kanade.presentation.util.Tab): (@Composable () -> Unit)? {
-        val context = LocalContext.current
-        val count by produceState(initialValue = 0, tab) {
-            val graph = context.appGraph
-            when (tab) {
-                HomeDashboardTab -> {
-                    combine(
-                        graph.libraryPreferences.newShowUpdatesCount.changes(),
-                        graph.libraryPreferences.newUpdatesCount.changes(),
-                    ) { show, count ->
-                        if (show) count else 0
-                    }
-                        .collectLatest { value = it }
-                }
-
-                is UpdatesTab -> {
-                    combine(
-                        graph.libraryPreferences.newShowUpdatesCount.changes(),
-                        graph.libraryPreferences.newUpdatesCount.changes(),
-                    ) { show, count ->
-                        if (show) count else 0
-                    }
-                        .collectLatest { value = it }
-                }
-
-                is BrowseTab -> {
-                    graph.sourcePreferences.extensionUpdatesCount.changes()
-                        .collectLatest { value = it }
-                }
-
-                else -> value = 0
-            }
-        }
-        if (count <= 0) return null
-        return {
-            Badge {
-                val desc = when (tab) {
-                    HomeDashboardTab, is UpdatesTab -> pluralStringResource(
-                        MR.plurals.notification_chapters_generic,
-                        count = count,
-                        count,
-                    )
-
-                    is BrowseTab -> pluralStringResource(
-                        MR.plurals.update_check_notification_ext_updates,
-                        count = count,
-                        count,
-                    )
-
-                    else -> null
-                }
-                Text(
-                    text = count.toString(),
-                    modifier = Modifier.semantics {
-                        if (desc != null) contentDescription = desc
-                    },
-                )
-            }
+        ) { tab ->
+            tabNavigator.saveableState(key = "home-tab-${tab.key}", tab) { tab.Content() }
         }
     }
 
@@ -452,15 +529,47 @@ object HomeScreen : Screen() {
         openTabEvent.send(tab)
     }
 
-    suspend fun showBottomNav(show: Boolean) {
-        showBottomNavEvent.send(show)
-    }
+    /** The bottom bar was removed; kept as a no-op for existing callers in selection screens. */
+    suspend fun showBottomNav(show: Boolean) = Unit
 
     sealed interface Tab {
+        data object Home : Tab
         data class Library(val mangaIdToOpen: Long? = null) : Tab
+        data object Novel : Tab
+        data object Account : Tab
         data object Updates : Tab
         data object History : Tab
         data class Browse(val toExtensions: Boolean = false) : Tab
         data class More(val toDownloads: Boolean) : Tab
+    }
+}
+
+@Composable
+private fun OfflineStatusBanner(onCheckConnection: () -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+        color = MslDesignTokens.warning.copy(alpha = 0.12f),
+        shape = RoundedCornerShape(12.dp),
+    ) {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "لا يوجد اتصال بالإنترنت. تعرض البيانات المحفوظة على جهازك وقد لا تكون محدّثة.",
+                    modifier = Modifier.weight(1f),
+                    color = MslDesignTokens.textPrimary,
+                    fontSize = 12.sp,
+                )
+                Text(
+                    "تحقق مجددًا",
+                    modifier = Modifier.clickable(onClick = onCheckConnection).padding(8.dp),
+                    color = MslDesignTokens.accentBright,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
+                )
+            }
+        }
     }
 }

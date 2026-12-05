@@ -2,6 +2,7 @@ const cheerio = require("cheerio");
 const { fetchApi } = require("@libs/fetch");
 
 const BASE = "https://kolnovel.com";
+const MAX_CHAPTER_PAGES = 1000;
 
 function absolute(url) {
   const value = String(url || "").trim();
@@ -46,9 +47,7 @@ async function loadPage(url) {
 
 function coverFrom($, anchor) {
   let image = $(anchor).find("img").first();
-  if (!image.length) {
-    image = $(anchor).closest(".bs, .bsx, article, li, .sertoimg, .sertothumb").find("img").first();
-  }
+  if (!image.length) image = $(anchor).closest(".bs, .bsx, article, li, .sertoimg, .sertothumb").find("img").first();
   return absolute(
     image.attr("data-src") ||
       image.attr("data-lazy-src") ||
@@ -78,11 +77,92 @@ function novelsFrom($, selector) {
   return items;
 }
 
+async function loadAllChapters($, novelUrl) {
+  const root = $("[data-kol-volume-url][data-kol-volume-nonce][data-kol-series-id]").first();
+  const endpoint = absolute(root.attr("data-kol-volume-url"));
+  const nonce = root.attr("data-kol-volume-nonce");
+  const seriesId = root.attr("data-kol-series-id");
+  if (!root.length || !endpoint || !nonce || !seriesId) {
+    throw new Error("تعذر العثور على واجهة الفصول الرسمية في صفحة ملوك الروايات.");
+  }
+
+  const chapters = [];
+  const seen = new Set();
+  let totalPages = 1;
+  for (let page = 1; page <= totalPages; page++) {
+    const params = new URLSearchParams({
+      action: "kol_series_volume_chapters",
+      nonce,
+      series_id: seriesId,
+      volume: "__kol_all__",
+      page: String(page),
+      anchor_id: "",
+      search: "",
+      order: "asc",
+    });
+    const response = await fetchApi(`${endpoint}?${params.toString()}`, {
+      headers: { Accept: "application/json" },
+    });
+    if (!response.ok) {
+      const note = response.headers.get("x-msl-access-note");
+      throw new Error(
+        note ? "واجهة فصول ملوك الروايات منعت الطلب (تحقق/حظر وصول)." : `تعذر تحميل فصول ملوك الروايات: HTTP ${response.status}`,
+      );
+    }
+    const payload = await response.json();
+    const data = payload && payload.success ? payload.data : null;
+    if (!data || typeof data.html !== "string") throw new Error("أعادت واجهة ملوك الروايات استجابة فصول غير صالحة.");
+    const reportedPages = Math.max(1, Number(data.pages) || 1);
+    if (reportedPages > MAX_CHAPTER_PAGES) throw new Error("تجاوزت قائمة فصول ملوك الروايات الحد الآمن للصفحات.");
+    totalPages = Math.max(totalPages, reportedPages);
+    const $rows = cheerio.load(data.html);
+    $rows(".kol-series-chapter__link[href]").each((_, element) => {
+      const anchor = $rows(element);
+      const chapterPath = absolute(anchor.attr("href"));
+      if (!chapterPath || !chapterPath.startsWith(BASE) || seen.has(chapterPath)) return;
+      const numberElement = anchor.is("[data-kol-chapter-number]")
+        ? anchor
+        : anchor.find("[data-kol-chapter-number]").first();
+      const titleElement = anchor.is("[data-kol-chapter-title]")
+        ? anchor
+        : anchor.find("[data-kol-chapter-title]").first();
+      const title =
+        titleElement.attr("data-kol-chapter-title") ||
+        titleElement.attr("title") ||
+        titleElement.text().trim() ||
+        anchor.find(".kol-series-chapter__title").first().text().trim();
+      const rawNumber = numberElement.attr("data-kol-chapter-number");
+      const number = chapterNumber(rawNumber) ?? chapterNumber(title || anchor.text());
+      const alreadyNumbered = /^(?:الفصل|فصل|chapter)\s*\d/i.test(digits(title));
+      const chapterName = title
+        ? number !== undefined && !alreadyNumbered
+          ? `فصل ${number} - ${title}`
+          : title
+        : anchor.text().trim();
+      if (!chapterName) return;
+      const time = anchor.find("time").first();
+      const releaseTime = time.text().trim() || time.attr("datetime");
+      seen.add(chapterPath);
+      chapters.push({
+        name: chapterName,
+        path: chapterPath,
+        chapterNumber: number ?? chapterNumber(chapterName),
+        releaseTime: releaseTime || undefined,
+      });
+    });
+  }
+  if (!chapters.length) throw new Error("لم تُعِد واجهة ملوك الروايات أي فصول لهذه الرواية.");
+  return chapters;
+}
+
 function fieldValue($, label) {
   let result = "";
-  $(".sertoinfo .sername").each((_, element) => {
-    if (result || !$(element).text().includes(label)) return;
-    result = $(element).parent().find(".serval").first().text().trim();
+  $(".kol-series-editorial__meta-row, .kol-series-editorial__meta-item, .sertoinfo .sername").each((_, element) => {
+    if (result) return;
+    const row = $(element);
+    const key = row.find(".kol-series-editorial__meta-label, .label, dt, .sername").first().text().trim() || row.text();
+    if (!key.includes(label)) return;
+    result = row.find(".kol-series-editorial__meta-value, .value, dd, .serval").first().text().trim();
   });
   return result;
 }
@@ -92,7 +172,7 @@ const plugin = {
   name: "ملوك الروايات",
   site: BASE,
   lang: "ar",
-  version: "1.0.0",
+  version: "1.1.0",
 
   async popularNovels(page, options) {
     const pageNumber = Math.max(1, Number(page) || 1);
@@ -109,30 +189,20 @@ const plugin = {
     const pageNumber = Math.max(1, Number(page) || 1);
     const pagePart = pageNumber > 1 ? `page/${pageNumber}/` : "";
     const $ = await loadPage(`${BASE}/${pagePart}?s=${encodeURIComponent(String(query || "").trim())}`);
-    return novelsFrom($, '.listupd a[href*="/series/"]');
+    return novelsFrom($, 'a[href*="/series/"]');
   },
 
   async parseNovel(path) {
     const url = absolute(path);
     const $ = await loadPage(url);
-    const info = $(".sertoinfo").first();
-    const name = info.find(".entry-title").first().text().trim();
-    if (!info.length || !name) throw new Error("لم أجد صفحة الرواية في ملوك الروايات.");
-    const image = $(".sertothumb img, .sertoimg img").first();
-    const chapters = [];
-    const seen = new Set();
-    $(".bxcl a[href*='shaag24']").each((_, element) => {
-      const anchor = $(element);
-      const chapterPath = absolute(anchor.attr("href"));
-      if (!chapterPath || seen.has(chapterPath)) return;
-      const chapterName =
-        anchor.find(".epl-title, .epl-num, .epl-ttl").first().text().trim() || anchor.text().trim();
-      if (!chapterName) return;
-      seen.add(chapterPath);
-      chapters.push({ name: chapterName, path: chapterPath, chapterNumber: chapterNumber(chapterName) });
-    });
-    const genres = info
-      .find('a[href*="/genre/"], a[href*="/genres/"]')
+    const name =
+      $(".kol-series-editorial__title").first().text().trim() ||
+      $('meta[property="og:title"]').attr("content") ||
+      $("h1").first().text().trim();
+    if (!name) throw new Error("لم أجد صفحة الرواية في ملوك الروايات.");
+    const image = $(".kol-series-editorial__cover img, .sertothumb img, .sertoimg img").first();
+    const chapters = await loadAllChapters($, url);
+    const genres = $(".kol-series-editorial__genres a, a[href*='/genre/'], a[href*='/genres/']")
       .toArray()
       .map((element) => $(element).text().trim())
       .filter(Boolean)
@@ -142,10 +212,14 @@ const plugin = {
       path: url,
       name,
       cover: absolute(image.attr("data-src") || image.attr("data-lazy-src") || image.attr("src")) || null,
-      summary: $(".sersys").first().text().trim() || info.find("p").first().text().trim() || null,
-      author: fieldValue($, "الكاتب") || null,
+      summary:
+        $(".kol-series-editorial__synopsis").first().text().trim() ||
+        $(".sersys").first().text().trim() ||
+        $('meta[property="og:description"]').attr("content") ||
+        null,
+      author: fieldValue($, "الكاتب") || fieldValue($, "المؤلف") || null,
       artist: fieldValue($, "المترجم") || null,
-      status: $(".sertostat").first().text().trim() || $(".sertobig").text().trim().slice(0, 40) || null,
+      status: $(".kol-series-editorial__status").first().text().trim() || fieldValue($, "الحالة") || null,
       genres: genres || null,
       chapters,
       totalPages: 1,

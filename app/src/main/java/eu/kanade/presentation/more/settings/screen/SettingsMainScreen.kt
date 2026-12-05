@@ -28,6 +28,7 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
+import eu.kanade.tachiyomi.mslime.MslPageIntro
 import eu.kanade.presentation.more.settings.screen.about.AboutScreen
 import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
 import eu.kanade.presentation.util.LocalBackPress
@@ -121,6 +122,13 @@ object SettingsMainScreen : Screen() {
                     state = state,
                     contentPadding = contentPadding,
                 ) {
+                    item(key = "manhwa-slime-settings-intro") {
+                        MslPageIntro(
+                            eyebrow = "تحكم بالتطبيق",
+                            title = "الإعدادات",
+                            subtitle = "خصّص تجربة Manhwa Slime حسب تفضيلاتك.",
+                        )
+                    }
                     itemsIndexed(
                         items = items,
                         key = { _, item -> item.hashCode() },
@@ -224,14 +232,6 @@ object SettingsMainScreen : Screen() {
             subtitleRes = MR.strings.pref_advanced_summary,
             icon = MaterialSymbols.Rounded.Code,
             screen = SettingsAdvancedScreen,
-        ),
-        Item(
-            titleRes = MR.strings.pref_category_about,
-            formatSubtitle = {
-                "${stringResource(MR.strings.app_name)} ${AboutScreen.getVersionName(withBuildDate = false)}"
-            },
-            icon = MaterialSymbols.Rounded.Info,
-            screen = AboutScreen,
         ),
     )
 }

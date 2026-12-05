@@ -2,6 +2,7 @@ const cheerio = require("cheerio");
 const { fetchApi } = require("@libs/fetch");
 
 const BASE = "https://mknov.com";
+const PROTECTED_FONT_FAMILY = "MknovProtected";
 
 function absolute(url) {
   const value = String(url || "").trim();
@@ -101,12 +102,78 @@ function itemFromWork(work) {
   };
 }
 
+async function fullChapterIndex(workId) {
+  const response = await fetchApi(`${BASE}/api/works/${encodeURIComponent(workId)}/chapters`, {
+    headers: { Accept: "application/json" },
+  });
+  if (!response.ok) {
+    const note = response.headers.get("x-msl-access-note");
+    throw new Error(
+      note ? "واجهة فصول مملكة الروايات رفضت الطلب (تحقق/حظر وصول)." : `تعذر تحميل فصول مملكة الروايات: HTTP ${response.status}`,
+    );
+  }
+  const data = await response.json();
+  if (!data || !Array.isArray(data.volumes)) throw new Error("أعادت واجهة مملكة الروايات فهرسًا غير صالح.");
+  const chapters = [];
+  const seen = new Set();
+  data.volumes.forEach((volume) => {
+    (Array.isArray(volume.chapters) ? volume.chapters : []).forEach((chapter) => {
+      const id = String(chapter.id || "").trim();
+      if (!/^\d+$/.test(id) || seen.has(id)) return;
+      const title = String(chapter.chapterTitle || "").trim();
+      const number = chapter.chapterNumber == null ? chapterNumber(title) : Number(chapter.chapterNumber);
+      const name = title || (number == null ? `فصل ${id}` : `الفصل ${number}`);
+      seen.add(id);
+      chapters.push({
+        name,
+        path: `${BASE}/novel/${workId}/chapter/${id}`,
+        chapterNumber: Number.isFinite(number) ? number : undefined,
+        releaseTime: chapter.publishDate || null,
+      });
+    });
+  });
+  if (!chapters.length) throw new Error("لم تُعِد واجهة مملكة الروايات أي فصول لهذه الرواية.");
+  return chapters;
+}
+
+function protectedFontFromPage($) {
+  const styleText = $("style")
+    .toArray()
+    .map((element) => $(element).text())
+    .join("\n");
+  const rules = styleText.match(/@font-face\s*\{[^}]*\}/gi) || [];
+  for (const rule of rules) {
+    if (!/ArabicProtected-\d+/i.test(rule)) continue;
+    const familyMatch = rule.match(/font-family\s*:\s*["']?([^;"']+)/i);
+    const sourceMatch = rule.match(/url\(\s*["']?([^"')\s]+)/i);
+    if (!familyMatch || !sourceMatch) continue;
+    return {
+      family: familyMatch[1].trim(),
+      url: absolute(sourceMatch[1]),
+    };
+  }
+  throw new Error("تعذر تحديد خط حماية الفصل الذي يقدمه موقع مملكة الروايات.");
+}
+
+async function embeddedProtectedFont($) {
+  const font = protectedFontFromPage($);
+  if (!font.url.startsWith(BASE + "/fonts/")) throw new Error("رابط خط الفصل غير متوقع.");
+  const response = await fetchApi(font.url, { binary: true });
+  if (!response.ok) {
+    throw new Error(`تعذر تنزيل خط قراءة مملكة الروايات: HTTP ${response.status}`);
+  }
+  const bytes = await response.arrayBuffer();
+  const encoded = Buffer.from(bytes).toString("base64");
+  if (!encoded) throw new Error("ملف خط قراءة مملكة الروايات فارغ.");
+  return `<style>@font-face{font-family:'${PROTECTED_FONT_FAMILY}';src:url(data:font/woff2;base64,${encoded}) format('woff2');font-display:swap}.mknov-protected{font-family:'${PROTECTED_FONT_FAMILY}',sans-serif!important;white-space:pre-wrap;line-height:2}</style>`;
+}
+
 const plugin = {
   id: "mknov",
   name: "مملكة الروايات",
   site: BASE,
   lang: "ar",
-  version: "1.0.0",
+  version: "1.1.0",
 
   async popularNovels(page, options) {
     const sort = options && options.showLatestNovels ? "newest" : "views";
@@ -125,6 +192,9 @@ const plugin = {
 
   async parseNovel(path) {
     const url = absolute(path).split(/[?#]/)[0].replace(/\/+$/, "");
+    const parts = pathSegments(url);
+    const workId = parts[0] === "novel" ? parts[1] : "";
+    if (!/^\d+$/.test(workId)) throw new Error("رابط رواية مملكة الروايات غير صالح.");
     const $ = await loadPage(url);
     let schema = {};
     try {
@@ -136,17 +206,6 @@ const plugin = {
     if (!name) throw new Error("لم أجد صفحة الرواية في مملكة الروايات.");
     const rawImage = Array.isArray(schema.image) ? schema.image[0] : schema.image;
     const image = rawImage || $("main img").first().attr("src");
-    const chapters = [];
-    const seen = new Set();
-    $('a[href*="/chapter/"]').each((_, element) => {
-      const anchor = $(element);
-      const chapterPath = absolute(anchor.attr("href"));
-      if (!chapterPath || seen.has(chapterPath)) return;
-      const chapterName = anchor.text().trim();
-      if (!chapterName) return;
-      seen.add(chapterPath);
-      chapters.push({ name: chapterName, path: chapterPath, chapterNumber: chapterNumber(chapterName) });
-    });
     const author = Array.isArray(schema.author)
       ? schema.author.map((item) => item.name || item).join(", ")
       : schema.author && typeof schema.author === "object"
@@ -160,15 +219,20 @@ const plugin = {
       author: author || null,
       genres: Array.isArray(schema.genre) ? schema.genre.join(", ") : schema.genre || null,
       status: null,
-      chapters,
+      chapters: await fullChapterIndex(workId),
       totalPages: 1,
     };
   },
 
-  async parseChapter() {
-    throw new Error(
-      "قراءة فصول MKNOV متوقفة: طلب HTTP المباشر يعيد نصًا مشوّشًا. لن نفك حماية المحتوى أو نتجاوزها. أتاح الموقع صفحة قراءة نصية عامة أو واجهة موثّقة لإكمال القراءة.",
-    );
+  async parseChapter(path) {
+    const $ = await loadPage(absolute(path));
+    const content = $("article .whitespace-pre-wrap").first();
+    if (!content.length || !content.html() || !content.text().trim()) {
+      throw new Error("تعذر العثور على نص الفصل في مملكة الروايات.");
+    }
+    content.find("script, iframe").remove();
+    const fontStyle = await embeddedProtectedFont($);
+    return `${fontStyle}<div class="mknov-protected">${content.html()}</div>`;
   },
 };
 

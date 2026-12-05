@@ -2,6 +2,9 @@ package eu.kanade.presentation.updates
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -22,6 +25,7 @@ import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.manga.components.ChapterDownloadAction
 import eu.kanade.presentation.manga.components.MangaBottomActionMenu
 import eu.kanade.tachiyomi.data.download.model.Download
+import eu.kanade.tachiyomi.mslime.MslPageIntro
 import eu.kanade.tachiyomi.ui.updates.UpdatesItem
 import eu.kanade.tachiyomi.ui.updates.UpdatesViewModel
 import kotlinx.coroutines.delay
@@ -93,10 +97,21 @@ fun UpdateScreen(
     ) { contentPadding ->
         when {
             state.isLoading -> LoadingScreen(Modifier.padding(contentPadding))
-            state.items.isEmpty() -> EmptyScreen(
-                stringRes = MR.strings.information_no_recent,
-                modifier = Modifier.padding(contentPadding),
-            )
+            state.items.isEmpty() -> {
+                Column(Modifier.fillMaxSize().padding(contentPadding)) {
+                    MslPageIntro(
+                        eyebrow = "آخر المستجدات",
+                        title = "التحديثات",
+                        subtitle = "الفصول الجديدة للأعمال الموجودة في مكتبتك.",
+                    )
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        EmptyScreen(
+                            stringRes = MR.strings.information_no_recent,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
+            }
             else -> {
                 val scope = rememberCoroutineScope()
                 var isRefreshing by remember { mutableStateOf(false) }
@@ -119,6 +134,13 @@ fun UpdateScreen(
                     FastScrollLazyColumn(
                         contentPadding = contentPadding,
                     ) {
+                        item(key = "updates-intro") {
+                            MslPageIntro(
+                                eyebrow = "آخر المستجدات",
+                                title = "التحديثات",
+                                subtitle = "الفصول الجديدة للأعمال الموجودة في مكتبتك.",
+                            )
+                        }
                         updatesLastUpdatedItem(lastUpdated)
 
                         updatesUiItems(

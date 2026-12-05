@@ -51,7 +51,7 @@ fun RankSection(chapters: StatsData.Chapters) {
     ) {
         "باقي ${next.min - read} فصل للوصول إلى الرتبة ${next.name}"
     } else {
-        "وصلت إلى أعلى رتبة 👑"
+        "وصلت إلى أعلى رتبة"
     }
     Card(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {

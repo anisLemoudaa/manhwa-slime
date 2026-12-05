@@ -12,31 +12,63 @@ data class NetworkState(
     val isValidated: Boolean,
     val isWifi: Boolean,
 ) {
-    val isOnline = isConnected && isValidated
+    val isOnline: Boolean = isConnected && isValidated
 }
 
-@Suppress("DEPRECATION")
+/**
+ * Reads the current network state defensively. Connectivity can change while a screen is being
+ * composed, and a restricted device can reject a connectivity query; neither case should crash UI.
+ */
 fun Context.activeNetworkState(): NetworkState {
-    val capabilities = connectivityManager.getNetworkCapabilities(connectivityManager.activeNetwork)
-    return NetworkState(
-        isConnected = connectivityManager.activeNetworkInfo?.isConnected ?: false,
-        isValidated = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) ?: false,
-        isWifi = wifiManager.isWifiEnabled && capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ?: false,
-    )
+    return runCatching {
+        val manager = connectivityManager
+        val activeNetwork = manager.activeNetwork
+        val capabilities = activeNetwork?.let(manager::getNetworkCapabilities)
+        val connected =
+            activeNetwork != null &&
+                capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+        val validated = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+        val isWifi = capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+        NetworkState(
+            isConnected = connected,
+            isValidated = validated,
+            isWifi = isWifi,
+        )
+    }.getOrDefault(NetworkState(isConnected = false, isValidated = false, isWifi = false))
 }
 
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 fun Context.networkStateFlow() = callbackFlow {
+    // Emit a snapshot even if callback registration is unavailable on this device.
+    trySend(activeNetworkState())
+
+    val manager = runCatching { connectivityManager }.getOrNull()
+    if (manager == null) {
+        awaitClose { }
+        return@callbackFlow
+    }
+
     val networkCallback = object : NetworkCallback() {
         override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
             trySend(activeNetworkState())
         }
+
         override fun onLost(network: Network) {
+            trySend(activeNetworkState())
+        }
+
+        override fun onUnavailable() {
             trySend(activeNetworkState())
         }
     }
 
-    connectivityManager.registerDefaultNetworkCallback(networkCallback)
+    val registered = runCatching {
+        manager.registerDefaultNetworkCallback(networkCallback)
+    }.isSuccess
+
     awaitClose {
-        connectivityManager.unregisterNetworkCallback(networkCallback)
+        if (registered) {
+            runCatching { manager.unregisterNetworkCallback(networkCallback) }
+        }
     }
 }

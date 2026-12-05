@@ -2,12 +2,23 @@ package eu.kanade.tachiyomi.novel
 
 import android.content.Context
 import eu.kanade.tachiyomi.network.NetworkHelper
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import okhttp3.Request
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+
+internal fun shouldRefreshBundledPlugin(
+    installedUrl: String,
+    bundledUrl: String,
+    installedCode: String?,
+    bundledCode: String,
+): Boolean = installedUrl == bundledUrl && installedCode != bundledCode
+
+internal fun shouldRetireBundledPlugin(sourceId: String, installedUrl: String): Boolean =
+    sourceId == "cenele" && installedUrl == "builtin://cenele"
 
 private data class BundledNovelSource(
     val manifest: NovelRepositoryEntry,
@@ -27,19 +38,29 @@ class NovelSourceManager(
     }
     private val bundledSources = listOf(
         BundledNovelSource(
-            NovelRepositoryEntry("cenele", "فضاء الروايات", "https://cenele.com", "ar", "1.0.0", "builtin://cenele"),
-            "novel-plugins/cenele.js",
-        ),
-        BundledNovelSource(
-            NovelRepositoryEntry("kolnovel", "ملوك الروايات", "https://kolnovel.com", "ar", "1.0.0", "builtin://kolnovel"),
+            NovelRepositoryEntry(
+                "kolnovel",
+                "ملوك الروايات",
+                "https://kolnovel.com",
+                "ar",
+                "1.1.0",
+                "builtin://kolnovel",
+            ),
             "novel-plugins/kolnovel.js",
         ),
         BundledNovelSource(
-            NovelRepositoryEntry("sunovels", "شمس الروايات", "https://sunovels.com", "ar", "1.0.0", "builtin://sunovels"),
+            NovelRepositoryEntry(
+                "sunovels",
+                "شمس الروايات",
+                "https://sunovels.com",
+                "ar",
+                "1.1.0",
+                "builtin://sunovels",
+            ),
             "novel-plugins/sunovels.js",
         ),
         BundledNovelSource(
-            NovelRepositoryEntry("mknov", "مملكة الروايات", "https://mknov.com", "ar", "1.0.0", "builtin://mknov"),
+            NovelRepositoryEntry("mknov", "مملكة الروايات", "https://mknov.com", "ar", "1.1.0", "builtin://mknov"),
             "novel-plugins/mknov.js",
         ),
     )
@@ -47,6 +68,18 @@ class NovelSourceManager(
     suspend fun repositories(): List<String> = store.repositories()
 
     fun installed(): List<NovelSourceRuntime> = store.installed().map(::NovelSourceRuntime)
+
+    suspend fun removeRepository(url: String) = withContext(Dispatchers.IO) {
+        store.setRepositories(store.repositories().filterNot { it == url })
+    }
+
+    suspend fun uninstall(sourceId: String) = withContext(Dispatchers.IO) {
+        val installed = store.installed()
+        val removed = installed.firstOrNull { it.metadata.id == sourceId } ?: return@withContext
+        val remaining = installed.filterNot { it.metadata.id == sourceId }
+        store.setInstalled(remaining)
+        if (remaining.none { it.pluginUrl == removed.pluginUrl }) store.deletePlugin(removed.pluginUrl)
+    }
 
     suspend fun loadRepository(url: String): List<NovelRepositoryEntry> = withContext(Dispatchers.IO) {
         val normalized = normalizeHttpUrl(url)
@@ -58,8 +91,27 @@ class NovelSourceManager(
                 if (!contains(normalized)) add(normalized)
             }
             store.setRepositories(repos)
-            entries
+            entries.map { it.copy(repositoryUrl = normalized) }
         }
+    }
+
+    suspend fun loadRepositories(): List<NovelRepositoryEntry> = withContext(Dispatchers.IO) {
+        val repositoryUrls = (DEFAULT_REPOSITORY_URLS + store.repositories()).distinct()
+        val entries = mutableListOf<NovelRepositoryEntry>()
+        var firstFailure: Exception? = null
+
+        repositoryUrls.forEach { repositoryUrl ->
+            try {
+                entries += loadRepository(repositoryUrl)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                if (firstFailure == null) firstFailure = failure
+            }
+        }
+
+        if (entries.isEmpty()) firstFailure?.let { throw it }
+        entries.distinctBy { it.id to it.url }
     }
 
     suspend fun install(entry: NovelRepositoryEntry, repositoryUrl: String? = null): NovelSourceRuntime =
@@ -103,15 +155,34 @@ class NovelSourceManager(
 
     suspend fun ensureLoaded() = withContext(Dispatchers.IO) {
         val installed = store.installed().toMutableList()
+        installed.removeAll { shouldRetireBundledPlugin(it.metadata.id, it.pluginUrl) }
         val loadedBundledIds = mutableSetOf<String>()
         bundledSources.forEach { source ->
-            if (installed.any { it.metadata.id == source.manifest.id }) return@forEach
             runCatching {
                 val code = appContext.assets.open(source.assetPath).bufferedReader().use { it.readText() }
-                val info = host.loadPlugin(source.manifest, code)
-                val file = store.savePlugin(source.manifest.url, code)
-                installed += NovelInstalledPlugin(source.manifest.url, info, null, file.name)
-                loadedBundledIds += info.id
+                val installedIndex = installed.indexOfFirst { it.metadata.id == source.manifest.id }
+                if (installedIndex < 0) {
+                    val info = host.loadPlugin(source.manifest, code)
+                    val file = store.savePlugin(source.manifest.url, code)
+                    installed += NovelInstalledPlugin(source.manifest.url, info, null, file.name)
+                    loadedBundledIds += info.id
+                } else {
+                    val current = installed[installedIndex]
+                    val existingCode = runCatching {
+                        store.pluginFile(current).takeIf { it.exists() }?.readText()
+                    }.getOrNull()
+                    if (shouldRefreshBundledPlugin(current.pluginUrl, source.manifest.url, existingCode, code)) {
+                        val info = host.loadPlugin(source.manifest, code)
+                        val file = store.savePlugin(source.manifest.url, code)
+                        installed[installedIndex] = NovelInstalledPlugin(
+                            source.manifest.url,
+                            info,
+                            current.repositoryUrl,
+                            file.name,
+                        )
+                        loadedBundledIds += info.id
+                    }
+                }
             }
         }
         store.setInstalled(installed)
@@ -133,9 +204,9 @@ class NovelSourceManager(
         }
     }
 
-    suspend fun popular(sourceId: String) = host.popular(sourceId, 1)
-    suspend fun latest(sourceId: String) = host.latest(sourceId, 1)
-    suspend fun search(sourceId: String, query: String) = host.search(sourceId, query, 1)
+    suspend fun popular(sourceId: String, page: Int = 1) = host.popular(sourceId, page)
+    suspend fun latest(sourceId: String, page: Int = 1) = host.latest(sourceId, page)
+    suspend fun search(sourceId: String, query: String, page: Int = 1) = host.search(sourceId, query, page)
     suspend fun details(sourceId: String, path: String) = host.details(sourceId, path)
     suspend fun chapter(sourceId: String, path: String) = host.chapter(sourceId, path)
 
@@ -147,5 +218,13 @@ class NovelSourceManager(
             "أدخل عنوان URL يبدأ بـ http:// أو https://"
         }
         return normalized
+    }
+
+    private companion object {
+        val DEFAULT_REPOSITORY_URLS = listOf(
+            "https://raw.githubusercontent.com/LNReader/lnreader-plugins/plugins/v3.0.0/.dist/plugins.min.json",
+            "https://raw.githubusercontent.com/keyferv/lnreader-plugins/plugins/v3.0.0/.dist/plugins.min.json",
+            "https://raw.githubusercontent.com/saqlainahsan7/reader_extensions_feed/main/lnreader/.dist/plugins.min.json",
+        )
     }
 }

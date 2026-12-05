@@ -4,31 +4,43 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Base64
-import org.json.JSONArray
-import org.json.JSONObject
-import java.io.ByteArrayOutputStream
-import java.io.File
 import eu.kanade.tachiyomi.novel.NovelFavoriteEntry
 import eu.kanade.tachiyomi.novel.NovelFavoritesStore
 import eu.kanade.tachiyomi.novel.NovelPluginStore
 import eu.kanade.tachiyomi.novel.NovelRepositoryEntry
 import eu.kanade.tachiyomi.novel.NovelSourceManager
+import eu.kanade.tachiyomi.util.system.activeNetworkState
 import kotlinx.coroutines.runBlocking
 import mihon.app.di.appGraph
+import org.json.JSONArray
+import org.json.JSONObject
 import tachiyomi.domain.manga.model.Manga
+import java.io.ByteArrayOutputStream
+import java.io.File
 
 /** مزامنة بيانات الحساب التي يجب أن تبقى بعد حذف التطبيق وإعادة تثبيته. */
 object MslCloudSync {
+    data class ProfileSaveResult(val saved: Boolean, val message: String? = null)
+
     data class Profile(
         val name: String,
         val avatar: String?,
         val cover: String?,
         val level: Int,
         val rank: String,
+        val rankXp: Int,
     )
 
     private fun profilePrefs(ctx: Context) =
         ctx.getSharedPreferences("msl_profile", Context.MODE_PRIVATE)
+
+    /** Keep the display name used by local surfaces (for example, the comment composer) in sync with the cloud profile. */
+    fun cacheProfileName(ctx: Context, name: String) {
+        val cleaned = name.trim()
+        if (cleaned.isNotEmpty()) {
+            profilePrefs(ctx).edit().putString("name", cleaned).apply()
+        }
+    }
 
     fun profile(ctx: Context): Profile? {
         val token = MslSupabase.token(ctx) ?: return null
@@ -37,7 +49,7 @@ object MslCloudSync {
         return runCatching {
             val result = MslSupabase.call(
                 "GET",
-                "/rest/v1/user_profiles?select=display_name,avatar_data,cover_data,level,rank&user_id=eq.$uid&limit=1",
+                "/rest/v1/user_profiles?select=display_name,avatar_data,cover_data,level,rank,rank_xp&user_id=eq.$uid&limit=1",
                 null,
                 token,
             )
@@ -46,11 +58,12 @@ object MslCloudSync {
             if (rows.length() == 0) return null
             val row = rows.getJSONObject(0)
             Profile(
-                name = row.optString("display_name", "قارئ السلايم"),
+                name = row.optString("display_name").takeIf { it.isNotBlank() && it != "null" } ?: "",
                 avatar = row.optString("avatar_data").ifEmpty { null },
                 cover = row.optString("cover_data").ifEmpty { null },
                 level = row.optInt("level", 1).coerceAtLeast(1),
                 rank = row.optString("rank", "F"),
+                rankXp = row.optInt("rank_xp", 0).coerceAtLeast(0),
             )
         }.getOrNull()
     }
@@ -60,27 +73,71 @@ object MslCloudSync {
         name: String,
         avatar: String?,
         cover: String?,
-        level: Int,
-        rank: String,
-    ): Boolean {
-        val token = MslSupabase.token(ctx) ?: return false
+    ): Boolean = saveProfileDetailed(ctx, name, avatar, cover).saved
+
+    fun saveProfileDetailed(
+        ctx: Context,
+        name: String,
+        avatar: String?,
+        cover: String?,
+    ): ProfileSaveResult {
+        if (name.isBlank()) return ProfileSaveResult(false, "اكتب اسمًا ظاهرًا صالحًا قبل الحفظ.")
+        if (!ctx.activeNetworkState().isOnline) return ProfileSaveResult(false, "لا يوجد اتصال بالإنترنت الآن؛ أعد المحاولة عند عودة الاتصال.")
+        val token = runCatching { MslSupabase.token(ctx) }.getOrNull()
+            ?: return ProfileSaveResult(false, "تعذّر إنشاء جلسة Supabase. سجّل الدخول ثم أعد المحاولة.")
         val uid = MslSupabase.uid(ctx)
-        if (uid.isEmpty()) return false
-        val body = JSONObject()
-            .put("user_id", uid)
-            .put("display_name", name.trim().ifEmpty { "قارئ السلايم" })
+        if (uid.isEmpty()) return ProfileSaveResult(false, "تعذّر تحديد الحساب الحالي. سجّل الدخول ثم أعد المحاولة.")
+        // Do not send the level column here: the production migrations deliberately
+        // revoke client INSERT/UPDATE access to level and keep progression server-owned.
+        // Including it in a PostgREST upsert rejects the whole profile save, including
+        // display_name/avatar_data/cover_data.
+        // An upsert (POST ... on_conflict=user_id, merge-duplicates) makes PostgREST emit
+        // "ON CONFLICT DO UPDATE SET user_id = ..., display_name = ...". The production grants
+        // only allow UPDATE on display_name/avatar_data/cover_data/level/updated_at, so touching
+        // user_id is rejected with 403 (42501) and the whole save fails. Update the existing row
+        // without user_id first, and insert only when the row does not exist yet.
+        val editable = JSONObject()
+            .put("display_name", name.trim())
             .put("avatar_data", avatar ?: JSONObject.NULL)
             .put("cover_data", cover ?: JSONObject.NULL)
-            .put("level", level.coerceAtLeast(1))
-            .put("rank", rank.ifEmpty { "F" })
-        val result = MslSupabase.call(
-            "POST",
-            "/rest/v1/user_profiles?on_conflict=user_id",
-            body.toString(),
-            token,
-            "resolution=merge-duplicates,return=minimal",
-        )
-        return result.first in 200..299
+        return try {
+            var result = MslSupabase.call(
+                "PATCH",
+                "/rest/v1/user_profiles?user_id=eq.$uid",
+                editable.toString(),
+                token,
+                "return=representation",
+            )
+            val updatedRows = if (result.first in 200..299) {
+                runCatching { JSONArray(result.second).length() }.getOrDefault(0)
+            } else {
+                -1
+            }
+            if (updatedRows == 0) {
+                val insertBody = JSONObject(editable.toString()).put("user_id", uid)
+                result = MslSupabase.call(
+                    "POST",
+                    "/rest/v1/user_profiles",
+                    insertBody.toString(),
+                    token,
+                    "return=minimal",
+                )
+            }
+            if (result.first in 200..299) {
+                ProfileSaveResult(true)
+            } else {
+                val message = when (result.first) {
+                    0 -> "تعذّر الوصول إلى الخادم. تحقق من اتصال الإنترنت ثم أعد المحاولة؛ لم يتم تغيير بيانات الملف."
+                    401, 403 -> "رفض الخادم تعديل الملف (HTTP ${result.first}). سجّل الدخول من جديد ثم أعد المحاولة."
+                    413 -> "حجم الصورة أكبر من المسموح. اختر صورة أخرى أصغر."
+                    400, 422 -> "بيانات الملف غير مقبولة من الخادم (HTTP ${result.first})."
+                    else -> "لم يُحفظ الملف بسبب استجابة الخادم (HTTP ${result.first})."
+                }
+                ProfileSaveResult(false, message)
+            }
+        } catch (failure: Exception) {
+            ProfileSaveResult(false, failure.localizedMessage?.take(140)?.let { "تعذّر الاتصال بالخادم: $it" } ?: "تعذّر الاتصال بالخادم. تحقق من الشبكة ثم أعد المحاولة.")
+        }
     }
 
     fun applyProfile(ctx: Context, remote: Profile) {
@@ -97,15 +154,44 @@ object MslCloudSync {
         return runCatching {
             val file = File(ctx.filesDir, fileName)
             if (!file.exists()) return null
-            val bitmap = BitmapFactory.decodeFile(file.absolutePath) ?: return null
-            val scaled = if (bitmap.width > 640 || bitmap.height > 640) {
-                val ratio = minOf(640f / bitmap.width, 640f / bitmap.height)
-                Bitmap.createScaledBitmap(bitmap, (bitmap.width * ratio).toInt(), (bitmap.height * ratio).toInt(), true)
-            } else bitmap
-            val bytes = ByteArrayOutputStream().also {
-                scaled.compress(Bitmap.CompressFormat.JPEG, 82, it)
-            }.toByteArray()
-            "data:image/jpeg;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+            var sampleSize = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / sampleSize > 1280) sampleSize *= 2
+            val bitmap = BitmapFactory.decodeFile(
+                file.absolutePath,
+                BitmapFactory.Options().apply { inSampleSize = sampleSize },
+            ) ?: return null
+            try {
+                val prefix = "data:image/jpeg;base64,"
+                val maxLength = 60 * 1024
+                for (edge in listOf(640, 512, 448, 384, 320, 256)) {
+                    val ratio = minOf(1f, edge.toFloat() / maxOf(bitmap.width, bitmap.height))
+                    val candidate = if (ratio < 1f) {
+                        Bitmap.createScaledBitmap(
+                            bitmap,
+                            (bitmap.width * ratio).toInt().coerceAtLeast(1),
+                            (bitmap.height * ratio).toInt().coerceAtLeast(1),
+                            true,
+                        )
+                    } else {
+                        bitmap
+                    }
+                    try {
+                        for (quality in listOf(82, 72, 62, 52, 42)) {
+                            val bytes = ByteArrayOutputStream().also { candidate.compress(Bitmap.CompressFormat.JPEG, quality, it) }.toByteArray()
+                            val data = prefix + Base64.encodeToString(bytes, Base64.NO_WRAP)
+                            if (data.length <= maxLength) return data
+                        }
+                    } finally {
+                        if (candidate !== bitmap) candidate.recycle()
+                    }
+                }
+                null
+            } finally {
+                bitmap.recycle()
+            }
         }.getOrNull()
     }
 
@@ -154,10 +240,20 @@ object MslCloudSync {
 
     private fun applyMangaSourcePreferences(ctx: Context, payload: JSONObject) {
         val p = ctx.appGraph.sourcePreferences
-        stringSet(payload, "enabled_languages").takeIf { it.isNotEmpty() }?.let { p.enabledLanguages.set(it) }
-        stringSet(payload, "disabled_sources").let { p.disabledSources.set(it) }
-        stringSet(payload, "pinned_sources").let { p.pinnedSources.set(it) }
-        stringSet(payload, "extension_repositories").let { p.extensionRepos.set(it) }
+        // Local user choices win. A cloud snapshot may initialize a fresh install, but must
+        // never silently disable languages (for example Arabic) explicitly enabled on-device.
+        if (!p.enabledLanguages.isSet()) {
+            stringSet(payload, "enabled_languages").takeIf { it.isNotEmpty() }?.let { p.enabledLanguages.set(it) }
+        }
+        if (!p.disabledSources.isSet()) {
+            p.disabledSources.set(stringSet(payload, "disabled_sources"))
+        }
+        if (!p.pinnedSources.isSet()) {
+            p.pinnedSources.set(stringSet(payload, "pinned_sources"))
+        }
+        if (!p.extensionRepos.isSet()) {
+            p.extensionRepos.set(stringSet(payload, "extension_repositories"))
+        }
     }
 
     private fun syncSourceSettings(ctx: Context) {
@@ -184,9 +280,9 @@ object MslCloudSync {
 
         if (remoteMangaPrefs != null) {
             applyMangaSourcePreferences(ctx, remoteMangaPrefs!!)
-        } else {
-            upsertSourceSetting(ctx, uid, token, "manga_preferences", "default", localMangaSourcePreferences(ctx))
         }
+        // Persist the resolved settings so the cloud snapshot follows the user's local choices.
+        upsertSourceSetting(ctx, uid, token, "manga_preferences", "default", localMangaSourcePreferences(ctx))
 
         val store = NovelPluginStore(ctx)
         if (remoteNovelSources != null) {
@@ -262,7 +358,7 @@ object MslCloudSync {
                         Manga.create().copy(
                             source = source,
                             url = url,
-                            title = row.optString("title", "مانهوا"),
+                            title = row.optString("title").takeIf { it.isNotBlank() && it != "null" } ?: "",
                             thumbnailUrl = row.optString("cover").ifEmpty { null },
                             favoriteAt = row.optLong("added_at", System.currentTimeMillis()),
                             initialized = false,
@@ -274,7 +370,6 @@ object MslCloudSync {
             return
         }
         if (local.isEmpty()) return
-        MslSupabase.call("DELETE", "/rest/v1/user_favorites?user_id=eq.$uid&item_type=eq.manga", null, token)
         val payload = JSONArray()
         local.forEach { item ->
             payload.put(
@@ -288,7 +383,7 @@ object MslCloudSync {
                     .put("added_at", item.favoriteAt ?: System.currentTimeMillis()),
             )
         }
-        MslSupabase.call("POST", "/rest/v1/user_favorites", payload.toString(), token, "return=minimal")
+        MslSupabase.call("POST", "/rest/v1/user_favorites", payload.toString(), token, "resolution=merge-duplicates,return=minimal")
     }
 
     fun syncSourcesNow(ctx: Context) {
@@ -296,6 +391,7 @@ object MslCloudSync {
     }
 
     fun syncNow(ctx: Context) {
+        if (!ctx.activeNetworkState().isOnline) return
         Thread {
             runCatching {
                 syncSourceSettings(ctx)
@@ -308,20 +404,24 @@ object MslCloudSync {
     fun syncAfterLogin(ctx: Context) {
         Thread {
             runCatching {
+                MslRank.syncPendingChapterRewards(ctx)
                 val remote = profile(ctx)
                 if (remote != null) {
                     applyProfile(ctx, remote)
                 } else {
                     val p = profilePrefs(ctx)
                     val auth = ctx.getSharedPreferences("msl_auth", Context.MODE_PRIVATE)
-                    saveProfile(
-                        ctx,
-                        p.getString("name", auth.getString("name", "قارئ السلايم")) ?: "قارئ السلايم",
-                        imageData(ctx, "msl_avatar.img") ?: auth.getString("picture", null),
-                        imageData(ctx, "msl_cover.img"),
-                        p.getInt("cloud_level", 1),
-                        p.getString("cloud_rank", "F") ?: "F",
-                    )
+                    val cachedName = p.getString("name", null)
+                        ?.takeIf { it.isNotBlank() && it != "قارئ السلايم" }
+                        ?: auth.getString("name", null)?.takeIf { it.isNotBlank() && it != "قارئ السلايم" }
+                    if (cachedName != null) {
+                        saveProfile(
+                            ctx,
+                            cachedName,
+                            imageData(ctx, "msl_avatar.img") ?: auth.getString("picture", null),
+                            imageData(ctx, "msl_cover.img"),
+                        )
+                    }
                 }
                 syncSourceSettings(ctx)
                 syncMangaFavorites(ctx)
@@ -361,7 +461,6 @@ object MslCloudSync {
             return
         }
         if (local.isEmpty() && remote.isEmpty()) return
-        MslSupabase.call("DELETE", "/rest/v1/user_favorites?user_id=eq.$uid&item_type=eq.novel", null, token)
         val payload = JSONArray()
         local.forEach { item ->
             payload.put(
@@ -375,7 +474,7 @@ object MslCloudSync {
                     .put("added_at", item.addedAt),
             )
         }
-        MslSupabase.call("POST", "/rest/v1/user_favorites", payload.toString(), token, "return=minimal")
+        MslSupabase.call("POST", "/rest/v1/user_favorites", payload.toString(), token, "resolution=merge-duplicates,return=minimal")
     }
 
     fun syncNovelFavoritesNow(ctx: Context) {

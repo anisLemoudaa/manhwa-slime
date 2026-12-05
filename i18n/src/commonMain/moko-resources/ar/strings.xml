@@ -275,6 +275,9 @@
     <string name="filter_mode_screen">الشاشة</string>
     <string name="label_help">المساعدة</string>
     <string name="pref_color_filter_mode">مُرشح الألوان ”وضع الألوان الممزوجة“</string>
+    <string name="pref_category_content_filter">تصفية المحتوى</string>
+    <string name="pref_adult_content_filter">إخفاء الأعمال الموسومة +18</string>
+    <string name="pref_adult_content_filter_summary">عند التفعيل، تُخفى الأعمال والفصول المصنفة للبالغين أو NSFW. عطّل الخيار لإظهارها، بما فيها الأعمال التي قد تكون مصنفة خطأً.</string>
     <string name="filter_mode_lighten">مراوغة / تفتيح</string>
     <string name="filter_mode_darken">حرق / تغميق</string>
     <string name="no_results_found">لم يُعثر على أيِّ نتائج</string>
@@ -891,11 +894,11 @@
     <!-- Manhwa Slime coin wallet -->
     <string name="coin_wallet_title">العملات الذهبية</string>
     <string name="coin_store_button">المتجر</string>
-    <string name="coin_store_title">متجر العملات الذهبية</string>
+    <string name="coin_store_title">الحصول على العملات</string>
     <string name="coin_store_choose_method">اختر طريقة للحصول على العملات.</string>
     <string name="coin_balance_current">رصيدك: %1$d عملة</string>
     <string name="coin_balance_unavailable">رصيدك غير متاح عند انقطاع الاتصال بالخادم.</string>
-    <string name="coin_reward_description">أكمل إعلانًا مكافئًا لتحصل على 15 عملة. لن تُضاف العملات إلا بعد تحقق خادم Google.</string>
+    <string name="coin_reward_description">أكمل إعلانًا مكافئًا لتحصل على 15 عملة. لن تُضاف العملات إلا بعد تأكيد الخادم.</string>
     <string name="coin_reward_unlimited">لا يفرض التطبيق حدًا يوميًا؛ قد تحد شبكة الإعلانات من توفر الإعلانات.</string>
     <string name="coin_reward_watch">شاهد إعلانًا +15</string>
     <string name="coin_reward_checking">جارٍ التحقق…</string>
@@ -905,9 +908,6 @@
     <string name="coin_reward_no_ad">لا يوجد إعلان متاح حاليًا. يرجى المحاولة لاحقًا.</string>
     <string name="coin_reward_start_error">تعذّر إنشاء طلب المكافأة. تحقق من إعداد قاعدة البيانات والاتصال.</string>
     <string name="coin_reward_checking_server">اكتمل الإعلان؛ يجري التحقق من المكافأة على الخادم…</string>
-    <string name="coin_play_title">حزم الشراء عبر Google Play</string>
-    <string name="coin_play_products_missing">انشر المنتجات gold_coins_15 / 40 / 90 / 200 في Play Console.</string>
-    <string name="coin_pack_price">%1$d عملة — %2$s</string>
     <string name="coin_close">إغلاق</string>
     <string name="coin_download_button">تنزيل · عملة واحدة</string>
     <string name="coin_download_saving">جارٍ الحفظ…</string>
@@ -920,21 +920,6 @@
     <string name="coin_reader_next">التالي ›</string>
     <string name="coin_chapter_missing">الفصل غير موجود.</string>
     <string name="coin_chapter_load_failed">تعذّر تحميل الفصل.</string>
-    <string name="coin_purchase_pending">الشراء معلّق لدى Google Play؛ لن تُضاف العملات حتى يكتمل.</string>
-    <string name="coin_purchase_canceled">أُلغيت عملية الشراء.</string>
-    <string name="coin_purchase_failed">لم تكتمل عملية الشراء (%1$d).</string>
-    <string name="coin_purchase_verifying">تم الدفع؛ يجري التحقق من إيصال Google Play على الخادم…</string>
-    <string name="coin_purchase_verified">تم التحقق من الشراء وإضافة العملات.</string>
-    <string name="coin_purchase_retry">تعذّر التحقق الآن؛ سيُعاد فحص العملية عند فتح المتجر لاحقًا.</string>
-    <string name="coin_purchase_unavailable">هذا المنتج غير متاح حاليًا في Google Play.</string>
-    <string name="coin_purchase_account_error">تعذّر تحديد حسابك. أعد فتح المتجر وحاول مجددًا.</string>
-    <string name="coin_purchase_opening">جارٍ فتح Google Play…</string>
-    <string name="coin_purchase_start_failed">تعذّر بدء الشراء (%1$d).</string>
-    <string name="coin_billing_products_failed">تعذّر تحميل المنتجات من Google Play (%1$d).</string>
-    <string name="coin_billing_empty">أضف منتجات العملات الذهبية الأربعة في Play Console ثم أعد المحاولة.</string>
-    <string name="coin_billing_connect_failed">تعذّر الاتصال بـ Google Play Billing (%1$d).</string>
-    <string name="coin_billing_disconnected">انقطع اتصال Google Play Billing.</string>
-    <string name="coin_store_disabled">المتجر غير مفعّل حتى إعداد قاعدة العملات.</string>
     <string name="coin_virtual_notice">العملات رصيد افتراضي داخل التطبيق؛ لا تمثل أموالًا حقيقية ولا يمكن سحبها.</string>
     <string name="coin_privacy_options">خيارات خصوصية الإعلانات</string>
     <string name="coin_privacy_options_description">إدارة خيارات الخصوصية الخاصة بالإعلانات.</string>
@@ -944,7 +929,7 @@
     <string name="coin_transactions_unavailable">تعذّر جلب السجل من خدمة المحفظة. تحقّق من الاتصال وإعداد قاعدة البيانات.</string>
     <string name="coin_transactions_empty">لا توجد معاملات مسجّلة لهذا الحساب بعد.</string>
     <string name="coin_transaction_ad_reward">مكافأة مشاهدة إعلان</string>
-    <string name="coin_transaction_purchase">شراء عملات عبر Google Play</string>
+    <string name="coin_transaction_purchase">شراء عملات سابق</string>
     <string name="coin_transaction_download">تنزيل فصل</string>
     <string name="coin_transaction_refund">استرداد تنزيل</string>
     <string name="coin_transaction_other">معاملة أخرى</string>
