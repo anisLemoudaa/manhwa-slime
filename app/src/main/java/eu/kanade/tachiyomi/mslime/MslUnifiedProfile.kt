@@ -551,6 +551,8 @@ internal fun MslUnifiedProfileContent(
                         ) {
                             Text(if (user.isFollowing) "إلغاء المتابعة" else "متابعة", fontWeight = FontWeight.Bold)
                         }
+                        Spacer(Modifier.height(10.dp))
+                        MslProfileMessagingActions(userId = userId, isFollowing = user.isFollowing)
                     }
                 }
                 if (isMe) {

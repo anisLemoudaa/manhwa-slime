@@ -26,6 +26,7 @@ object MslAuth {
     fun email(ctx: Context): String = sp(ctx).getString("email", "") ?: ""
 
     fun signOut(ctx: Context) {
+        MslChatRealtime.reset()
         sp(ctx).edit().clear().apply()
     }
 

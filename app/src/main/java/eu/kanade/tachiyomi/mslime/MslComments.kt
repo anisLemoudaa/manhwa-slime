@@ -142,8 +142,8 @@ object MslRank {
 }
 
 object MslSupabase {
-    private const val BASE = "https://fqzdvcjekjgpdvomobre.supabase.co"
-    private const val KEY = "sb_publishable_NpIFxgCHhuVs3yYqm8ynIA__DQ2A0xs"
+    internal const val BASE = "https://fqzdvcjekjgpdvomobre.supabase.co"
+    internal const val KEY = "sb_publishable_NpIFxgCHhuVs3yYqm8ynIA__DQ2A0xs"
 
     /** مفتاح العنوان: اسم المانهوا بحروف صغيرة بلا رموز، لتتوحّد التعليقات بين المصادر. */
     fun titleKey(title: String): String =

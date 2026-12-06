@@ -1,0 +1,965 @@
+package eu.kanade.tachiyomi.mslime
+
+import android.graphics.Bitmap
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import cafe.adriel.voyager.navigator.LocalNavigator
+import cafe.adriel.voyager.navigator.Navigator
+import cafe.adriel.voyager.navigator.currentOrThrow
+import eu.kanade.presentation.util.Screen
+import eu.kanade.tachiyomi.R
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Close
+import mihon.icons.materialsymbols.rounded.Done
+import mihon.icons.materialsymbols.rounded.DoneAll
+import mihon.icons.materialsymbols.rounded.Image
+import mihon.icons.materialsymbols.rounded.MoreVert
+import mihon.icons.materialsymbols.rounded.PushPin
+import mihon.icons.materialsymbols.rounded.Schedule
+import java.time.Instant
+import java.time.ZoneId
+import java.util.UUID
+
+class MslChatScreen(private val conversationId: String) : Screen() {
+    @Composable
+    override fun Content() {
+        val navigator = LocalNavigator.currentOrThrow
+        MslThemed { MslChatContent(conversationId, navigator) }
+    }
+}
+
+private const val EDIT_WINDOW_MS = 24L * 60 * 60 * 1000
+
+private data class PendingPayload(val text: String?, val image: Uri?, val replyId: String?)
+
+private val ReportReasons = listOf("spam" to "رسائل مزعجة", "harassment" to "إساءة أو تحرش", "inappropriate" to "محتوى غير لائق", "other" to "سبب آخر")
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun MslChatContent(conversationId: String, navigator: Navigator) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val clipboard = LocalClipboardManager.current
+    val myId = remember { MslSupabase.uid(context) }
+
+    var detail by remember { mutableStateOf<ChatDetail?>(null) }
+    var members by remember { mutableStateOf<List<ChatMember>>(emptyList()) }
+    val messages = remember { mutableStateListOf<ChatMessage>() }
+    val pending = remember { HashMap<String, PendingPayload>() }
+    var loading by remember { mutableStateOf(true) }
+    var loadingMore by remember { mutableStateOf(false) }
+    var endReached by remember { mutableStateOf(false) }
+    var loadError by remember { mutableStateOf<String?>(null) }
+    var input by remember { mutableStateOf("") }
+    var replyTo by remember { mutableStateOf<ChatMessage?>(null) }
+    var editing by remember { mutableStateOf<ChatMessage?>(null) }
+    var actionTarget by remember { mutableStateOf<ChatMessage?>(null) }
+    var viewerTarget by remember { mutableStateOf<ChatAttachment?>(null) }
+    var reportTarget by remember { mutableStateOf<ChatMessage?>(null) }
+    var menuOpen by remember { mutableStateOf(false) }
+    var confirmBlock by remember { mutableStateOf(false) }
+    var confirmLeave by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+
+    val listState = rememberLazyListState()
+    val connected by MslChatRealtime.connected.collectAsState()
+    val presence by MslChatRealtime.presence.collectAsState()
+    val directoryVersion by MslChatDirectory.version.collectAsState()
+
+    fun toast(text: String?) {
+        if (!text.isNullOrBlank()) Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+    }
+
+    fun upsert(message: ChatMessage) {
+        val byId = messages.indexOfFirst { it.id == message.id }
+        val byClient = if (message.clientId != null) messages.indexOfFirst { it.clientId == message.clientId } else -1
+        val index = if (byId >= 0) byId else byClient
+        if (index >= 0) {
+            messages[index] = message
+        } else {
+            val merged = (messages + message).sortedByDescending { it.createdAt }
+            messages.clear()
+            messages.addAll(merged)
+        }
+    }
+
+    suspend fun refreshMeta() {
+        val result = withContext(Dispatchers.IO) {
+            runCatching { MslChatApi.detail(context, conversationId) to MslChatApi.members(context, conversationId) }
+        }
+        result.onSuccess { (d, m) ->
+            detail = d
+            members = m
+            MslChatDirectory.ensureUsers(context, m.map { it.userId } + d.otherUserId)
+            if (d.isGroup) MslChatDirectory.ensureGroupAvatars(context, listOf(conversationId))
+        }.onFailure {
+            loadError = it.message
+        }
+    }
+
+    suspend fun refreshMessages(reset: Boolean) {
+        val result = withContext(Dispatchers.IO) { runCatching { MslChatApi.messages(context, conversationId, null, 40) } }
+        result.onSuccess { list ->
+            if (reset) {
+                val local = messages.filter { it.sendState != 0 }
+                messages.clear()
+                messages.addAll(list)
+                messages.addAll(local)
+                endReached = list.size < 40
+            } else {
+                list.forEach(::upsert)
+            }
+            MslChatDirectory.ensureUsers(context, list.map { it.senderId })
+            loadError = null
+        }.onFailure { loadError = it.message }
+        withContext(Dispatchers.IO) { runCatching { MslChatApi.markRead(context, conversationId) } }
+        MslChatRealtime.refreshUnread()
+    }
+
+    suspend fun loadMore() {
+        val oldest = messages.lastOrNull { it.sendState == 0 } ?: return
+        loadingMore = true
+        val before = Instant.ofEpochMilli(oldest.createdAt + 1).toString()
+        val result = withContext(Dispatchers.IO) { runCatching { MslChatApi.messages(context, conversationId, before, 40) } }
+        result.onSuccess { list ->
+            list.forEach(::upsert)
+            if (list.size < 40) endReached = true
+            MslChatDirectory.ensureUsers(context, list.map { it.senderId })
+        }
+        loadingMore = false
+    }
+
+    fun doSend(clientId: String, payload: PendingPayload) {
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val uploaded = payload.image?.let { MslChatApi.uploadImage(context, conversationId, it) }
+                    MslChatApi.send(context, conversationId, payload.text, payload.replyId, clientId, listOfNotNull(uploaded))
+                }
+            }
+            result.onSuccess {
+                pending.remove(clientId)
+                upsert(it)
+                if (detail?.requestStatus != null) refreshMeta()
+            }.onFailure { failure ->
+                val index = messages.indexOfFirst { it.clientId == clientId }
+                if (index >= 0) messages[index] = messages[index].copy(sendState = 2)
+                toast(failure.message)
+            }
+        }
+    }
+
+    fun sendNow(text: String?, image: Uri?) {
+        val clientId = UUID.randomUUID().toString()
+        val reply = replyTo
+        val payload = PendingPayload(text?.takeIf { it.isNotBlank() }, image, reply?.id)
+        pending[clientId] = payload
+        messages.add(
+            0,
+            ChatMessage(
+                id = "local-$clientId",
+                conversationId = conversationId,
+                senderId = myId,
+                kind = "user",
+                body = payload.text,
+                createdAt = System.currentTimeMillis(),
+                editedAt = null,
+                deleted = false,
+                clientId = clientId,
+                reply = reply?.let { ChatReply(it.id, it.senderId, it.body, it.deleted, it.attachments.isNotEmpty()) },
+                attachments = if (image != null) listOf(ChatAttachment("pending", 1, 1)) else emptyList(),
+                sendState = 1,
+            ),
+        )
+        replyTo = null
+        doSend(clientId, payload)
+        scope.launch { listState.animateScrollToItem(0) }
+    }
+
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) sendNow(input.takeIf { it.isNotBlank() }, uri).also { input = "" }
+    }
+
+    DisposableEffect(conversationId) {
+        MslChatRealtime.start(context)
+        MslChatRealtime.openChat(conversationId)
+        onDispose {
+            MslChatRealtime.setTyping(conversationId, false)
+            MslChatRealtime.closeChat(conversationId)
+            MslChatRealtime.refreshUnread()
+        }
+    }
+
+    LaunchedEffect(conversationId) {
+        refreshMeta()
+        refreshMessages(reset = true)
+        loading = false
+    }
+
+    LaunchedEffect(conversationId) {
+        MslChatRealtime.events.collect { event ->
+            when (event) {
+                is ChatEvent.Connected -> {
+                    refreshMeta()
+                    refreshMessages(reset = false)
+                }
+
+                is ChatEvent.Broadcast -> {
+                    val data = event.data
+                    if (data.optString("conversation_id") != conversationId) return@collect
+                    when (event.name) {
+                        "message_new", "message_updated" -> {
+                            val raw = data.optJSONObject("message") ?: return@collect
+                            val message = MslChatApi.parseMessage(raw)
+                            upsert(message)
+                            MslChatDirectory.ensureUsers(context, listOf(message.senderId))
+                            if (event.name == "message_new" && message.senderId != myId) {
+                                withContext(Dispatchers.IO) { runCatching { MslChatApi.markRead(context, conversationId) } }
+                                if (listState.firstVisibleItemIndex <= 1) listState.animateScrollToItem(0)
+                            }
+                        }
+
+                        "receipt" -> {
+                            val user = data.optString("user_id")
+                            val delivered = chatTime(data.optString("delivered_at"))
+                            val read = chatTime(data.optString("read_at"))
+                            members = members.map {
+                                if (it.userId != user) it else it.copy(
+                                    deliveredAt = maxOf(it.deliveredAt, delivered ?: 0L),
+                                    readAt = maxOf(it.readAt, read ?: 0L),
+                                )
+                            }
+                        }
+
+                        "conversation_updated", "request_updated" -> refreshMeta()
+                        "conversation_removed" -> navigator.pop()
+                    }
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(input, editing) {
+        if (input.isNotBlank() && editing == null) {
+            MslChatRealtime.setTyping(conversationId, true)
+            delay(3_000)
+        }
+        MslChatRealtime.setTyping(conversationId, false)
+    }
+
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }.collect { last ->
+            if (messages.isNotEmpty() && last >= messages.size - 3 && !endReached && !loadingMore && !loading) loadMore()
+        }
+    }
+
+    // ───────────── derived state ─────────────
+    val d = detail
+    val room = presence[conversationId].orEmpty()
+    val other = d?.otherUserId
+    val typingNames = room.filter { it.key != myId && it.value }.keys.map { MslChatDirectory.name(it) }
+    val otherBrief = remember(other, directoryVersion) { MslChatDirectory.user(other) }
+    val title = if (d?.isGroup == true) d.title.orEmpty() else otherBrief?.name ?: d?.title ?: "…"
+    val subtitle = when {
+        d == null -> ""
+        typingNames.isNotEmpty() -> if (d.isGroup) {
+            if (typingNames.size == 1) "${typingNames.first()} يكتب الآن…" else "عدة أعضاء يكتبون الآن…"
+        } else {
+            "يكتب الآن…"
+        }
+
+        d.isGroup -> "${d.memberCount} عضو" + (room.size.takeIf { it > 0 }?.let { " • $it متصل" } ?: "")
+        other != null && room.containsKey(other) -> "متصل الآن"
+        else -> chatLastSeen(otherBrief?.lastSeen)
+    }
+    val subtitleLive = subtitle == "متصل الآن" || subtitle.endsWith("يكتب الآن…") || subtitle.endsWith("يكتبون الآن…")
+
+    fun statusOf(message: ChatMessage): Int {
+        if (message.sendState == 2) return -1
+        if (message.sendState == 1) return 0
+        val others = members.filter { it.userId != myId }
+        if (others.isEmpty()) return 1
+        val delivered = others.minOf { maxOf(it.deliveredAt, it.readAt) }
+        val read = others.minOf { it.readAt }
+        return when {
+            read >= message.createdAt -> 3
+            delivered >= message.createdAt -> 2
+            else -> 1
+        }
+    }
+
+    fun openHeader() {
+        val current = detail ?: return
+        if (current.isGroup) navigator.push(MslGroupInfoScreen(conversationId)) else current.otherUserId?.let { navigator.push(MslSocialProfileScreen(it)) }
+    }
+
+    ChatScreenFrame {
+        // Header
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = navigator::pop) { MslSvgIcon(MslSvgIcons.Back, "رجوع", tint = MslDesignTokens.textPrimary) }
+            Row(Modifier.weight(1f).clickable(onClick = ::openHeader), verticalAlignment = Alignment.CenterVertically) {
+                if (d?.isGroup == true) ChatGroupAvatar(conversationId, 42.dp) else ChatUserAvatar(other, 42.dp, online = other != null && room.containsKey(other))
+                Spacer(Modifier.width(10.dp))
+                Column {
+                    Text(title, color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (subtitle.isNotBlank()) {
+                        Text(subtitle, color = if (subtitleLive) MslDesignTokens.success else MslDesignTokens.textMuted, fontSize = 12.sp, maxLines = 1)
+                    }
+                }
+            }
+            Box {
+                IconButton(onClick = { menuOpen = true }) { Icon(MaterialSymbols.Rounded.MoreVert, "المزيد", tint = MslDesignTokens.textSecondary) }
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(
+                        text = { Text(if (d?.isGroup == true) "معلومات المجتمع" else "الملف الشخصي") },
+                        onClick = { menuOpen = false; openHeader() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(if (d?.muted == true) "إلغاء الكتم" else "كتم الإشعارات") },
+                        onClick = {
+                            menuOpen = false
+                            scope.launch {
+                                withContext(Dispatchers.IO) { runCatching { MslChatApi.setMuted(context, conversationId, d?.muted != true) } }
+                                refreshMeta()
+                            }
+                        },
+                    )
+                    if (d?.isGroup == true) {
+                        DropdownMenuItem(text = { Text("مغادرة المجتمع", color = MslDesignTokens.danger) }, onClick = { menuOpen = false; confirmLeave = true })
+                    } else {
+                        DropdownMenuItem(text = { Text("حظر المستخدم", color = MslDesignTokens.danger) }, onClick = { menuOpen = false; confirmBlock = true })
+                        DropdownMenuItem(
+                            text = { Text("حذف المحادثة") },
+                            onClick = {
+                                menuOpen = false
+                                scope.launch {
+                                    withContext(Dispatchers.IO) { runCatching { MslChatApi.hide(context, conversationId) } }
+                                    navigator.pop()
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+        }
+
+        if (!connected) {
+            Row(
+                Modifier.fillMaxWidth().background(MslDesignTokens.warning.copy(alpha = 0.14f)).padding(horizontal = 16.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CircularProgressIndicator(Modifier.size(11.dp), strokeWidth = 2.dp, color = MslDesignTokens.warning)
+                Spacer(Modifier.width(8.dp))
+                Text("لا يوجد اتصال لحظي… تتم إعادة المحاولة", color = MslDesignTokens.warning, fontSize = 12.sp)
+            }
+        }
+
+        d?.pinned?.let { pinned ->
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .background(MslDesignTokens.surface)
+                    .clickable {
+                        val index = messages.indexOfFirst { it.id == pinned.id }
+                        if (index >= 0) scope.launch { listState.animateScrollToItem(index) } else toast("الرسالة المثبتة أقدم من الرسائل المحمّلة.")
+                    }
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(MaterialSymbols.Rounded.PushPin, null, Modifier.size(16.dp), tint = MslDesignTokens.accentBright)
+                Spacer(Modifier.width(8.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("رسالة مثبتة", color = MslDesignTokens.accentBright, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        pinned.body ?: if (pinned.attachments.isNotEmpty()) "📷 صورة" else "",
+                        color = MslDesignTokens.textSecondary,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            when {
+                loading -> CircularProgressIndicator(Modifier.align(Alignment.Center), color = MslDesignTokens.accentBright)
+                loadError != null && messages.isEmpty() -> Column(
+                    Modifier.align(Alignment.Center).padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(loadError.orEmpty(), color = MslDesignTokens.danger, fontSize = 13.sp)
+                    OutlinedButton(onClick = { scope.launch { loading = true; refreshMeta(); refreshMessages(true); loading = false } }) { Text("إعادة المحاولة") }
+                }
+
+                messages.isEmpty() -> ChatEmptyState("ابدأ المحادثة", "أرسل أول رسالة الآن.")
+                else -> LazyColumn(
+                    state = listState,
+                    reverseLayout = true,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    itemsIndexed(messages, key = { _, m -> m.clientId ?: m.id }) { index, message ->
+                        val older = messages.getOrNull(index + 1)
+                        val newDay = older == null || dayKey(older.createdAt) != dayKey(message.createdAt)
+                        Column {
+                            if (newDay) ChatDaySeparator(chatDayLabel(message.createdAt))
+                            if (message.isSystem) {
+                                ChatSystemLine(message.body.orEmpty())
+                            } else {
+                                val mine = message.senderId == myId
+                                ChatBubble(
+                                    message = message,
+                                    mine = mine,
+                                    showSender = !mine && d?.isGroup == true,
+                                    status = if (mine) statusOf(message) else 1,
+                                    onLongPress = { if (!message.deleted && message.sendState == 0) actionTarget = message },
+                                    onImage = { viewerTarget = it },
+                                    onRetry = {
+                                        val clientId = message.clientId
+                                        val payload = clientId?.let { pending[it] }
+                                        if (clientId != null && payload != null) {
+                                            val i = messages.indexOfFirst { it.clientId == clientId }
+                                            if (i >= 0) messages[i] = messages[i].copy(sendState = 1)
+                                            doSend(clientId, payload)
+                                        }
+                                    },
+                                    onReplyClick = { replyId ->
+                                        val i = messages.indexOfFirst { it.id == replyId }
+                                        if (i >= 0) scope.launch { listState.animateScrollToItem(i) }
+                                    },
+                                )
+                            }
+                        }
+                    }
+                    if (loadingMore) {
+                        item(key = "loading-more") {
+                            Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MslDesignTokens.accentBright)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Composer
+        Column(Modifier.fillMaxWidth().background(MslDesignTokens.surface).navigationBarsPadding().imePadding()) {
+            val isRecipientOfRequest = d != null && d.requestStatus == "pending" && d.requesterId != myId
+            val requesterDeclined = d != null && d.requestStatus == "declined" && d.requesterId == myId
+            val staff = d?.isStaff == true
+            val blockedByRule = d != null && d.isGroup && ((d.onlyAdminsSend && !staff) || !d.canSend)
+            val mutedByStaff = d != null && !d.canSend
+            val canAttach = d != null && !(d.isGroup && !d.membersCanSendImages && !staff) &&
+                !(d.requestStatus == "pending" && d.requesterId == myId)
+
+            when {
+                d == null -> Unit
+                isRecipientOfRequest -> Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "هذا المستخدم ليس في قائمة أصدقائك. اقبل الطلب إن رغبت بالمراسلة، أو ارفضه، أو احظره.",
+                        color = MslDesignTokens.textSecondary,
+                        fontSize = 13.sp,
+                        lineHeight = 20.sp,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = {
+                                scope.launch {
+                                    val failure = withContext(Dispatchers.IO) { runCatching { MslChatApi.respondRequest(context, conversationId, true) }.exceptionOrNull()?.message }
+                                    toast(failure)
+                                    MslChatRealtime.refreshUnread()
+                                    refreshMeta()
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = MslDesignTokens.accentBright, contentColor = MslDesignTokens.background),
+                        ) { Text("قبول", fontWeight = FontWeight.Bold) }
+                        OutlinedButton(
+                            onClick = {
+                                scope.launch {
+                                    withContext(Dispatchers.IO) { runCatching { MslChatApi.respondRequest(context, conversationId, false) } }
+                                    MslChatRealtime.refreshUnread()
+                                    navigator.pop()
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp),
+                        ) { Text("رفض", color = MslDesignTokens.textSecondary) }
+                        OutlinedButton(onClick = { confirmBlock = true }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) {
+                            Text("حظر", color = MslDesignTokens.danger)
+                        }
+                    }
+                }
+
+                requesterDeclined -> ChatComposerNotice("تم رفض طلب المراسلة. يمكنك المحاولة مجدداً بعد أسبوع.")
+                blockedByRule && mutedByStaff -> ChatComposerNotice("منعك مشرف المجتمع من الكتابة.")
+                blockedByRule -> ChatComposerNotice("الكتابة في هذا المجتمع مقتصرة على المشرفين.")
+                else -> {
+                    if (d.requestStatus == "pending" && d.requesterId == myId) {
+                        Text(
+                            "طلب مراسلة بانتظار القبول (${d.requestSentCount}/3 رسائل) — لا تُرسل الصور قبل القبول.",
+                            color = MslDesignTokens.warning,
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                        )
+                    }
+                    val reply = replyTo
+                    val edit = editing
+                    if (reply != null || edit != null) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(Modifier.width(3.dp).height(32.dp).background(MslDesignTokens.accentBright, RoundedCornerShape(2.dp)))
+                            Spacer(Modifier.width(8.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    if (edit != null) "تعديل الرسالة" else "رد على ${MslChatDirectory.name(reply?.senderId)}",
+                                    color = MslDesignTokens.accentBright,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(
+                                    (edit ?: reply)?.body ?: "📷 صورة",
+                                    color = MslDesignTokens.textMuted,
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            IconButton(onClick = { replyTo = null; if (editing != null) { editing = null; input = "" } }) {
+                                Icon(MaterialSymbols.Rounded.Close, "إلغاء", tint = MslDesignTokens.textMuted)
+                            }
+                        }
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.Bottom,
+                    ) {
+                        if (canAttach && editing == null) {
+                            IconButton(onClick = { imagePicker.launch("image/*") }) {
+                                Icon(MaterialSymbols.Rounded.Image, "إرسال صورة", tint = MslDesignTokens.accentBright)
+                            }
+                        }
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .background(MslDesignTokens.surfaceHighest, RoundedCornerShape(22.dp))
+                                .padding(horizontal = 16.dp, vertical = 11.dp),
+                        ) {
+                            if (input.isEmpty()) Text("اكتب رسالة…", color = MslDesignTokens.textMuted, fontSize = 15.sp)
+                            BasicTextField(
+                                value = input,
+                                onValueChange = { input = it.take(4000) },
+                                maxLines = 5,
+                                textStyle = TextStyle(color = MslDesignTokens.textPrimary, fontSize = 15.sp, lineHeight = 22.sp),
+                                cursorBrush = SolidColor(MslDesignTokens.accentBright),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        Spacer(Modifier.width(6.dp))
+                        val canSubmit = input.isNotBlank() && !busy
+                        IconButton(
+                            onClick = {
+                                val text = input.trim()
+                                val target = editing
+                                if (target != null) {
+                                    busy = true
+                                    scope.launch {
+                                        val result = withContext(Dispatchers.IO) { runCatching { MslChatApi.edit(context, target.id, text) } }
+                                        result.onSuccess { upsert(it); editing = null; input = "" }.onFailure { toast(it.message) }
+                                        busy = false
+                                    }
+                                } else {
+                                    input = ""
+                                    sendNow(text, null)
+                                }
+                            },
+                            enabled = canSubmit,
+                            modifier = Modifier.size(44.dp).clip(CircleShape).background(if (canSubmit) MslDesignTokens.accent else MslDesignTokens.surfaceHighest),
+                        ) {
+                            if (editing != null) {
+                                Icon(MaterialSymbols.Rounded.Done, "حفظ", tint = Color(0xFF10170A))
+                            } else {
+                                Icon(
+                                    painterResource(R.drawable.ic_msl_send),
+                                    "إرسال",
+                                    modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = 180f },
+                                    tint = if (canSubmit) Color(0xFF10170A) else MslDesignTokens.textMuted,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ───────────── dialogs ─────────────
+    actionTarget?.let { target ->
+        val mine = target.senderId == myId
+        val senderRole = members.firstOrNull { it.userId == target.senderId }?.role ?: "member"
+        val myRole = d?.myRole ?: "member"
+        val canDelete = mine || (d?.isGroup == true && d.isStaff && roleRank(myRole) > roleRank(senderRole))
+        val canPin = d != null && (!d.isGroup || d.isStaff) && target.kind == "user"
+        val canEdit = mine && target.body != null && System.currentTimeMillis() - target.createdAt < EDIT_WINDOW_MS
+        val isPinned = d?.pinned?.id == target.id
+        Dialog(onDismissRequest = { actionTarget = null }) {
+            Surface(shape = RoundedCornerShape(20.dp), color = MslDesignTokens.surface) {
+                Column(Modifier.padding(vertical = 8.dp)) {
+                    ChatActionRow("رد") { actionTarget = null; replyTo = target; editing = null }
+                    if (target.body != null) ChatActionRow("نسخ") {
+                        clipboard.setText(AnnotatedString(target.body))
+                        actionTarget = null
+                    }
+                    if (canEdit) ChatActionRow("تعديل") { actionTarget = null; replyTo = null; editing = target; input = target.body.orEmpty() }
+                    if (canPin) ChatActionRow(if (isPinned) "إلغاء التثبيت" else "تثبيت الرسالة") {
+                        actionTarget = null
+                        scope.launch {
+                            val failure = withContext(Dispatchers.IO) {
+                                runCatching { MslChatApi.pin(context, conversationId, if (isPinned) null else target.id) }.exceptionOrNull()?.message
+                            }
+                            toast(failure)
+                            refreshMeta()
+                        }
+                    }
+                    if (canDelete) ChatActionRow("حذف الرسالة", danger = true) {
+                        actionTarget = null
+                        scope.launch {
+                            val failure = withContext(Dispatchers.IO) { runCatching { MslChatApi.delete(context, target.id) }.exceptionOrNull()?.message }
+                            toast(failure)
+                        }
+                    }
+                    if (!mine) ChatActionRow("إبلاغ عن الرسالة", danger = true) { actionTarget = null; reportTarget = target }
+                }
+            }
+        }
+    }
+
+    reportTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { reportTarget = null },
+            title = { Text("سبب البلاغ") },
+            text = {
+                Column {
+                    ReportReasons.forEach { (code, label) ->
+                        TextButton(
+                            onClick = {
+                                reportTarget = null
+                                scope.launch {
+                                    val failure = withContext(Dispatchers.IO) {
+                                        runCatching { MslChatApi.reportMessage(context, target.id, code) }.exceptionOrNull()?.message
+                                    }
+                                    toast(failure ?: "تم إرسال البلاغ إلى فريق الإشراف.")
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text(label, color = MslDesignTokens.textPrimary) }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { reportTarget = null }) { Text("إلغاء") } },
+        )
+    }
+
+    if (confirmBlock) {
+        AlertDialog(
+            onDismissRequest = { confirmBlock = false },
+            title = { Text("حظر ${title}؟") },
+            text = { Text("لن يتمكن من مراسلتك أو متابعتك، وسيتم إلغاء المتابعة بينكما.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmBlock = false
+                    val target = other ?: return@TextButton
+                    scope.launch {
+                        val failure = withContext(Dispatchers.IO) { runCatching { MslChatApi.block(context, target) }.exceptionOrNull()?.message }
+                        toast(failure ?: "تم حظر المستخدم.")
+                        if (failure == null) navigator.pop()
+                    }
+                }) { Text("حظر", color = MslDesignTokens.danger) }
+            },
+            dismissButton = { TextButton(onClick = { confirmBlock = false }) { Text("إلغاء") } },
+        )
+    }
+
+    if (confirmLeave) {
+        AlertDialog(
+            onDismissRequest = { confirmLeave = false },
+            title = { Text("مغادرة المجتمع") },
+            text = { Text("هل تريد مغادرة «$title»؟") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmLeave = false
+                    scope.launch {
+                        val failure = withContext(Dispatchers.IO) { runCatching { MslChatApi.leave(context, conversationId) }.exceptionOrNull()?.message }
+                        toast(failure)
+                        if (failure == null) navigator.pop()
+                    }
+                }) { Text("مغادرة", color = MslDesignTokens.danger) }
+            },
+            dismissButton = { TextButton(onClick = { confirmLeave = false }) { Text("إلغاء") } },
+        )
+    }
+
+    viewerTarget?.let { attachment ->
+        Dialog(onDismissRequest = { viewerTarget = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Box(Modifier.fillMaxSize().background(Color.Black).clickable { viewerTarget = null }, contentAlignment = Alignment.Center) {
+                ChatFullImage(attachment.path)
+            }
+        }
+    }
+}
+
+private fun dayKey(ms: Long): Long = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay()
+
+@Composable
+private fun ChatFullImage(path: String) {
+    val context = LocalContext.current
+    var bitmap by remember(path) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(path) { bitmap = withContext(Dispatchers.IO) { MslChatApi.loadImage(context, path) } }
+    val image = bitmap
+    if (image == null) {
+        CircularProgressIndicator(color = Color.White)
+    } else {
+        Image(image.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+    }
+}
+
+@Composable
+private fun ChatDaySeparator(label: String) {
+    Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+        Text(
+            label,
+            color = MslDesignTokens.textMuted,
+            fontSize = 11.sp,
+            modifier = Modifier.background(MslDesignTokens.surface, RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 4.dp),
+        )
+    }
+}
+
+@Composable
+private fun ChatSystemLine(text: String) {
+    Box(Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
+        Text(
+            text,
+            color = MslDesignTokens.textMuted,
+            fontSize = 11.sp,
+            modifier = Modifier.background(MslDesignTokens.surfaceHighest.copy(alpha = 0.6f), RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 4.dp),
+        )
+    }
+}
+
+@Composable
+private fun ChatComposerNotice(text: String) {
+    Text(text, color = MslDesignTokens.textMuted, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().padding(16.dp))
+}
+
+@Composable
+internal fun ChatActionRow(label: String, danger: Boolean = false, onClick: () -> Unit) {
+    Text(
+        label,
+        color = if (danger) MslDesignTokens.danger else MslDesignTokens.textPrimary,
+        fontSize = 15.sp,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 14.dp),
+    )
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ChatBubble(
+    message: ChatMessage,
+    mine: Boolean,
+    showSender: Boolean,
+    status: Int,
+    onLongPress: () -> Unit,
+    onImage: (ChatAttachment) -> Unit,
+    onRetry: () -> Unit,
+    onReplyClick: (String) -> Unit,
+) {
+    val bubbleColor = if (mine) MslDesignTokens.accent else MslDesignTokens.surfaceRaised
+    val textColor = if (mine) Color(0xFF10170A) else MslDesignTokens.textPrimary
+    val mutedColor = if (mine) Color(0xFF3B4A22) else MslDesignTokens.textMuted
+    val shape = RoundedCornerShape(
+        topStart = 18.dp,
+        topEnd = 18.dp,
+        bottomStart = if (mine) 18.dp else 4.dp,
+        bottomEnd = if (mine) 4.dp else 18.dp,
+    )
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        if (showSender) {
+            ChatUserAvatar(message.senderId, 28.dp)
+            Spacer(Modifier.width(6.dp))
+        }
+        Surface(
+            shape = shape,
+            color = if (message.deleted) MslDesignTokens.surface else bubbleColor,
+            modifier = Modifier
+                .widthIn(max = 290.dp)
+                .combinedClickable(
+                    onClick = { if (message.sendState == 2) onRetry() },
+                    onLongClick = onLongPress,
+                ),
+        ) {
+            Column(Modifier.padding(horizontal = 11.dp, vertical = 7.dp)) {
+                if (showSender) {
+                    Text(
+                        MslChatDirectory.name(message.senderId),
+                        color = MslDesignTokens.accentBright,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                    )
+                }
+                val reply = message.reply
+                if (reply != null && !message.deleted) {
+                    Row(
+                        Modifier
+                            .padding(vertical = 4.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color.Black.copy(alpha = if (mine) 0.10f else 0.18f))
+                            .clickable { onReplyClick(reply.id) }
+                            .padding(horizontal = 8.dp, vertical = 5.dp),
+                    ) {
+                        Box(Modifier.width(3.dp).height(30.dp).background(if (mine) Color(0xFF3B4A22) else MslDesignTokens.accentBright, RoundedCornerShape(2.dp)))
+                        Spacer(Modifier.width(6.dp))
+                        Column {
+                            Text(MslChatDirectory.name(reply.senderId), color = if (mine) Color(0xFF2B3818) else MslDesignTokens.accentBright, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text(
+                                when {
+                                    reply.deleted -> "رسالة محذوفة"
+                                    reply.body != null -> reply.body
+                                    reply.hasImage -> "📷 صورة"
+                                    else -> ""
+                                },
+                                color = textColor.copy(alpha = 0.8f),
+                                fontSize = 12.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+                if (message.deleted) {
+                    Text("🚫 تم حذف هذه الرسالة", color = MslDesignTokens.textMuted, fontSize = 13.sp, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)
+                } else {
+                    message.attachments.forEach { attachment ->
+                        val isPending = attachment.path == "pending"
+                        Box(Modifier.padding(vertical = 3.dp)) {
+                            ChatImage(
+                                path = if (isPending) null else attachment.path,
+                                local = null,
+                                width = attachment.width,
+                                height = attachment.height,
+                                onClick = if (isPending) null else ({ onImage(attachment) }),
+                            )
+                        }
+                    }
+                    if (!message.body.isNullOrBlank()) {
+                        Text(message.body, color = textColor, fontSize = 15.sp, lineHeight = 22.sp)
+                    }
+                }
+                Row(Modifier.align(Alignment.End).padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (message.editedAt != null && !message.deleted) Text("معدّلة", color = mutedColor, fontSize = 10.sp)
+                    Text(chatClock(message.createdAt), color = mutedColor, fontSize = 10.sp)
+                    if (mine && !message.deleted) {
+                        when (status) {
+                            -1 -> Text("فشل • اضغط للإعادة", color = MslDesignTokens.danger, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            0 -> Icon(MaterialSymbols.Rounded.Schedule, "جارٍ الإرسال", Modifier.size(13.dp), tint = mutedColor)
+                            1 -> Icon(MaterialSymbols.Rounded.Done, "أُرسلت", Modifier.size(14.dp), tint = mutedColor)
+                            2 -> Icon(MaterialSymbols.Rounded.DoneAll, "وصلت", Modifier.size(15.dp), tint = mutedColor)
+                            else -> Icon(MaterialSymbols.Rounded.DoneAll, "تمت قراءتها", Modifier.size(15.dp), tint = Color(0xFF1E6FD0))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -82,6 +83,8 @@ import eu.kanade.tachiyomi.mslime.MslBestReadersScreen
 import eu.kanade.tachiyomi.mslime.MslAchievementsScreen
 import eu.kanade.tachiyomi.mslime.MslFavoriteKind
 import eu.kanade.tachiyomi.mslime.MslFavorites
+import eu.kanade.tachiyomi.mslime.MslChatListScreen
+import eu.kanade.tachiyomi.mslime.MslChatRealtime
 import eu.kanade.tachiyomi.mslime.MslNotificationsScreen
 import eu.kanade.tachiyomi.mslime.MslShopScreen
 import eu.kanade.tachiyomi.mslime.MslWalletScreen
@@ -138,6 +141,10 @@ object HomeScreen : Screen() {
         LaunchedEffect(context) {
             context.networkStateFlow().collect { networkState = it }
         }
+
+        // Realtime messaging socket: connects with the app (foreground only); the badge follows the server count.
+        val chatUnread by MslChatRealtime.unread.collectAsState()
+        LaunchedEffect(context) { MslChatRealtime.start(context) }
 
         // A pushed screen (work details, reader...) removes this screen from composition; without this the
         // tab navigator restarts on the home tab when the user comes back.
@@ -218,6 +225,8 @@ object HomeScreen : Screen() {
                                     RootTopBar(
                                         onOpenMenu = { scope.launch { drawerState.open() } },
                                         onOpenNotifications = { navigator.push(MslNotificationsScreen()) },
+                                        onOpenMessages = { navigator.push(MslChatListScreen()) },
+                                        unreadMessages = chatUnread.total,
                                     )
                                 }
                             },
@@ -304,7 +313,12 @@ object HomeScreen : Screen() {
     }
 
     @Composable
-    private fun RootTopBar(onOpenMenu: () -> Unit, onOpenNotifications: () -> Unit) {
+    private fun RootTopBar(
+        onOpenMenu: () -> Unit,
+        onOpenNotifications: () -> Unit,
+        onOpenMessages: () -> Unit,
+        unreadMessages: Int,
+    ) {
         Surface(color = MslDesignTokens.background, shadowElevation = 2.dp) {
             Row(
                 modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -322,6 +336,30 @@ object HomeScreen : Screen() {
                     )
                 }
                 Spacer(Modifier.weight(1f))
+                Box(Modifier.size(44.dp)) {
+                    IconButton(onClick = onOpenMessages, modifier = Modifier.size(44.dp).semantics { contentDescription = "المراسلة" }) {
+                        Icon(painterResource(R.drawable.ic_msl_chat), contentDescription = null, tint = MslDesignTokens.accentBright)
+                    }
+                    if (unreadMessages > 0) {
+                        Box(
+                            Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = 3.dp, end = 1.dp)
+                                .defaultMinSize(minWidth = 17.dp, minHeight = 17.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(MslDesignTokens.danger)
+                                .padding(horizontal = 4.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                if (unreadMessages > 99) "99+" else unreadMessages.toString(),
+                                color = androidx.compose.ui.graphics.Color.White,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                            )
+                        }
+                    }
+                }
                 IconButton(onClick = onOpenNotifications, modifier = Modifier.size(44.dp).semantics { contentDescription = "الإشعارات" }) {
                     Icon(painterResource(R.drawable.ic_notification_bell), contentDescription = null, tint = MslDesignTokens.accentBright)
                 }
