@@ -2,6 +2,16 @@ package eu.kanade.tachiyomi.mslime
 
 import android.content.Context
 import android.graphics.Bitmap
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.StartOffset
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,6 +36,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
@@ -35,7 +46,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -207,6 +221,7 @@ internal fun ChatImage(
     width: Int,
     height: Int,
     modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(18.dp),
     onClick: (() -> Unit)? = null,
 ) {
     val context: Context = LocalContext.current
@@ -218,7 +233,7 @@ internal fun ChatImage(
         }
     }
     val ratio = if (width > 0 && height > 0) (width.toFloat() / height).coerceIn(0.6f, 1.8f) else 1f
-    val base = modifier.widthIn(max = 240.dp).aspectRatio(ratio).clip(RoundedCornerShape(14.dp))
+    val base = modifier.widthIn(max = 260.dp).aspectRatio(ratio).clip(shape)
     Box(
         if (onClick != null) base.clickable(onClick = onClick) else base,
         contentAlignment = Alignment.Center,
@@ -248,3 +263,55 @@ internal fun ChatEmptyState(title: String, subtitle: String, modifier: Modifier 
 
 @Composable
 internal fun rememberChatBusy() = remember { mutableStateOf(false) }
+
+/** Messenger-style bouncing dots shown while somebody is typing. */
+@Composable
+internal fun ChatTypingDots(color: Color, dotSize: Dp = 7.dp, modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "typing")
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(dotSize * 0.55f), verticalAlignment = Alignment.CenterVertically) {
+        repeat(3) { index ->
+            val phase by transition.animateFloat(
+                initialValue = 0f,
+                targetValue = 1f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 420, easing = FastOutSlowInEasing),
+                    repeatMode = RepeatMode.Reverse,
+                    initialStartOffset = StartOffset(index * 150),
+                ),
+                label = "dot$index",
+            )
+            Box(
+                Modifier
+                    .size(dotSize)
+                    .graphicsLayer {
+                        translationY = -dotSize.toPx() * 0.7f * phase
+                        alpha = 0.45f + 0.55f * phase
+                    }
+                    .clip(CircleShape)
+                    .background(color),
+            )
+        }
+    }
+}
+
+/** Springy entrance for a message bubble: it grows out of the corner nearest to its sender. */
+@Composable
+internal fun ChatAppear(enabled: Boolean, fromEnd: Boolean, content: @Composable () -> Unit) {
+    val progress = remember { Animatable(if (enabled) 0f else 1f) }
+    LaunchedEffect(Unit) {
+        if (progress.value < 1f) progress.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium))
+    }
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val originX = if (fromEnd != rtl) 1f else 0f
+    Box(
+        Modifier.graphicsLayer {
+            val p = progress.value
+            alpha = p.coerceIn(0f, 1f)
+            val scale = 0.82f + 0.18f * p
+            scaleX = scale
+            scaleY = scale
+            translationY = (1f - p) * 26.dp.toPx()
+            transformOrigin = TransformOrigin(originX, 1f)
+        },
+    ) { content() }
+}

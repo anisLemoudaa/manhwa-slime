@@ -827,8 +827,9 @@ private suspend fun downloadCommunityNovelChapter(context: android.content.Conte
         when {
             novelCommentsLoading && novelComments.isEmpty() -> Text("جارٍ تحميل التعليقات…", color = PdfMuted, fontSize = 11.sp)
             novelComments.isEmpty() -> Text("لا توجد تعليقات بعد. اضغط «التعليقات» لإضافة أول تعليق.", color = PdfMuted, fontSize = 11.sp)
-            else -> novelComments.takeLast(2).forEach { comment ->
+            else -> novelComments.take(2).forEach { comment ->
                 Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                    Text(comment.authorName, color = PdfAccentSoft, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     Text(comment.content, color = MslDesignTokens.textPrimary, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -941,69 +942,14 @@ private suspend fun downloadCommunityNovelChapter(context: android.content.Conte
         )
     }
     if (showNovelComments) {
-        ModalBottomSheet(onDismissRequest = { showNovelComments = false }, containerColor = PdfSurface) {
-            Column(
-                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text("تعليقات رواية ${novel.title}", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                when {
-                    novelCommentsLoading && novelComments.isEmpty() -> Box(Modifier.fillMaxWidth().height(72.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = PdfAccentSoft)
-                    }
-                    novelComments.isEmpty() -> Text("لا توجد تعليقات بعد.", color = PdfMuted)
-                    else -> LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp)) {
-                        items(novelComments, key = { it.id }) { comment ->
-                            Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                                Text(comment.content, color = MslDesignTokens.textPrimary, fontSize = 14.sp)
-                                HorizontalDivider(color = PdfLine, modifier = Modifier.padding(top = 8.dp))
-                            }
-                        }
-                    }
-                }
-                if (MslSupabase.uid(context).isBlank()) {
-                    Text("سجّل الدخول لمشاهدة التعليقات ونشرها.", color = PdfMuted, fontSize = 11.sp)
-                } else {
-                    OutlinedTextField(
-                        value = novelCommentDraft,
-                        onValueChange = { novelCommentDraft = it.take(1000) },
-                        enabled = !novelCommentSending,
-                        label = { Text("اكتب تعليقًا (1000 حرف كحد أقصى)") },
-                        modifier = Modifier.fillMaxWidth(),
-                        minLines = 2,
-                        maxLines = 4,
-                    )
-                    PdfButton(
-                        if (novelCommentSending) "جارٍ الإرسال…" else "إرسال التعليق",
-                        onClick = {
-                            val body = novelCommentDraft.trim()
-                            if (body.isNotEmpty() && !novelCommentSending) {
-                                novelCommentSending = true
-                                scope.launch {
-                                    try {
-                                        val saved = withContext(Dispatchers.IO) {
-                                            CommunityNovelApi.addComment(context, novel.id, null, body)
-                                        }
-                                        if (saved) {
-                                            novelCommentDraft = ""
-                                            loadNovelComments()
-                                        } else {
-                                            Toast.makeText(context, "تعذّر نشر التعليق. تحقق من تسجيل الدخول والاتصال.", Toast.LENGTH_LONG).show()
-                                        }
-                                    } finally {
-                                        novelCommentSending = false
-                                    }
-                                }
-                            }
-                        },
-                        primary = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = !novelCommentSending && novelCommentDraft.isNotBlank(),
-                    )
-                }
-                Spacer(Modifier.height(20.dp))
-            }
-        }
+        CommunityCommentsSheet(
+            novelId = novel.id,
+            chapterId = null,
+            title = "تعليقات رواية ${novel.title}",
+            canPost = true,
+            onDismiss = { showNovelComments = false },
+            onChanged = { loadNovelComments() },
+        )
     }
 }
 
@@ -1204,50 +1150,15 @@ private suspend fun downloadCommunityNovelChapter(context: android.content.Conte
             }
         }
         if (indexSheet) ModalBottomSheet(onDismissRequest = { indexSheet = false }, containerColor = PdfSurface) { Column(Modifier.padding(20.dp)) { Text("فهرس الفصول", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp); chapters.forEachIndexed { i, ch -> Text("${ch.number}. ${ch.title}", color = if (i == index) PdfAccentSoft else MslDesignTokens.textPrimary, modifier = Modifier.fillMaxWidth().clickable { index = i; indexSheet = false }.padding(vertical = 12.dp)) } } }
-        if (commentsVisible && chapter != null) ModalBottomSheet(onDismissRequest = { commentsVisible = false }, containerColor = PdfSurface) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("تعليقات الفصل ${chapter.number}", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                if (chapterComments.isEmpty()) Text("لا توجد تعليقات بعد.", color = PdfMuted)
-                else LazyColumn(Modifier.heightIn(max = 300.dp)) {
-                    items(chapterComments, key = { it.id }) { comment ->
-                        Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                            Text(comment.content, color = MslDesignTokens.textPrimary, fontSize = 14.sp)
-                            HorizontalDivider(color = PdfLine, modifier = Modifier.padding(top = 8.dp))
-                        }
-                    }
-                }
-                OutlinedTextField(
-                    value = commentDraft,
-                    onValueChange = { commentDraft = it.take(1000) },
-                    enabled = !chapterLocked && !commentSending,
-                    label = { Text("اكتب تعليقًا (1000 حرف كحد أقصى)") },
-                    modifier = Modifier.fillMaxWidth(),
-                    minLines = 2,
-                    maxLines = 4,
-                )
-                Button(
-                    enabled = !chapterLocked && !commentSending && commentDraft.isNotBlank(),
-                    onClick = {
-                        val chapterId = chapter.id
-                        commentSending = true
-                        scope.launch {
-                            try {
-                                val saved = withContext(Dispatchers.IO) {
-                                    CommunityNovelApi.addComment(context, novel.id, chapterId, commentDraft)
-                                }
-                                if (saved) {
-                                    commentDraft = ""
-                                    chapterComments = withContext(Dispatchers.IO) {
-                                        CommunityNovelApi.comments(context, novel.id, chapterId)
-                                    }
-                                } else Toast.makeText(context, "تعذّر نشر التعليق. تحقق من فتح الفصل والاتصال.", Toast.LENGTH_LONG).show()
-                            } finally {
-                                commentSending = false
-                            }
-                        }
-                    },
-                ) { Text(if (commentSending) "جارٍ الإرسال…" else "إرسال التعليق") }
-            }
+        if (commentsVisible && chapter != null) {
+            CommunityCommentsSheet(
+                novelId = novel.id,
+                chapterId = chapter.id,
+                title = "تعليقات الفصل ${chapter.number}",
+                canPost = !chapterLocked,
+                onDismiss = { commentsVisible = false },
+                onChanged = {},
+            )
         }
     }
 }

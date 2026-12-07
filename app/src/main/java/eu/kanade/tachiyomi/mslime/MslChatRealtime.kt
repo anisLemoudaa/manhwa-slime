@@ -125,6 +125,7 @@ object MslChatRealtime {
         stop()
         _unread.value = ChatUnread()
         MslChatDirectory.clear()
+        MslChatCache.clear()
     }
 
     /** Keep the socket only while the app is visible; FCM (see docs) covers the background. */
@@ -308,6 +309,7 @@ object MslChatRealtime {
     }
 
     private fun onServerEvent(name: String, data: JSONObject) {
+        MslChatCache.applyEvent(name, data)
         val ctx = appContext ?: return
         when (name) {
             "message_new" -> {

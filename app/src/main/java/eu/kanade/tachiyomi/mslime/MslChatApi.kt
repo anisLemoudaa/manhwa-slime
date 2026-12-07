@@ -45,6 +45,8 @@ data class ChatMessage(
     /** 0 = stored on server, 1 = sending, 2 = failed. */
     val sendState: Int = 0,
     val localImage: Bitmap? = null,
+    /** emoji -> ids of the users who reacted with it. */
+    val reactions: Map<String, List<String>> = emptyMap(),
 ) {
     val isSystem: Boolean get() = kind == "system"
 }
@@ -65,6 +67,7 @@ data class ChatConversation(
     val requestStatus: String?,
     val requesterId: String?,
     val otherLastSeen: Long?,
+    val pinnedAt: Long? = null,
 ) {
     val isGroup: Boolean get() = kind == "group"
 }
@@ -169,6 +172,7 @@ object MslChatApi {
             "not allowed" in lower || "only the owner" in lower -> "ليست لديك صلاحية لهذا الإجراء."
             "group is full" in lower -> "المجتمع ممتلئ."
             "banned" in lower -> "أنت محظور من هذا المجتمع."
+            "pin limit reached" in lower -> "يمكنك تثبيت 5 محادثات كحد أقصى. ألغِ تثبيت إحداها أولاً."
             "group limit reached" in lower -> "وصلت إلى الحد الأقصى لعدد المجتمعات."
             "too many reports" in lower -> "بلغت الحد اليومي للبلاغات."
             status == 401 || status == 403 -> "انتهت الجلسة. سجّل الدخول مرة أخرى."
@@ -186,6 +190,20 @@ object MslChatApi {
     private fun rows(text: String): JSONArray = if (text.isBlank() || text == "null") JSONArray() else JSONArray(text)
 
     // ───────────── parsing ─────────────
+    fun parseReactions(o: JSONObject?): Map<String, List<String>> {
+        if (o == null) return emptyMap()
+        val out = LinkedHashMap<String, List<String>>()
+        o.keys().forEach { emoji ->
+            val arr = o.optJSONArray(emoji) ?: return@forEach
+            val ids = List(arr.length()) { arr.optString(it) }.filter { it.isNotBlank() }
+            if (ids.isNotEmpty()) out[emoji] = ids
+        }
+        return out
+    }
+
+    fun react(ctx: Context, messageId: String, emoji: String): Map<String, List<String>> =
+        parseReactions(JSONObject(rpc(ctx, "react_message", JSONObject().put("p_message_id", messageId).put("p_emoji", emoji))))
+
     fun parseMessage(o: JSONObject): ChatMessage {
         val atts = o.optJSONArray("attachments") ?: JSONArray()
         val replyObj = o.optJSONObject("reply_to")
@@ -212,6 +230,7 @@ object MslChatApi {
                 val a = atts.getJSONObject(i)
                 ChatAttachment(a.optString("path"), a.optInt("width", 0), a.optInt("height", 0))
             },
+            reactions = parseReactions(o.optJSONObject("reactions")),
         )
     }
 
@@ -260,6 +279,7 @@ object MslChatApi {
                 requestStatus = o.str("request_status"),
                 requesterId = o.str("requester_id"),
                 otherLastSeen = chatTime(o.str("other_last_seen")),
+                pinnedAt = chatTime(o.str("pinned_at")),
             )
         }
     }
@@ -340,6 +360,10 @@ object MslChatApi {
 
     fun setMuted(ctx: Context, conversationId: String, muted: Boolean) {
         rpc(ctx, "set_conversation_muted", JSONObject().put("p_conversation_id", conversationId).put("p_muted", muted))
+    }
+
+    fun setPinned(ctx: Context, conversationId: String, pinned: Boolean) {
+        rpc(ctx, "set_conversation_pinned", JSONObject().put("p_conversation_id", conversationId).put("p_pinned", pinned))
     }
 
     fun hide(ctx: Context, conversationId: String) {

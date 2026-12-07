@@ -65,6 +65,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.PeopleAlt
+import mihon.icons.materialsymbols.rounded.PushPin
 import mihon.icons.materialsymbols.rounded.Search
 import mihon.icons.materialsymbols.rounded.Settings
 
@@ -94,11 +95,11 @@ private fun MslChatListContent(navigator: Navigator) {
     var search by rememberSaveable { mutableStateOf("") }
     var category by rememberSaveable { mutableStateOf("") }
     var reload by remember { mutableIntStateOf(0) }
-    var loading by remember { mutableStateOf(true) }
+    var loading by remember { mutableStateOf(MslChatCache.chats == null) }
     var error by remember { mutableStateOf<String?>(null) }
-    var chats by remember { mutableStateOf<List<ChatConversation>>(emptyList()) }
-    var requests by remember { mutableStateOf<List<ChatConversation>>(emptyList()) }
-    var friends by remember { mutableStateOf<List<ChatFriend>>(emptyList()) }
+    var chats by remember { mutableStateOf(MslChatCache.chats.orEmpty()) }
+    var requests by remember { mutableStateOf(MslChatCache.requests.orEmpty()) }
+    var friends by remember { mutableStateOf(MslChatCache.friends.orEmpty()) }
     var discover by remember { mutableStateOf<List<ChatDiscoverItem>>(emptyList()) }
     var menuFor by remember { mutableStateOf<String?>(null) }
     var leaveTarget by remember { mutableStateOf<ChatConversation?>(null) }
@@ -137,6 +138,11 @@ private fun MslChatListContent(navigator: Navigator) {
         }
         error = result.exceptionOrNull()?.message
         loading = false
+        if (error == null) {
+            if (tab == 0 && search.isBlank()) MslChatCache.chats = chats
+            MslChatCache.requests = requests
+            if (tab == 2 && search.isBlank()) MslChatCache.friends = friends
+        }
         val all = chats + requests
         MslChatDirectory.ensureUsers(context, all.flatMap { listOf(it.otherUserId, it.lastSenderId) } + friends.map { it.userId })
         MslChatDirectory.ensureGroupAvatars(context, all.filter { it.isGroup }.map { it.id } + discover.map { it.id })
@@ -225,6 +231,19 @@ private fun MslChatListContent(navigator: Navigator) {
                                     onLongClick = { menuFor = item.id },
                                 )
                                 DropdownMenu(expanded = menuFor == item.id, onDismissRequest = { menuFor = null }) {
+                                    DropdownMenuItem(
+                                        text = { Text(if (item.pinnedAt != null) "إلغاء التثبيت" else "تثبيت في الأعلى") },
+                                        onClick = {
+                                            menuFor = null
+                                            scope.launch {
+                                                val failure = withContext(Dispatchers.IO) {
+                                                    runCatching { MslChatApi.setPinned(context, item.id, item.pinnedAt == null) }.exceptionOrNull()?.message
+                                                }
+                                                if (failure != null) Toast.makeText(context, failure, Toast.LENGTH_LONG).show()
+                                                reload++
+                                            }
+                                        },
+                                    )
                                     DropdownMenuItem(
                                         text = { Text(if (item.muted) "إلغاء الكتم" else "كتم الإشعارات") },
                                         onClick = {
@@ -436,6 +455,7 @@ private fun ChatConversationRow(item: ChatConversation, myId: String, onClick: (
     Row(
         Modifier
             .fillMaxWidth()
+            .background(if (item.pinnedAt != null) MslDesignTokens.surface.copy(alpha = 0.55f) else Color.Transparent)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 16.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -454,6 +474,10 @@ private fun ChatConversationRow(item: ChatConversation, myId: String, onClick: (
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (item.muted) Text("  🔕", fontSize = 11.sp)
+                if (item.pinnedAt != null) {
+                    Spacer(Modifier.width(6.dp))
+                    Icon(MaterialSymbols.Rounded.PushPin, "مثبتة", Modifier.size(14.dp), tint = MslDesignTokens.accentBright)
+                }
             }
             val prefix = if (item.lastSenderId == myId && item.lastPreview != null) "أنت: " else ""
             Text(

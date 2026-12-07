@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -272,7 +273,7 @@ private fun MslNotificationsContent(
     }
 
     CompositionLocalProvider(LocalLayoutDirection provides UiLayoutDirection.Rtl) {
-        Column(Modifier.fillMaxSize().background(MslDesignTokens.background)) {
+        Column(Modifier.fillMaxSize().background(MslDesignTokens.background).statusBarsPadding()) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,

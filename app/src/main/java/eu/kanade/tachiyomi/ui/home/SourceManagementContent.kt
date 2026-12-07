@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.home
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,11 +22,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -58,8 +56,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.components.TabbedScreen
+import eu.kanade.tachiyomi.mslime.ChatSearchField
 import eu.kanade.tachiyomi.mslime.MslDesignTokens
-import eu.kanade.tachiyomi.mslime.MslPageIntro
+import eu.kanade.tachiyomi.mslime.MslSvgIcon
+import eu.kanade.tachiyomi.mslime.MslSvgIcons
 import eu.kanade.tachiyomi.novel.NovelManagerHolder
 import eu.kanade.tachiyomi.novel.NovelRepositoryEntry
 import eu.kanade.tachiyomi.novel.NovelSourceRuntime
@@ -72,91 +72,22 @@ import eu.kanade.tachiyomi.ui.browse.source.sourcesTab
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.automirroredrounded.ArrowBack
 import tachiyomi.i18n.MR
 
 /** A single entry point for managing both manga and novel source ecosystems. */
 @Composable
 fun SourceManagementContent(onBack: () -> Unit) {
     var selectedKind by rememberSaveable { mutableStateOf(SourceKind.MANGA) }
+    val switcher: @Composable () -> Unit = { SourceKindSwitcher(selectedKind) { selectedKind = it } }
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(MslDesignTokens.background),
     ) {
-        Surface(color = MslDesignTokens.background, tonalElevation = 0.dp) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 64.dp)
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                    Icon(
-                        MaterialSymbols.AutoMirroredRounded.ArrowBack,
-                        contentDescription = "العودة إلى الرئيسية",
-                        tint = MslDesignTokens.textPrimary,
-                    )
-                }
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    "مصادر المحتوى",
-                    color = MslDesignTokens.textSecondary,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 13.sp,
-                )
-            }
-        }
-
-        MslPageIntro(
-            eyebrow = "إدارة المحتوى",
-            title = "إدارة المصادر",
-            subtitle = "تحكم في مصادر المانهوا والروايات بشكل مستقل.",
-        )
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(MslDesignTokens.surfaceRaised)
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            SourceKind.entries.forEach { kind ->
-                val selected = selectedKind == kind
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 46.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (selected) MslDesignTokens.accent else Color.Transparent)
-                        .clickable { selectedKind = kind }
-                        .semantics {
-                            this.selected = selected
-                            role = Role.Tab
-                        }
-                        .padding(horizontal = 8.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = kind.label,
-                        color = if (selected) Color(0xFF10170A) else MslDesignTokens.textSecondary,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        style = MaterialTheme.typography.titleSmall,
-                    )
-                }
-            }
-        }
-
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            when (selectedKind) {
-                SourceKind.MANGA -> MangaSourcesManagementContent()
-                SourceKind.NOVEL -> NovelSourcesManagementContent()
-            }
+        when (selectedKind) {
+            SourceKind.MANGA -> MangaSourcesManagementContent(onBack = onBack, switcher = switcher)
+            SourceKind.NOVEL -> NovelSourcesManagementContent(onBack = onBack, switcher = switcher)
         }
     }
 }
@@ -166,9 +97,69 @@ private enum class SourceKind(val label: String) {
     NOVEL("مصادر الروايات"),
 }
 
+/** Segmented control that switches between the two source ecosystems. */
+@Composable
+private fun SourceKindSwitcher(selected: SourceKind, onSelect: (SourceKind) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(MslDesignTokens.surfaceRaised)
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        SourceKind.entries.forEach { kind ->
+            val isSelected = selected == kind
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 42.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (isSelected) MslDesignTokens.accent else Color.Transparent)
+                    .clickable { onSelect(kind) }
+                    .semantics {
+                        this.selected = isSelected
+                        role = Role.Tab
+                    }
+                    .padding(horizontal = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = kind.label,
+                    color = if (isSelected) Color(0xFF10170A) else MslDesignTokens.textSecondary,
+                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                    fontSize = 14.sp,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+/** One compact title bar shared by the novel manager (the manga manager uses TabbedScreen's own bar). */
+@Composable
+private fun SourceManagementHeader(onBack: () -> Unit, subtitle: String? = null) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .padding(horizontal = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+            MslSvgIcon(MslSvgIcons.Back, "العودة", tint = MslDesignTokens.textPrimary)
+        }
+        Column(Modifier.weight(1f)) {
+            Text("إدارة المصادر", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, maxLines = 1)
+            if (subtitle != null) Text(subtitle, color = MslDesignTokens.textMuted, fontSize = 12.sp, maxLines = 1)
+        }
+    }
+}
+
 /** Reuses the app's existing manga source list and extension installer, without the migration tab. */
 @Composable
-private fun MangaSourcesManagementContent() {
+private fun MangaSourcesManagementContent(onBack: () -> Unit, switcher: @Composable () -> Unit) {
     val extensionsViewModel = metroViewModel<ExtensionsViewModel>()
     val extensionsSearchQuery by extensionsViewModel.searchQuery.collectAsStateWithLifecycle()
     val tabs = listOf(BrowseTab.sourcesTab(), extensionsTab(extensionsViewModel))
@@ -182,6 +173,11 @@ private fun MangaSourcesManagementContent() {
                 state = pagerState,
                 searchQuery = extensionsSearchQuery,
                 onChangeSearchQuery = extensionsViewModel::search,
+                navigateUp = onBack,
+                titleContent = {
+                    Text("إدارة المصادر", fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, maxLines = 1)
+                },
+                header = switcher,
             )
         }
     }
@@ -189,14 +185,14 @@ private fun MangaSourcesManagementContent() {
 
 /** A compact manager over the existing LNReader-compatible novel source store. */
 @Composable
-private fun NovelSourcesManagementContent() {
+private fun NovelSourcesManagementContent(onBack: () -> Unit, switcher: @Composable () -> Unit) {
     NovelTheme {
-        NovelSourcesManagementBody()
+        NovelSourcesManagementBody(onBack = onBack, switcher = switcher)
     }
 }
 
 @Composable
-private fun NovelSourcesManagementBody() {
+private fun NovelSourcesManagementBody(onBack: () -> Unit, switcher: @Composable () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val manager = remember(context) { NovelManagerHolder.get(context) }
@@ -240,27 +236,39 @@ private fun NovelSourcesManagementBody() {
         loading = false
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(NovelColorsForManager.background)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
+    var filter by rememberSaveable { mutableStateOf("") }
+    val visibleSources = installedSources.filter { filter.isBlank() || it.name.contains(filter.trim(), ignoreCase = true) }
+    val builtInSources = visibleSources.filter { it.installed.pluginUrl.startsWith("builtin://") }
+    val addedSources = visibleSources.filterNot { it.installed.pluginUrl.startsWith("builtin://") }
+
+    Column(modifier = Modifier.fillMaxSize().background(MslDesignTokens.background)) {
+        SourceManagementHeader(onBack = onBack, subtitle = "${installedSources.size} مصدر روايات مثبت")
+        switcher()
+
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("المصادر المثبتة", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
-                Text(
-                    "${installedSources.size} مصدرًا متاحًا للروايات",
-                    color = NovelColorsForManager.textSecondary,
-                    style = MaterialTheme.typography.bodySmall,
-                )
+            Button(
+                onClick = { loadCatalog() },
+                enabled = !catalogLoading,
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = MslDesignTokens.accentBright, contentColor = MslDesignTokens.background),
+            ) {
+                if (catalogLoading) {
+                    CircularProgressIndicator(Modifier.size(18.dp), color = MslDesignTokens.background, strokeWidth = 2.dp)
+                } else {
+                    Text("اكتشاف مصادر", fontWeight = FontWeight.Bold)
+                }
             }
-            TextButton(
+            OutlinedButton(
+                onClick = { error = null; addDialogOpen = true },
+                modifier = Modifier.heightIn(min = 48.dp),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, MslDesignTokens.border),
+            ) { Text("إضافة رابط", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.SemiBold) }
+            OutlinedButton(
                 onClick = {
                     scope.launch {
                         loading = true
@@ -270,39 +278,26 @@ private fun NovelSourcesManagementBody() {
                     }
                 },
                 enabled = !loading,
-            ) { Text("تحديث القائمة") }
+                modifier = Modifier.heightIn(min = 48.dp),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, MslDesignTokens.border),
+            ) { Text("تحديث", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.SemiBold) }
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            Button(
-                onClick = { loadCatalog() },
-                enabled = !catalogLoading,
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                shape = CircleShape,
-                colors = ButtonDefaults.buttonColors(containerColor = NovelColorsForManager.accent),
-            ) {
-                if (catalogLoading) {
-                    CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
-                } else {
-                    Text("اكتشاف مصادر")
-                }
-            }
-            OutlinedButton(
-                onClick = { error = null; addDialogOpen = true },
-                modifier = Modifier.heightIn(min = 48.dp),
-                shape = CircleShape,
-            ) { Text("إضافة رابط") }
+        if (installedSources.size > 6) {
+            ChatSearchField(value = filter, onChange = { filter = it.take(40) }, hint = "ابحث في المصادر المثبتة")
         }
 
         error?.let { message ->
             Surface(
-                color = NovelColorsForManager.error.copy(alpha = 0.08f),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                color = MslDesignTokens.danger.copy(alpha = 0.10f),
                 shape = RoundedCornerShape(12.dp),
             ) {
                 Text(
                     message,
                     modifier = Modifier.fillMaxWidth().padding(12.dp),
-                    color = NovelColorsForManager.error,
+                    color = MslDesignTokens.danger,
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
@@ -310,26 +305,36 @@ private fun NovelSourcesManagementBody() {
 
         when {
             loading -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = NovelColorsForManager.accent)
+                CircularProgressIndicator(color = MslDesignTokens.accentBright)
             }
             installedSources.isEmpty() -> Column(
-                Modifier.weight(1f).fillMaxWidth(),
+                Modifier.weight(1f).fillMaxWidth().padding(32.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                Text("لا توجد مصادر روايات مثبتة حاليًا.", color = NovelColorsForManager.textSecondary)
-                TextButton(onClick = { loadCatalog() }) { Text("اكتشاف المصادر") }
+                Text("لا توجد مصادر روايات مثبتة", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                Spacer(Modifier.size(6.dp))
+                Text("اضغط «اكتشاف مصادر» لتثبيت مصادر من المستودع.", color = MslDesignTokens.textMuted, fontSize = 13.sp)
+            }
+            visibleSources.isEmpty() -> Box(Modifier.weight(1f).fillMaxWidth().padding(32.dp), contentAlignment = Alignment.TopCenter) {
+                Text("لا نتائج مطابقة.", color = MslDesignTokens.textMuted, fontSize = 13.sp)
             }
             else -> LazyColumn(
                 modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(bottom = 18.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items(installedSources, key = { it.id }) { source ->
-                    NovelInstalledSourceCard(
-                        source = source,
-                        onRemove = { pendingRemoval = source },
-                    )
+                if (addedSources.isNotEmpty()) {
+                    item(key = "header-added") { SourceSectionLabel("مصادر أضفتها", addedSources.size) }
+                    items(addedSources, key = { "a-" + it.id }) { source ->
+                        NovelInstalledSourceCard(source = source, onRemove = { pendingRemoval = source })
+                    }
+                }
+                if (builtInSources.isNotEmpty()) {
+                    item(key = "header-builtin") { SourceSectionLabel("مصادر مدمجة", builtInSources.size) }
+                    items(builtInSources, key = { "b-" + it.id }) { source ->
+                        NovelInstalledSourceCard(source = source, onRemove = { pendingRemoval = source })
+                    }
                 }
             }
         }
@@ -403,9 +408,9 @@ private fun NovelSourcesManagementBody() {
                             )
                         },
                     )
-                    error?.let { Text(it, color = NovelColorsForManager.error, style = MaterialTheme.typography.bodySmall) }
+                    error?.let { Text(it, color = MslDesignTokens.danger, style = MaterialTheme.typography.bodySmall) }
                     if (installingId != null) {
-                        CircularProgressIndicator(Modifier.size(22.dp), color = NovelColorsForManager.accent)
+                        CircularProgressIndicator(Modifier.size(22.dp), color = MslDesignTokens.accentBright)
                     }
                 }
             },
@@ -467,10 +472,18 @@ private fun NovelSourcesManagementBody() {
                         pendingRemoval = null
                     },
                     enabled = !isBuiltIn,
-                ) { Text("إزالة", color = NovelColorsForManager.error) }
+                ) { Text("إزالة", color = MslDesignTokens.danger) }
             },
             dismissButton = { TextButton(onClick = { pendingRemoval = null }) { Text("إلغاء") } },
         )
+    }
+}
+
+@Composable
+private fun SourceSectionLabel(text: String, count: Int) {
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, color = MslDesignTokens.textMuted, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.weight(1f))
+        Text("$count", color = MslDesignTokens.accentBright, fontWeight = FontWeight.Bold, fontSize = 12.sp)
     }
 }
 
@@ -480,53 +493,82 @@ private fun NovelInstalledSourceCard(
     onRemove: () -> Unit,
 ) {
     val builtIn = source.installed.pluginUrl.startsWith("builtin://")
-    Card(
-        colors = CardDefaults.cardColors(containerColor = NovelColorsForManager.surface),
-        shape = RoundedCornerShape(16.dp),
+    Surface(
+        color = MslDesignTokens.surface,
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(1.dp, MslDesignTokens.border),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (!source.iconUrl.isNullOrBlank()) {
                 AsyncImage(
                     model = source.iconUrl,
                     contentDescription = "أيقونة ${source.name}",
-                    modifier = Modifier.size(44.dp).clip(CircleShape),
+                    modifier = Modifier.size(46.dp).clip(RoundedCornerShape(13.dp)),
                 )
             } else {
-                Surface(
-                    modifier = Modifier.size(44.dp),
-                    shape = CircleShape,
-                    color = NovelColorsForManager.accent.copy(alpha = 0.10f),
+                Box(
+                    modifier = Modifier.size(46.dp).clip(RoundedCornerShape(13.dp)).background(MslDesignTokens.accent.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(source.name.take(1), color = NovelColorsForManager.accent, fontWeight = FontWeight.Bold)
-                    }
+                    Text(source.name.take(1), color = MslDesignTokens.accentBright, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
                 }
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(source.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    listOfNotNull(source.lang, source.site.takeIf { it.isNotBlank() }, source.installed.metadata.version)
-                        .joinToString(" • "),
-                    color = NovelColorsForManager.textSecondary,
-                    style = MaterialTheme.typography.labelSmall,
+                    source.name,
+                    color = MslDesignTokens.textPrimary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    source.lang?.takeIf { it.isNotBlank() }?.let { SourceChip(it.uppercase()) }
+                    source.installed.metadata.version?.takeIf { it.isNotBlank() }?.let { SourceChip("v$it") }
+                    if (source.site.isNotBlank()) {
+                        Text(
+                            source.site.removePrefix("https://").removePrefix("http://").trimEnd('/'),
+                            color = MslDesignTokens.textMuted,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                    }
+                }
             }
             if (builtIn) {
-                Text("مدمج", color = NovelColorsForManager.success, style = MaterialTheme.typography.labelMedium)
+                Text(
+                    "مدمج",
+                    color = MslDesignTokens.success,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
+                    modifier = Modifier.background(MslDesignTokens.success.copy(alpha = 0.14f), RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 4.dp),
+                )
             } else {
                 TextButton(onClick = onRemove, modifier = Modifier.heightIn(min = 44.dp)) {
-                    Text("إزالة", color = NovelColorsForManager.error)
+                    Text("إزالة", color = MslDesignTokens.danger, fontWeight = FontWeight.Bold)
                 }
             }
         }
     }
+}
+
+@Composable
+private fun SourceChip(text: String) {
+    Text(
+        text,
+        color = MslDesignTokens.textSecondary,
+        fontSize = 10.sp,
+        fontWeight = FontWeight.Bold,
+        maxLines = 1,
+        modifier = Modifier.background(MslDesignTokens.surfaceHighest, RoundedCornerShape(50)).padding(horizontal = 8.dp, vertical = 2.dp),
+    )
 }
 
 private enum class NovelSourceInputMode { REPOSITORY, DIRECT_URL }
@@ -535,17 +577,6 @@ private fun isValidSourceUrl(value: String): Boolean = runCatching {
     val uri = java.net.URI(value.trim())
     uri.scheme in setOf("http", "https") && !uri.host.isNullOrBlank()
 }.getOrDefault(false)
-
-/** Keeps the manager palette aligned with the existing novel section theme. */
-private object NovelColorsForManager {
-    // Match the dark graphite + lime palette used by the rest of the app and NovelTheme.
-    val background = Color(0xFF0A0F12)
-    val surface = Color(0xFF172229)
-    val textSecondary = Color(0xFFBEC9C0)
-    val accent = Color(0xFFB9E653)
-    val success = Color(0xFF52AD78)
-    val error = Color(0xFFE16B72)
-}
 
 /** Provides RTL for the existing browse components when hosted inside the shared source screen. */
 @Composable

@@ -44,7 +44,16 @@ object CommunityNovelApi {
         val status: String,
     )
 
-    data class Comment(val id: String, val userId: String, val content: String, val createdAt: String)
+    data class Comment(
+        val id: String,
+        val userId: String,
+        val content: String,
+        val createdAt: String,
+        val authorName: String = "",
+        val level: Int = 1,
+        val isAuthor: Boolean = false,
+        val isMine: Boolean = false,
+    )
 
     private fun token(ctx: Context): String? = MslSupabase.token(ctx)
     private fun uid(ctx: Context): String = MslSupabase.uid(ctx)
@@ -186,28 +195,67 @@ object CommunityNovelApi {
         result.takeIf(String::isNotBlank)
     }.getOrNull()
 
-    fun comments(ctx: Context, novelId: String, chapterId: String?): List<Comment> = runCatching {
-        val chapterFilter = if (chapterId == null) "chapter_id=is.null" else "chapter_id=eq.$chapterId"
-        val rows = get(
-            ctx,
-            "/rest/v1/community_comments?select=id,user_id,content,created_at&novel_id=eq.$novelId&$chapterFilter&status=eq.visible&order=created_at.asc&limit=100",
-        ) ?: return emptyList()
-        List(rows.length()) { index ->
-            val row = rows.getJSONObject(index)
-            Comment(row.optString("id"), row.optString("user_id"), row.optString("content"), row.optString("created_at"))
-        }
-    }.getOrDefault(emptyList())
-
-    fun addComment(ctx: Context, novelId: String, chapterId: String?, content: String): Boolean {
-        val bodyText = content.trim()
-        if (bodyText.isEmpty() || bodyText.length > 1000) return false
-        val tok = token(ctx) ?: return false
+    /** null = the request failed (so the UI can show an error instead of a misleading "no comments"). */
+    fun commentsOrNull(ctx: Context, novelId: String, chapterId: String?): List<Comment>? {
+        val tok = token(ctx) ?: return null
         val body = JSONObject()
             .put("p_novel_id", novelId)
-            .put("p_chapter_id", chapterId)
+            .put("p_chapter_id", chapterId ?: JSONObject.NULL)
+            .put("p_limit", 100)
+        val r = MslSupabase.call("POST", "/rest/v1/rpc/list_community_comments", body.toString(), tok)
+        if (r.first !in 200..299) return null
+        return runCatching {
+            val rows = JSONArray(r.second)
+            List(rows.length()) { index ->
+                val row = rows.getJSONObject(index)
+                Comment(
+                    id = row.optString("id"),
+                    userId = row.optString("user_id"),
+                    content = row.optString("content"),
+                    createdAt = row.optString("created_at"),
+                    authorName = row.optString("author_name").ifBlank { "قارئ السلايم" },
+                    level = row.optInt("author_level", 1),
+                    isAuthor = row.optBoolean("is_author"),
+                    isMine = row.optBoolean("is_mine"),
+                )
+            }
+        }.getOrNull()
+    }
+
+    fun comments(ctx: Context, novelId: String, chapterId: String?): List<Comment> =
+        commentsOrNull(ctx, novelId, chapterId).orEmpty()
+
+    /** Returns null on success or a user-facing Arabic error. */
+    fun addCommentResult(ctx: Context, novelId: String, chapterId: String?, content: String): String? {
+        val bodyText = content.trim()
+        if (bodyText.isEmpty()) return "اكتب تعليقاً أولاً."
+        if (bodyText.length > 1000) return "التعليق أطول من 1000 حرف."
+        val tok = token(ctx) ?: return "سجّل الدخول لنشر التعليق."
+        // JSONObject.put(key, null) silently REMOVES the key, which made PostgREST reject novel-level comments.
+        val body = JSONObject()
+            .put("p_novel_id", novelId)
+            .put("p_chapter_id", chapterId ?: JSONObject.NULL)
             .put("p_content", bodyText)
             .put("p_request_id", UUID.randomUUID().toString())
-        return MslSupabase.call("POST", "/rest/v1/rpc/add_community_comment", body.toString(), tok).first in 200..299
+        val r = MslSupabase.call("POST", "/rest/v1/rpc/add_community_comment", body.toString(), tok)
+        if (r.first in 200..299) return null
+        val message = runCatching { JSONObject(r.second).optString("message") }.getOrDefault("").lowercase()
+        return when {
+            r.first == 0 -> "لا يوجد اتصال بالإنترنت."
+            "rate limit" in message -> "تعليقاتك كثيرة. انتظر دقيقة ثم حاول."
+            "locked" in message -> "افتح الفصل أولاً لتتمكن من التعليق عليه."
+            "unavailable" in message -> "هذه الرواية غير متاحة للتعليق."
+            r.first == 401 || r.first == 403 -> "انتهت الجلسة. سجّل الدخول مرة أخرى."
+            else -> "تعذّر نشر التعليق (رمز ${r.first})."
+        }
+    }
+
+    fun addComment(ctx: Context, novelId: String, chapterId: String?, content: String): Boolean =
+        addCommentResult(ctx, novelId, chapterId, content) == null
+
+    fun deleteComment(ctx: Context, commentId: String): Boolean {
+        val tok = token(ctx) ?: return false
+        return MslSupabase.call("DELETE", "/rest/v1/community_comments?id=eq.$commentId", null, tok).first in 200..299
     }
 
     fun nextChapterNumber(ctx: Context, novelId: String): Int {

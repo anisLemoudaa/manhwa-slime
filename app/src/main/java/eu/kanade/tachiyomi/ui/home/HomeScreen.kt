@@ -58,6 +58,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -205,6 +206,13 @@ object HomeScreen : Screen() {
                                             navigator.push(MslAchievementsScreen())
                                         }
                                     },
+                                    openMessages = {
+                                        scope.launch {
+                                            drawerState.close()
+                                            navigator.push(MslChatListScreen())
+                                        }
+                                    },
+                                    unreadMessages = chatUnread.total,
                                     openSourceManagement = {
                                         sourceManagementVisible = true
                                         scope.launch { drawerState.close() }
@@ -381,6 +389,8 @@ object HomeScreen : Screen() {
         openWallet: () -> Unit,
         openBestReaders: () -> Unit,
         openAchievements: () -> Unit,
+        openMessages: () -> Unit,
+        unreadMessages: Int,
         openSourceManagement: () -> Unit,
     ) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 18.dp)) {
@@ -396,6 +406,7 @@ object HomeScreen : Screen() {
             }
 
             DrawerItem("الشاشة الرئيسية", MaterialSymbols.Rounded.LocalLibrary, current == HomeDashboardTab) { navigate(HomeDashboardTab) }
+            DrawerItem("المراسلة", ImageVector.vectorResource(R.drawable.ic_msl_chat), false, count = unreadMessages, onClick = openMessages)
             DrawerItem("المكتبة", MaterialSymbols.Rounded.CollectionsBookmark, current == LibraryTab) { navigate(LibraryTab) }
             DrawerItem("المانهوا والمانغا", MaterialSymbols.Rounded.Explore, current == BrowseTab) { navigate(BrowseTab) }
             DrawerItem("الروايات", MaterialSymbols.AutoMirroredRounded.ChromeReaderMode, current == NovelTab) { navigate(NovelTab) }
