@@ -953,6 +953,7 @@ private fun ChatBubble(
     onReplyClick: (String) -> Unit,
     onSwipeReply: () -> Unit,
 ) {
+    val swipeScope = rememberCoroutineScope()
     // A message that is only a picture is shown on its own: no bubble, no frame, no padding around it.
     val imageOnly = !message.deleted && message.attachments.isNotEmpty() && message.body.isNullOrBlank() && message.reply == null
     val hasImages = !message.deleted && message.attachments.isNotEmpty()
@@ -1047,17 +1048,19 @@ private fun ChatBubble(
                     detectHorizontalDragGestures(
                         onHorizontalDrag = { change, dragAmount ->
                             change.consume()
-                            swipeOffset.snapTo((swipeOffset.value + dragAmount).coerceIn(-120f, 0f))
+                            swipeScope.launch {
+                                swipeOffset.snapTo((swipeOffset.value + dragAmount).coerceIn(-120f, 0f))
+                            }
                         },
                         onDragEnd = {
                             val shouldReply = swipeOffset.value <= -swipeThreshold && !message.deleted && message.sendState == 0
-                            launch {
+                            swipeScope.launch {
                                 swipeOffset.animateTo(0f, tween(180))
                                 if (shouldReply) onSwipeReply()
                             }
                         },
                         onDragCancel = {
-                            launch { swipeOffset.animateTo(0f, tween(180)) }
+                            swipeScope.launch { swipeOffset.animateTo(0f, tween(180)) }
                         },
                     )
                 },
