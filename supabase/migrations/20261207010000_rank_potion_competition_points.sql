@@ -166,20 +166,19 @@ begin
 
     if p_period_type = 'daily' then
         with counts as (
-            select e.user_id,
-                   count(*) filter (where e.event_type = 'chapter')::integer as chapter_count,
-                   coalesce(sum(e.points) filter (where e.event_type = 'potion'), 0)::integer as potion_points,
+            select e.user_id, count(*)::integer as chapter_count,
                    min(e.completed_at) as first_completed_at
               from public.reader_competition_events e
              where e.score_day = v_period_key
+               and e.event_type = 'chapter'
              group by e.user_id
         ), ranked as (
             select c.user_id,
                    row_number() over (
-                       order by (least(c.chapter_count, 50) * 10 + case when c.chapter_count >= 5 then 20 else 0 end + c.potion_points) desc,
+                       order by (least(c.chapter_count, 50) * 10 + case when c.chapter_count >= 5 then 20 else 0 end) desc,
                                 c.chapter_count desc, c.first_completed_at asc, c.user_id asc
                    )::integer as position,
-                   (least(c.chapter_count, 50) * 10 + case when c.chapter_count >= 5 then 20 else 0 end + c.potion_points)::integer as points,
+                   (least(c.chapter_count, 50) * 10 + case when c.chapter_count >= 5 then 20 else 0 end)::integer as points,
                    c.chapter_count
               from counts c
         ), public_rows as (
