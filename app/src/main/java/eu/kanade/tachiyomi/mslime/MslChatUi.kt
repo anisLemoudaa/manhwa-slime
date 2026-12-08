@@ -7,6 +7,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.StartOffset
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -16,6 +17,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +26,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -38,6 +41,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -51,7 +58,13 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -61,6 +74,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import eu.kanade.tachiyomi.R
+import kotlinx.coroutines.launch
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.PeopleAlt
 import java.time.Instant
@@ -314,4 +329,85 @@ internal fun ChatAppear(enabled: Boolean, fromEnd: Boolean, content: @Composable
             transformOrigin = TransformOrigin(originX, 1f)
         },
     ) { content() }
+}
+
+/**
+ * Swipe a message to the left to reply to it (like Messenger/WhatsApp): the bubble follows the finger, a reply icon
+ * is revealed on the right, a light haptic tick confirms that the threshold was reached, and releasing past it starts the reply.
+ */
+@Composable
+internal fun ChatSwipeToReply(enabled: Boolean, onReply: () -> Unit, content: @Composable () -> Unit) {
+    if (!enabled) {
+        content()
+        return
+    }
+    val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val currentOnReply by rememberUpdatedState(onReply)
+    val threshold = with(density) { 64.dp.toPx() }
+    val maxDrag = threshold * 1.35f
+    var dragX by remember { mutableFloatStateOf(0f) }
+    var armed by remember { mutableStateOf(false) }
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+
+    fun settle() {
+        scope.launch { animate(dragX, 0f, animationSpec = spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMedium)) { value, _ -> dragX = value } }
+    }
+
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragStart = { armed = false },
+                    onDragEnd = {
+                        if (dragX <= -threshold) currentOnReply()
+                        armed = false
+                        settle()
+                    },
+                    onDragCancel = {
+                        armed = false
+                        settle()
+                    },
+                    onHorizontalDrag = { change, amount ->
+                        change.consume()
+                        dragX = (dragX + amount).coerceIn(-maxDrag, 0f)
+                        if (dragX <= -threshold && !armed) {
+                            armed = true
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        } else if (dragX > -threshold && armed) {
+                            armed = false
+                        }
+                    },
+                )
+            },
+    ) {
+        val progress = (-dragX / threshold).coerceIn(0f, 1f)
+        if (progress > 0.02f) {
+            Box(
+                Modifier
+                    .align(if (rtl) Alignment.CenterStart else Alignment.CenterEnd)
+                    .padding(horizontal = 10.dp)
+                    .size(30.dp)
+                    .graphicsLayer {
+                        alpha = progress
+                        val pop = if (armed) 1.15f else 0.6f + 0.4f * progress
+                        scaleX = pop
+                        scaleY = pop
+                    }
+                    .clip(CircleShape)
+                    .background(if (armed) MslDesignTokens.accentBright else MslDesignTokens.surfaceHighest),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_msl_reply),
+                    contentDescription = "رد",
+                    modifier = Modifier.size(16.dp),
+                    tint = if (armed) MslDesignTokens.background else MslDesignTokens.textSecondary,
+                )
+            }
+        }
+        Box(Modifier.offset { IntOffset(dragX.toInt(), 0) }) { content() }
+    }
 }

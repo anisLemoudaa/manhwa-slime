@@ -204,7 +204,8 @@ class NovelSourceManager(
         }
     }
 
-    suspend fun popular(sourceId: String, page: Int = 1) = host.popular(sourceId, page)
+    suspend fun popular(sourceId: String, page: Int = 1, filters: kotlinx.serialization.json.JsonObject? = null) =
+        host.popular(sourceId, page, filters)
     suspend fun latest(sourceId: String, page: Int = 1) = host.latest(sourceId, page)
     suspend fun search(sourceId: String, query: String, page: Int = 1) = host.search(sourceId, query, page)
     suspend fun details(sourceId: String, path: String) = host.details(sourceId, path)

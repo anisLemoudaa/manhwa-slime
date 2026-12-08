@@ -23,6 +23,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.snapshotFlow
 import eu.kanade.tachiyomi.mslime.MslCatalogSearchBar
+import eu.kanade.tachiyomi.mslime.MslMangaCategories
 import eu.kanade.tachiyomi.mslime.MslWorkCard
 import eu.kanade.tachiyomi.mslime.MslWorkGrid
 import eu.kanade.tachiyomi.mslime.MslWorkGridSkeleton
@@ -32,6 +33,7 @@ import mihon.icons.materialsymbols.rounded.Refresh
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -113,6 +115,7 @@ private object MangaCatalogMemory {
     var nextPages: Map<Long, Int> = emptyMap()
     var sources: List<CatalogueSource> = emptyList()
     var loaded = false
+    var category: String? = null
     var needsReload = false
     var scrollIndex = 0
     var scrollOffset = 0
@@ -159,12 +162,25 @@ data object BrowseTab : Tab {
         var errorMessage by remember { mutableStateOf<String?>(null) }
         var failedSources by remember { mutableStateOf(0) }
         var catalogJob by remember { mutableStateOf<Job?>(null) }
+        var selectedCategory by remember { mutableStateOf(MslMangaCategories.all.firstOrNull { it.key == MangaCatalogMemory.category }) }
 
         suspend fun fetchPage(source: CatalogueSource, pageNumber: Int): MangaCatalogPageResult =
             try {
+                val category = selectedCategory
                 val page = withContext(mangaCatalogDispatcher) {
-                    if (source.supportsLatest) source.getLatestUpdates(pageNumber) else source.getPopularManga(pageNumber)
+                    if (category != null) {
+                        // Only sources that really expose this genre take part; the others are skipped, not guessed.
+                        val filters = source.getFilterList()
+                        if (MslMangaCategories.applyTo(filters, category)) source.getSearchManga(pageNumber, "", filters) else null
+                    } else if (source.supportsLatest) {
+                        source.getLatestUpdates(pageNumber)
+                    } else {
+                        source.getPopularManga(pageNumber)
+                    }
                 }
+                if (page == null) {
+                    MangaCatalogPageResult(source.id, source.name, emptyList(), null)
+                } else {
                 val hideAdult = context.appGraph.basePreferences.hideAdultContent.get()
                 val remoteItems = page.mangas
                     .map { it.toDomainManga(source.id) }
@@ -180,6 +196,7 @@ data object BrowseTab : Tab {
                     items = localItems.map { MangaCatalogItem(it, source.name) },
                     nextPage = if (page.hasNextPage) pageNumber + 1 else null,
                 )
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
@@ -250,7 +267,11 @@ data object BrowseTab : Tab {
                     onFinished = {
                         if (entries.isEmpty()) {
                             errorMessage = sourceErrors.firstOrNull()
-                                ?: "لم تُرجع المصادر أعمالاً في هذه الصفحة. اسحب للتحديث أو جرّب لاحقاً."
+                                ?: if (selectedCategory != null) {
+                                    "لا يوفّر أي مصدر مفعّل هذا التصنيف حالياً. جرّب تصنيفاً آخر."
+                                } else {
+                                    "لم تُرجع المصادر أعمالاً في هذه الصفحة. اسحب للتحديث أو جرّب لاحقاً."
+                                }
                         }
                         loading = false
                     },
@@ -306,6 +327,7 @@ data object BrowseTab : Tab {
             MangaCatalogMemory.entries = entries
             MangaCatalogMemory.nextPages = nextPages
             MangaCatalogMemory.sources = sources
+            MangaCatalogMemory.category = selectedCategory?.key
             if (!loading) MangaCatalogMemory.loaded = true
         }
 
@@ -350,6 +372,34 @@ data object BrowseTab : Tab {
                     }
                 },
             )
+
+            androidx.compose.foundation.lazy.LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                item {
+                    MangaCategoryChip("الكل", selectedCategory == null) {
+                        if (selectedCategory != null) {
+                            selectedCategory = null
+                            reloadCatalog()
+                        }
+                    }
+                }
+                items(MslMangaCategories.all) { category ->
+                    MangaCategoryChip(category.label, selectedCategory == category) {
+                        selectedCategory = category
+                        reloadCatalog()
+                    }
+                }
+            }
+            if (selectedCategory != null) {
+                Text(
+                    "تظهر أعمال هذا التصنيف من المصادر التي توفّره فقط.",
+                    color = MslDesignTokens.textMuted,
+                    fontSize = 11.sp,
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
+                )
+            }
 
             when {
                 loading && entries.isEmpty() -> MslWorkGridSkeleton(gridState, Modifier.fillMaxSize().weight(1f))
@@ -396,5 +446,23 @@ data object BrowseTab : Tab {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun MangaCategoryChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(50),
+        color = if (selected) MslDesignTokens.accentBright else MslDesignTokens.surface,
+        border = androidx.compose.foundation.BorderStroke(1.dp, if (selected) MslDesignTokens.accentBright else MslDesignTokens.border),
+    ) {
+        Text(
+            label,
+            color = if (selected) MslDesignTokens.background else MslDesignTokens.textSecondary,
+            fontWeight = FontWeight.Bold,
+            fontSize = 13.sp,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+        )
     }
 }

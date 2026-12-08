@@ -1,77 +1,169 @@
 package eu.kanade.presentation.more
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.PreviewLightDark
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalLayoutDirection
 import eu.kanade.presentation.manga.components.MarkdownRender
 import eu.kanade.presentation.theme.TachiyomiPreviewTheme
-import eu.kanade.tachiyomi.ui.more.NewUpdateScreenModel
-import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.automirroredrounded.OpenInNew
-import mihon.icons.materialsymbols.rounded.NewReleases
+import eu.kanade.tachiyomi.R
+import eu.kanade.tachiyomi.mslime.MslDesignTokens
 import org.intellij.markdown.flavours.gfm.GFMFlavourDescriptor
-import tachiyomi.i18n.MR
-import tachiyomi.presentation.core.components.material.padding
-import tachiyomi.presentation.core.i18n.stringResource
-import tachiyomi.presentation.core.screens.InfoScreen
 
+/**
+ * One clear screen for a new release: what is available, why it matters, what changed and a single "update"
+ * action that sends the user to the official website. Mandatory updates cannot be dismissed.
+ */
 @Composable
 fun NewUpdateScreen(
     versionName: String,
     changelogInfo: String,
     mandatory: Boolean = false,
-    stage: NewUpdateScreenModel.Stage,
-    downloadProgress: () -> Int,
-    onOpenInBrowser: () -> Unit,
-    onAcceptUpdate: () -> Unit,
-    onRejectUpdate: () -> Unit,
+    onUpdate: () -> Unit,
+    onLater: () -> Unit,
 ) {
-    InfoScreen(
-        icon = MaterialSymbols.Rounded.NewReleases,
-        headingText = stringResource(MR.strings.update_check_notification_update_available),
-        subtitleText = versionName,
-        acceptText = when (stage) {
-            NewUpdateScreenModel.Stage.Available -> stringResource(MR.strings.update_check_confirm)
-            NewUpdateScreenModel.Stage.Downloading -> stringResource(
-                MR.strings.downloading_with_progress,
-                downloadProgress(),
-            )
-            NewUpdateScreenModel.Stage.Downloaded -> stringResource(MR.strings.action_install)
-            NewUpdateScreenModel.Stage.Failed -> stringResource(MR.strings.action_retry)
-        },
-        onAcceptClick = onAcceptUpdate,
-        canAccept = stage != NewUpdateScreenModel.Stage.Downloading,
-        rejectText = stringResource(MR.strings.action_not_now),
-        onRejectClick = onRejectUpdate,
-        canReject = !mandatory,
-    ) {
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = MaterialTheme.padding.large),
+                .fillMaxSize()
+                .background(MslDesignTokens.background)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 24.dp, vertical = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            MarkdownRender(
-                content = changelogInfo,
-                flavour = remember { GFMFlavourDescriptor() },
-            )
-
-            TextButton(
-                onClick = onOpenInBrowser,
-                modifier = Modifier.padding(top = MaterialTheme.padding.small),
+            Column(
+                modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
             ) {
-                Text(text = stringResource(MR.strings.update_check_open))
-                Spacer(modifier = Modifier.width(MaterialTheme.padding.extraSmall))
-                Icon(imageVector = MaterialSymbols.AutoMirroredRounded.OpenInNew, contentDescription = null)
+                Box(
+                    modifier = Modifier
+                        .size(104.dp)
+                        .clip(CircleShape)
+                        .background(MslDesignTokens.accent.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    androidx.compose.material3.Icon(
+                        painter = painterResource(R.drawable.ic_slime_logo),
+                        contentDescription = null,
+                        tint = androidx.compose.ui.graphics.Color.Unspecified,
+                        modifier = Modifier.size(58.dp),
+                    )
+                }
+
+                Text(
+                    text = if (mandatory) "يلزم تحديث التطبيق" else "تحديث جديد متاح",
+                    color = MslDesignTokens.textPrimary,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = 22.dp),
+                )
+
+                if (versionName.isNotBlank()) {
+                    Text(
+                        text = "الإصدار $versionName",
+                        color = MslDesignTokens.background,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .padding(top = 12.dp)
+                            .background(MslDesignTokens.accentBright, RoundedCornerShape(50))
+                            .padding(horizontal = 14.dp, vertical = 5.dp),
+                    )
+                }
+
+                Text(
+                    text = if (mandatory) {
+                        "إصدار تطبيقك الحالي قديم ولم يعد مدعوماً. حدّث التطبيق من الموقع الرسمي لتتابع الاستخدام."
+                    } else {
+                        "يتوفر إصدار أحدث بمزايا وإصلاحات جديدة. يمكنك تحميله من الموقع الرسمي."
+                    },
+                    color = MslDesignTokens.textSecondary,
+                    fontSize = 14.sp,
+                    lineHeight = 22.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = 14.dp),
+                )
+
+                if (changelogInfo.isNotBlank()) {
+                    Surface(
+                        modifier = Modifier.padding(top = 22.dp).fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                        color = MslDesignTokens.surface,
+                        border = BorderStroke(1.dp, MslDesignTokens.border),
+                    ) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = "ما الجديد",
+                                color = MslDesignTokens.accentBright,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                            )
+                            Box(Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState())) {
+                                MarkdownRender(
+                                    content = changelogInfo,
+                                    flavour = remember { GFMFlavourDescriptor() },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Button(
+                onClick = onUpdate,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                shape = RoundedCornerShape(18.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MslDesignTokens.accentBright,
+                    contentColor = MslDesignTokens.background,
+                ),
+            ) {
+                Text("تحديث", fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+            }
+            Text(
+                text = "سيفتح الموقع الرسمي لتنزيل آخر إصدار",
+                color = MslDesignTokens.textMuted,
+                fontSize = 11.sp,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+            if (!mandatory) {
+                TextButton(onClick = onLater, modifier = Modifier.padding(top = 4.dp)) {
+                    Text("ليس الآن", color = MslDesignTokens.textSecondary, fontWeight = FontWeight.SemiBold)
+                }
             }
         }
     }
@@ -82,20 +174,11 @@ fun NewUpdateScreen(
 private fun NewUpdateScreenPreview() {
     TachiyomiPreviewTheme {
         NewUpdateScreen(
-            versionName = "v0.99.9",
-            changelogInfo = """
-                ## Yay
-                Foobar
-
-                ### More info
-                - Hello
-                - World
-            """.trimIndent(),
-            stage = NewUpdateScreenModel.Stage.Available,
-            downloadProgress = { 0 },
-            onOpenInBrowser = {},
-            onAcceptUpdate = {},
-            onRejectUpdate = {},
+            versionName = "v1.2.0",
+            changelogInfo = "- تحسينات في المراسلة\n- إصلاح التعليقات",
+            mandatory = true,
+            onUpdate = {},
+            onLater = {},
         )
     }
 }

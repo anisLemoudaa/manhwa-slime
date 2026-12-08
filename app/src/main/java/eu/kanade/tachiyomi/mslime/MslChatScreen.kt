@@ -9,11 +9,17 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.border
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -62,6 +68,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
@@ -69,7 +77,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
@@ -132,6 +139,7 @@ private fun MslChatContent(conversationId: String, navigator: Navigator) {
     val messages = remember { mutableStateListOf<ChatMessage>().apply { cachedMessages?.let { addAll(it) } } }
     val openedAt = remember { System.currentTimeMillis() }
     val sendScale = remember { Animatable(1f) }
+    val composerFocus = remember { FocusRequester() }
     val pending = remember { HashMap<String, PendingPayload>() }
     var loading by remember { mutableStateOf(cachedMessages == null) }
     var loadingMore by remember { mutableStateOf(false) }
@@ -352,6 +360,10 @@ private fun MslChatContent(conversationId: String, navigator: Navigator) {
         }
     }
 
+    LaunchedEffect(replyTo) {
+        if (replyTo != null) runCatching { composerFocus.requestFocus() }
+    }
+
     LaunchedEffect(input, editing) {
         if (input.isNotBlank() && editing == null) {
             MslChatRealtime.setTyping(conversationId, true)
@@ -549,6 +561,10 @@ private fun MslChatContent(conversationId: String, navigator: Navigator) {
                                 ChatSystemLine(message.body.orEmpty())
                             } else {
                                 val mine = message.senderId == myId
+                                ChatSwipeToReply(
+                                    enabled = !message.deleted && message.sendState == 0 && d?.canSend != false,
+                                    onReply = { editing = null; replyTo = message },
+                                ) {
                                 ChatAppear(enabled = message.sendState != 0 || message.createdAt >= openedAt - 1500, fromEnd = mine) {
                                     ChatBubble(
                                         message = message,
@@ -572,8 +588,8 @@ private fun MslChatContent(conversationId: String, navigator: Navigator) {
                                             val i = messages.indexOfFirst { it.id == replyId }
                                             if (i >= 0) scope.launch { listState.animateScrollToItem(i) }
                                         },
-                                        onSwipeReply = { replyTo = message },
                                     )
+                                }
                                 }
                             }
                         }
@@ -702,7 +718,7 @@ private fun MslChatContent(conversationId: String, navigator: Navigator) {
                                 maxLines = 5,
                                 textStyle = TextStyle(color = MslDesignTokens.textPrimary, fontSize = 15.sp, lineHeight = 22.sp),
                                 cursorBrush = SolidColor(MslDesignTokens.accentBright),
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.fillMaxWidth().focusRequester(composerFocus),
                             )
                         }
                         Spacer(Modifier.width(6.dp))
@@ -760,49 +776,74 @@ private fun MslChatContent(conversationId: String, navigator: Navigator) {
         val canPin = d != null && (!d.isGroup || d.isStaff) && target.kind == "user"
         val canEdit = mine && target.body != null && System.currentTimeMillis() - target.createdAt < EDIT_WINDOW_MS
         val isPinned = d?.pinned?.id == target.id
-        Dialog(onDismissRequest = { actionTarget = null }) {
-            Surface(shape = RoundedCornerShape(20.dp), color = MslDesignTokens.surface) {
-                Column(Modifier.padding(vertical = 8.dp)) {
-                    val myReaction = target.reactions.entries.firstOrNull { myId in it.value }?.key
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                    ) {
-                        ChatReactionEmojis.forEach { emoji ->
-                            Box(
-                                Modifier
-                                    .clip(CircleShape)
-                                    .background(if (emoji == myReaction) MslDesignTokens.accent.copy(alpha = 0.28f) else Color.Transparent)
-                                    .clickable { actionTarget = null; react(target, emoji) }
-                                    .padding(6.dp),
-                                contentAlignment = Alignment.Center,
-                            ) { Text(emoji, fontSize = 26.sp) }
+        val myReaction = target.reactions.entries.firstOrNull { myId in it.value }?.key
+        fun action(label: String, danger: Boolean = false, onClick: () -> Unit) = Triple(label, danger, onClick)
+        val actions = buildList<Triple<String, Boolean, () -> Unit>> {
+            add(action("رد") { actionTarget = null; replyTo = target; editing = null })
+            if (target.body != null) add(
+                action("نسخ النص") {
+                    clipboard.setText(AnnotatedString(target.body))
+                    actionTarget = null
+                },
+            )
+            if (canEdit) add(action("تعديل") { actionTarget = null; replyTo = null; editing = target; input = target.body.orEmpty() })
+            if (canPin) add(
+                action(if (isPinned) "إلغاء التثبيت" else "تثبيت الرسالة") {
+                    actionTarget = null
+                    scope.launch {
+                        val failure = withContext(Dispatchers.IO) {
+                            runCatching { MslChatApi.pin(context, conversationId, if (isPinned) null else target.id) }.exceptionOrNull()?.message
+                        }
+                        toast(failure)
+                        refreshMeta()
+                    }
+                },
+            )
+            if (canDelete) add(
+                action("حذف الرسالة", danger = true) {
+                    actionTarget = null
+                    scope.launch {
+                        val failure = withContext(Dispatchers.IO) { runCatching { MslChatApi.delete(context, target.id) }.exceptionOrNull()?.message }
+                        toast(failure)
+                    }
+                },
+            )
+            if (!mine) add(action("إبلاغ عن الرسالة", danger = true) { actionTarget = null; reportTarget = target })
+        }
+        Dialog(onDismissRequest = { actionTarget = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                ChatReactionBar(selected = myReaction) { emoji ->
+                    actionTarget = null
+                    react(target, emoji)
+                }
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = MslDesignTokens.surfaceRaised,
+                    shadowElevation = 10.dp,
+                    border = BorderStroke(1.dp, MslDesignTokens.border),
+                ) {
+                    Column(Modifier.fillMaxWidth()) {
+                        val preview = target.body ?: if (target.attachments.isNotEmpty()) "📷 صورة" else ""
+                        if (preview.isNotBlank()) {
+                            Text(
+                                preview,
+                                color = MslDesignTokens.textMuted,
+                                fontSize = 12.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+                            )
+                            HorizontalDivider(color = MslDesignTokens.border.copy(alpha = 0.6f))
+                        }
+                        actions.forEachIndexed { index, (label, danger, run) ->
+                            if (index > 0) HorizontalDivider(color = MslDesignTokens.border.copy(alpha = 0.4f), modifier = Modifier.padding(horizontal = 16.dp))
+                            ChatActionRow(label, danger = danger, onClick = run)
                         }
                     }
-                    ChatActionRow("رد") { actionTarget = null; replyTo = target; editing = null }
-                    if (target.body != null) ChatActionRow("نسخ") {
-                        clipboard.setText(AnnotatedString(target.body))
-                        actionTarget = null
-                    }
-                    if (canEdit) ChatActionRow("تعديل") { actionTarget = null; replyTo = null; editing = target; input = target.body.orEmpty() }
-                    if (canPin) ChatActionRow(if (isPinned) "إلغاء التثبيت" else "تثبيت الرسالة") {
-                        actionTarget = null
-                        scope.launch {
-                            val failure = withContext(Dispatchers.IO) {
-                                runCatching { MslChatApi.pin(context, conversationId, if (isPinned) null else target.id) }.exceptionOrNull()?.message
-                            }
-                            toast(failure)
-                            refreshMeta()
-                        }
-                    }
-                    if (canDelete) ChatActionRow("حذف الرسالة", danger = true) {
-                        actionTarget = null
-                        scope.launch {
-                            val failure = withContext(Dispatchers.IO) { runCatching { MslChatApi.delete(context, target.id) }.exceptionOrNull()?.message }
-                            toast(failure)
-                        }
-                    }
-                    if (!mine) ChatActionRow("إبلاغ عن الرسالة", danger = true) { actionTarget = null; reportTarget = target }
                 }
             }
         }
@@ -951,9 +992,7 @@ private fun ChatBubble(
     onImage: (ChatAttachment) -> Unit,
     onRetry: () -> Unit,
     onReplyClick: (String) -> Unit,
-    onSwipeReply: () -> Unit,
 ) {
-    val swipeScope = rememberCoroutineScope()
     // A message that is only a picture is shown on its own: no bubble, no frame, no padding around it.
     val imageOnly = !message.deleted && message.attachments.isNotEmpty() && message.body.isNullOrBlank() && message.reply == null
     val hasImages = !message.deleted && message.attachments.isNotEmpty()
@@ -972,8 +1011,6 @@ private fun ChatBubble(
         bottomEnd = if (mine) 4.dp else 18.dp,
     )
     val sidePad = Modifier.padding(horizontal = 11.dp)
-    val swipeOffset = remember(message.id) { Animatable(0f) }
-    val swipeThreshold = 72f
 
     @Composable
     fun Footer(onImageCorner: Boolean) {
@@ -1001,30 +1038,7 @@ private fun ChatBubble(
         }
     }
 
-    @Composable
-    fun ReactionChips() {
-        if (message.reactions.isEmpty() || message.deleted) return
-        Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            message.reactions.forEach { (emoji, users) ->
-                val own = myId in users
-                Row(
-                    Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(
-                            if (own) MslDesignTokens.accentBright.copy(alpha = 0.35f)
-                            else Color.Black.copy(alpha = if (mine && !imageOnly) 0.12f else 0.22f),
-                        )
-                        .clickable { onReact(emoji) }
-                        .padding(horizontal = 7.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(emoji, fontSize = 13.sp)
-                    if (users.size > 1) Text(" ${users.size}", color = textColor, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-        }
-    }
-
+    Column(Modifier.fillMaxWidth()) {
     Row(
         Modifier.fillMaxWidth(),
         horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
@@ -1042,28 +1056,7 @@ private fun ChatBubble(
                 .combinedClickable(
                     onClick = { if (message.sendState == 2) onRetry() },
                     onLongClick = onLongPress,
-                )
-                .graphicsLayer { translationX = swipeOffset.value }
-                .pointerInput(message.id) {
-                    detectHorizontalDragGestures(
-                        onHorizontalDrag = { change, dragAmount ->
-                            change.consume()
-                            swipeScope.launch {
-                                swipeOffset.snapTo((swipeOffset.value + dragAmount).coerceIn(-120f, 0f))
-                            }
-                        },
-                        onDragEnd = {
-                            val shouldReply = swipeOffset.value <= -swipeThreshold && !message.deleted && message.sendState == 0
-                            swipeScope.launch {
-                                swipeOffset.animateTo(0f, tween(180))
-                                if (shouldReply) onSwipeReply()
-                            }
-                        },
-                        onDragCancel = {
-                            swipeScope.launch { swipeOffset.animateTo(0f, tween(180)) }
-                        },
-                    )
-                },
+                ),
         ) {
             Column {
                 if (showSender && !imageOnly) {
@@ -1146,12 +1139,112 @@ private fun ChatBubble(
                     }
                 }
                 if (!imageOnly) {
-                    Column(sidePad.padding(top = 2.dp, bottom = 6.dp).align(Alignment.End), horizontalAlignment = Alignment.End) {
-                        ReactionChips()
+                    Box(sidePad.padding(top = 2.dp, bottom = 6.dp).align(Alignment.End)) {
                         Footer(onImageCorner = false)
                     }
-                } else {
-                    ReactionChips()
+                }
+            }
+        }
+    }
+    if (message.reactions.isNotEmpty() && !message.deleted) {
+        ChatReactionRow(
+            reactions = message.reactions,
+            myId = myId,
+            alignEnd = mine,
+            startInset = if (showSender) 34.dp else 0.dp,
+            onReact = onReact,
+        )
+    }
+    }
+}
+
+/** Reaction summary shown under a bubble: tidy pills (emoji + count), sorted by popularity, wrapping when needed. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ChatReactionRow(
+    reactions: Map<String, List<String>>,
+    myId: String,
+    alignEnd: Boolean,
+    startInset: androidx.compose.ui.unit.Dp,
+    onReact: (String) -> Unit,
+) {
+    val ordered = reactions.entries.sortedWith(
+        compareByDescending<Map.Entry<String, List<String>>> { it.value.size }
+            .thenBy { ChatReactionEmojis.indexOf(it.key) },
+    )
+    Row(
+        Modifier.fillMaxWidth().padding(top = 3.dp, start = startInset, bottom = 2.dp, end = 2.dp),
+        horizontalArrangement = if (alignEnd) Arrangement.End else Arrangement.Start,
+    ) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(5.dp, if (alignEnd) Alignment.End else Alignment.Start),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
+            modifier = Modifier.widthIn(max = 290.dp),
+        ) {
+            ordered.forEach { (emoji, users) ->
+                val own = myId in users
+                Row(
+                    Modifier
+                        .heightIn(min = 28.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(if (own) MslDesignTokens.accent.copy(alpha = 0.20f) else MslDesignTokens.surfaceRaised)
+                        .border(1.dp, if (own) MslDesignTokens.accentBright else MslDesignTokens.border, RoundedCornerShape(50))
+                        .clickable { onReact(emoji) }
+                        .padding(horizontal = 9.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(emoji, fontSize = 15.sp)
+                    Text(
+                        users.size.toString(),
+                        color = if (own) MslDesignTokens.accentBright else MslDesignTokens.textSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Floating reaction picker: seven evenly spaced, finger-sized targets that pop in one after another. */
+@Composable
+private fun ChatReactionBar(selected: String?, onPick: (String) -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(36.dp),
+        color = MslDesignTokens.surfaceRaised,
+        shadowElevation = 10.dp,
+        border = BorderStroke(1.dp, MslDesignTokens.border),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ChatReactionEmojis.forEachIndexed { index, emoji ->
+                val appear = remember { Animatable(0f) }
+                LaunchedEffect(Unit) {
+                    delay(index * 28L)
+                    appear.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 420f))
+                }
+                val chosen = emoji == selected
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .aspectRatio(1f)
+                        .padding(2.dp)
+                        .graphicsLayer {
+                            val scale = appear.value * (if (chosen) 1.08f else 1f)
+                            scaleX = scale
+                            scaleY = scale
+                            alpha = appear.value.coerceIn(0f, 1f)
+                        }
+                        .clip(CircleShape)
+                        .background(if (chosen) MslDesignTokens.accent.copy(alpha = 0.25f) else Color.Transparent)
+                        .then(if (chosen) Modifier.border(1.5.dp, MslDesignTokens.accentBright, CircleShape) else Modifier)
+                        .clickable { onPick(emoji) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(emoji, fontSize = 26.sp)
                 }
             }
         }

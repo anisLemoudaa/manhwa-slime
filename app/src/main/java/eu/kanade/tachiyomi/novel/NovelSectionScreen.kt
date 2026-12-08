@@ -148,7 +148,9 @@ private fun NovelToolbar(
 private data class NovelUiState(
     val sources: List<NovelSourceRuntime> = emptyList(),
     val selectedSource: String? = null,
-    val allSources: Boolean = true,
+    val allSources: Boolean = false,
+    val categories: List<NovelCategory> = emptyList(),
+    val selectedCategory: NovelCategory? = null,
     val novels: List<NovelItem> = emptyList(),
     val latestNovel: NovelItem? = null,
     val loading: Boolean = true,
@@ -207,8 +209,8 @@ private fun NovelSectionContentBody() {
     var state by remember {
         mutableStateOf(
             restoredState ?: NovelUiState(
-                selectedSource = null,
-                allSources = true,
+                selectedSource = uiPrefs.getString("last_source", null),
+                allSources = false,
                 sortMode = "new",
                 layoutMode = "grid",
             ),
@@ -225,7 +227,29 @@ private fun NovelSectionContentBody() {
         if (!favoriteSnapshot.loaded && !favoriteSnapshot.loading) MslFavorites.load(context)
     }
 
-    fun reload(sourceId: String? = state.selectedSource, allSources: Boolean = state.allSources) {
+    // One source at a time: results are never merged across sources.
+    suspend fun fetchPage(
+        source: NovelSourceRuntime,
+        query: String,
+        sortMode: String,
+        category: NovelCategory?,
+        page: Int,
+    ): List<NovelItem> {
+        val raw = withContext(Dispatchers.IO) {
+            when {
+                query.isNotBlank() -> manager.search(source.id, query, page = page)
+                category != null -> manager.popular(source.id, page = page, filters = novelFilterPayload(source, category))
+                sortMode == "popular" -> manager.popular(source.id, page = page)
+                else -> manager.latest(source.id, page = page)
+            }
+        }
+        return raw.map { it.copy(sourceId = source.id, sourceName = source.name) }
+            .filterNot { MslAdultContentFilter.isEnabled(context) && it.isAdultContent() }
+            .distinctBy { "${it.sourceId}:${it.path}" }
+            .let { items -> if (sortMode == "rating") items.sortedByDescending { it.ratingValue() ?: -1.0 } else items }
+    }
+
+    fun reload(sourceId: String? = state.selectedSource) {
         searchJob?.cancel()
         searchJob = scope.launch {
             val querySnapshot = state.query.trim()
@@ -238,11 +262,21 @@ private fun NovelSectionContentBody() {
                 manager.installed()
             }.getOrDefault(emptyList())
 
-            val sid = if (allSources) null else sourceId?.takeIf { requestedId -> sources.any { it.id == requestedId } }
+            val sid = listOfNotNull(sourceId, uiPrefs.getString("last_source", null))
+                .firstOrNull { id -> sources.any { it.id == id } }
+                ?: sources.firstOrNull()?.id
+            val source = sources.firstOrNull { it.id == sid }
+            val categories = source?.let(::novelCategoriesOf).orEmpty()
+            val category = state.selectedCategory?.takeIf { chosen ->
+                chosen.sourceId == sid && categories.any { it.filterKey == chosen.filterKey && it.value == chosen.value }
+            }
             state = state.copy(
                 sources = sources,
                 selectedSource = sid,
-                allSources = allSources,
+                allSources = false,
+                categories = categories,
+                selectedCategory = category,
+                novels = emptyList(),
                 loading = true,
                 loadingMore = false,
                 page = 1,
@@ -251,82 +285,24 @@ private fun NovelSectionContentBody() {
                 error = null,
                 info = null,
             )
-
-            val targets = if (allSources) sources else sources.filter { it.id == sid }
-            if (targets.isEmpty()) {
-                state = state.copy(novels = emptyList(), latestNovel = null, loading = false, hasMore = false)
+            if (source == null) {
+                state = state.copy(loading = false, hasMore = false)
                 return@launch
             }
 
-            if (sid != null) uiPrefs.edit().putString("last_source", sid).apply()
-            uiPrefs.edit().putBoolean("all_sources", allSources).apply()
+            uiPrefs.edit().putString("last_source", source.id).apply()
             val sortMode = state.sortMode
-            val latestDeferred = if (!allSources && sid != null && querySnapshot.isBlank() && sortMode != "new") {
-                async(Dispatchers.IO) {
-                    runCatching {
-                        manager.latest(sid).firstOrNull()?.copy(
-                            sourceId = sid,
-                            sourceName = sources.firstOrNull {
-                                it.id ==
-                                    sid
-                            }?.name,
-                        )
-                    }
-                }
-            } else {
-                null
+            val result = runCatching { fetchPage(source, querySnapshot, sortMode, category, 1) }
+            if (state.query.trim() != querySnapshot || state.selectedSource != sid || state.selectedCategory != category) {
+                return@launch
             }
-            fun isCurrent() = state.query.trim() == querySnapshot && state.selectedSource == sid && state.allSources == allSources
-            val collected = mutableListOf<NovelItem>()
-            val errors = mutableListOf<String>()
-            var anyNonEmpty = false
-
-            fun visibleNovels(): List<NovelItem> = collected.toList()
-                .filterNot { MslAdultContentFilter.isEnabled(context) && it.isAdultContent() }
-                .distinctBy { "${it.sourceId}:${it.path}" }
-                .let { items ->
-                    if (sortMode == "rating") items.sortedByDescending { it.ratingValue() ?: -1.0 } else items
-                }
-
-            // Show each source's results as soon as it answers instead of waiting for the slowest one.
-            mslFetchProgressively(
-                items = targets,
-                fetch = { source ->
-                    val response: Pair<List<NovelItem>, String?> = runCatching {
-                        val result = when {
-                            querySnapshot.isNotBlank() -> manager.search(source.id, querySnapshot, page = 1)
-                            sortMode == "popular" -> manager.popular(source.id, page = 1)
-                            else -> manager.latest(source.id, page = 1)
-                        }
-                        result.map { it.copy(sourceId = source.id, sourceName = source.name) } to (null as String?)
-                    }.getOrElse { emptyList<NovelItem>() to (it.message ?: "تعذر تحميل ${source.name}.") }
-                    response
-                },
-                onResult = { response ->
-                    collected += response.first
-                    response.second?.let { errors += it }
-                    if (response.first.isNotEmpty()) {
-                        anyNonEmpty = true
-                        if (isCurrent()) state = state.copy(novels = visibleNovels(), loading = false)
-                    }
-                },
-                onFinished = {
-                    val novels = visibleNovels()
-                    val latestNovel = if (querySnapshot.isNotBlank()) {
-                        null
-                    } else {
-                        latestDeferred?.await()?.getOrNull() ?: novels.firstOrNull()
-                    }
-                    if (isCurrent()) {
-                        state = state.copy(
-                            novels = novels,
-                            latestNovel = latestNovel,
-                            loading = false,
-                            hasMore = anyNonEmpty,
-                            error = if (novels.isEmpty()) errors.firstOrNull() else null,
-                        )
-                    }
-                },
+            val novels = result.getOrDefault(emptyList())
+            state = state.copy(
+                novels = novels,
+                latestNovel = if (querySnapshot.isBlank()) novels.firstOrNull() else null,
+                loading = false,
+                hasMore = novels.isNotEmpty(),
+                error = if (novels.isEmpty()) result.exceptionOrNull()?.message ?: null else null,
             )
         }
     }
@@ -334,67 +310,30 @@ private fun NovelSectionContentBody() {
     fun loadMore() {
         val snapshot = state
         if (snapshot.loading || snapshot.loadingMore || !snapshot.hasMore || snapshot.showFavorites) return
-        val targets = if (snapshot.allSources) {
-            snapshot.sources
-        } else {
-            snapshot.sources.filter {
-                it.id ==
-                    snapshot.selectedSource
-            }
-        }
-        if (targets.isEmpty()) return
+        val source = snapshot.sources.firstOrNull { it.id == snapshot.selectedSource } ?: return
         val nextPage = snapshot.page + 1
         state = snapshot.copy(loadingMore = true)
         scope.launch {
-            val responses = targets.map { source ->
-                async(Dispatchers.IO) {
-                    runCatching {
-                        val result = when {
-                            snapshot.query.isNotBlank() -> manager.search(
-                                source.id,
-                                snapshot.query.trim(),
-                                page = nextPage,
-                            )
-                            snapshot.sortMode == "popular" -> manager.popular(source.id, page = nextPage)
-                            else -> manager.latest(source.id, page = nextPage)
-                        }
-                        result.map { it.copy(sourceId = source.id, sourceName = source.name) } to null
-                    }.getOrElse {
-                        emptyList<NovelItem>() to (it.message ?: "تعذر تحميل صفحة إضافية من ${source.name}.")
-                    }
-                }
-            }.awaitAll()
-            val additions = responses.flatMap { it.first }
-                .filterNot { MslAdultContentFilter.isEnabled(context) && it.isAdultContent() }
-                .let { items ->
-                    if (snapshot.sortMode ==
-                        "rating"
-                    ) {
-                        items.sortedByDescending { it.ratingValue() ?: -1.0 }
-                    } else {
-                        items
-                    }
-                }
+            val result = runCatching {
+                fetchPage(source, snapshot.query.trim(), snapshot.sortMode, snapshot.selectedCategory, nextPage)
+            }
+            val additions = result.getOrDefault(emptyList())
             if (state.selectedSource == snapshot.selectedSource && state.query == snapshot.query &&
-                state.page == snapshot.page
+                state.selectedCategory == snapshot.selectedCategory && state.page == snapshot.page
             ) {
+                val merged = (state.novels + additions)
+                    .distinctBy { "${it.sourceId}:${it.path}" }
+                    .let { items -> if (snapshot.sortMode == "rating") items.sortedByDescending { it.ratingValue() ?: -1.0 } else items }
                 state = state.copy(
-                    novels = (state.novels + additions)
-                        .distinctBy { "${it.sourceId}:${it.path}" }
-                        .let { items ->
-                            if (snapshot.sortMode ==
-                                "rating"
-                            ) {
-                                items.sortedByDescending { it.ratingValue() ?: -1.0 }
-                            } else {
-                                items
-                            }
-                        },
+                    novels = merged,
                     page = nextPage,
                     loadingMore = false,
-                    hasMore = responses.any { it.first.isNotEmpty() },
-                    error = if (additions.isEmpty()) responses.mapNotNull { it.second }.firstOrNull() else state.error,
+                    // Sources that ignore the page number would repeat themselves: stop as soon as nothing new arrives.
+                    hasMore = merged.size > state.novels.size,
+                    error = if (additions.isEmpty()) result.exceptionOrNull()?.message else state.error,
                 )
+            } else {
+                state = state.copy(loadingMore = false)
             }
         }
     }
@@ -403,7 +342,7 @@ private fun NovelSectionContentBody() {
     LaunchedEffect(Unit) {
         // Coming back from a details screen: keep the restored list instead of searching again.
         if (restoredState == null || restoredState.loading || restoredState.sources.isEmpty()) {
-            reload(sourceId = null, allSources = true)
+            reload(sourceId = uiPrefs.getString("last_source", null))
         }
     }
 
@@ -418,8 +357,8 @@ private fun NovelSectionContentBody() {
                 val installed = result.getOrThrow()
                 Toast.makeText(context, "تم تثبيت ${installed.name} بنجاح", Toast.LENGTH_LONG).show()
                 state = state.copy(installingId = null, repoDialog = false)
-                // Return to the unified feed after installation; do not pin the tab to one source.
-                reload(sourceId = null, allSources = true)
+                // Jump straight to the source that was just installed.
+                reload(sourceId = installed.id)
             }
         }
     }
@@ -447,20 +386,29 @@ private fun NovelSectionContentBody() {
         },
         onToggleFavoriteFilter = { state = state.copy(showFavorites = !state.showFavorites) },
         onSearch = { query ->
-            state = state.copy(query = query, info = null, loading = true, error = null)
-            reload(sourceId = null, allSources = true)
+            // Searching works inside the chosen source only; a typed query replaces the category filter.
+            state = state.copy(query = query, selectedCategory = null, info = null, loading = true, error = null)
+            reload()
+        },
+        onSelectSource = { id ->
+            state = state.copy(selectedCategory = null, loading = true, error = null)
+            reload(sourceId = id)
+        },
+        onSelectCategory = { category ->
+            state = state.copy(selectedCategory = category, query = "", loading = true, error = null)
+            reload()
         },
         onSelectSort = { sort ->
             uiPrefs.edit().putString("sort_mode", sort).apply()
             state = state.copy(sortMode = sort, loading = true)
-            reload(sourceId = null, allSources = true)
+            reload()
         },
         onToggleLayout = {
             val layout = if (state.layoutMode == "grid") "list" else "grid"
             uiPrefs.edit().putString("layout_mode", layout).apply()
             state = state.copy(layoutMode = layout)
         },
-        onRetry = { reload(sourceId = null, allSources = true) },
+        onRetry = { reload() },
         onLoadMore = { loadMore() },
         onAddRepository = {
             state = state.copy(repoDialog = true, error = null, info = null)
@@ -493,8 +441,7 @@ private fun NovelSectionContentBody() {
                         val installed = result.getOrThrow()
                         Toast.makeText(context, "تم تثبيت ${installed.name} بنجاح", Toast.LENGTH_LONG).show()
                         state = state.copy(installingId = null, repoDialog = false)
-                        // Keep the all-sources feed after installing a direct plugin.
-                        reload(sourceId = null, allSources = true)
+                        reload(sourceId = installed.id)
                     }
                 }
             }
@@ -586,6 +533,8 @@ private fun NovelShell(
     onToggleFavorite: (NovelItem) -> Unit,
     onToggleFavoriteFilter: () -> Unit,
     onSearch: (String) -> Unit,
+    onSelectSource: (String) -> Unit,
+    onSelectCategory: (NovelCategory?) -> Unit,
     onSelectSort: (String) -> Unit,
     onToggleLayout: () -> Unit,
     onRetry: () -> Unit,
@@ -646,12 +595,51 @@ private fun NovelShell(
     Column(
         Modifier.fillMaxSize().background(NovelColors.background),
     ) {
-        MslCatalogSearchBar(
-            query = state.query,
-            placeholder = "ابحث عن رواية أو مؤلف…",
-            onQueryChange = onSearch,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-        )
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            NovelSourcePicker(sources = state.sources, selectedId = state.selectedSource, onSelect = onSelectSource)
+            MslCatalogSearchBar(
+                query = state.query,
+                placeholder = state.sources.firstOrNull { it.id == state.selectedSource }?.let { "ابحث في ${it.name}…" }
+                    ?: "ابحث عن رواية أو مؤلف…",
+                onQueryChange = onSearch,
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        if (state.categories.isNotEmpty()) {
+            androidx.compose.foundation.lazy.LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                item {
+                    FilterChip(
+                        selected = state.selectedCategory == null,
+                        onClick = { onSelectCategory(null) },
+                        label = { Text("الكل") },
+                        colors = novelChipColors(),
+                    )
+                }
+                items(state.categories, key = { it.filterKey + "\u0000" + it.value }) { category ->
+                    FilterChip(
+                        selected = state.selectedCategory == category,
+                        onClick = { onSelectCategory(category) },
+                        label = { Text(category.label) },
+                        colors = novelChipColors(),
+                    )
+                }
+            }
+        } else if (state.sources.isNotEmpty() && !state.loading) {
+            Text(
+                "هذا المصدر لا يوفّر تصنيفات.",
+                color = NovelColors.textMuted,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
+            )
+        }
 
         Column(
             Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 4.dp),
@@ -753,6 +741,64 @@ private fun NovelShell(
             onRemoveRepository = onRemoveRepository,
             installedSources = state.sources,
         )
+    }
+}
+
+/** Compact source switcher: shows the current source and expands downward to pick another installed one. */
+@Composable
+private fun NovelSourcePicker(
+    sources: List<NovelSourceRuntime>,
+    selectedId: String?,
+    onSelect: (String) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    val current = sources.firstOrNull { it.id == selectedId }
+    Box {
+        Surface(
+            modifier = Modifier.clickable(enabled = sources.isNotEmpty()) { open = true },
+            shape = RoundedCornerShape(16.dp),
+            color = NovelColors.surfaceRaised,
+            border = androidx.compose.foundation.BorderStroke(1.dp, NovelColors.border),
+        ) {
+            Row(
+                Modifier.heightIn(min = 48.dp).padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    current?.name ?: "اختر مصدراً",
+                    color = NovelColors.textPrimary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 116.dp),
+                )
+                Text(if (open) "▴" else "▾", color = NovelColors.accentBright, fontSize = 13.sp)
+            }
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            sources.forEach { source ->
+                val selected = source.id == selectedId
+                DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text(
+                                source.name,
+                                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                color = if (selected) NovelColors.accentBright else NovelColors.textPrimary,
+                            )
+                            Text(source.lang, color = NovelColors.textMuted, fontSize = 11.sp)
+                        }
+                    },
+                    trailingIcon = { if (selected) Text("✓", color = NovelColors.accentBright, fontWeight = FontWeight.Bold) },
+                    onClick = {
+                        open = false
+                        if (!selected) onSelect(source.id)
+                    },
+                )
+            }
+        }
     }
 }
 

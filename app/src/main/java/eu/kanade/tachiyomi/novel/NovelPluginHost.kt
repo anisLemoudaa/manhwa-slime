@@ -120,13 +120,14 @@ class NovelPluginHost(
         }
     }
 
-    suspend fun popular(pluginId: String, page: Int): List<NovelItem> = call(
+    suspend fun popular(pluginId: String, page: Int, filters: JsonObject? = null): List<NovelItem> = call(
         pluginId,
         "popularNovels",
         listOf(
             JsonPrimitive(page),
             buildJsonObject {
                 put("showLatestNovels", false)
+                if (filters != null) put("filters", filters)
             },
         ),
     ) { raw -> JSON.decodeFromJsonElement(ListSerializer(NovelItem.serializer()), raw) }
