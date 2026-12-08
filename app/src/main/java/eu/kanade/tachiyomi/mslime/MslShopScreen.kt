@@ -669,15 +669,16 @@ private fun ShopPotionCard(
 private fun FramePreview(item: MslShop.Item, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val resourceId = remember(item.assetRef) {
-        item.assetRef?.let { context.resources.getIdentifier(it, "drawable", context.packageName) } ?: 0
+        MslShop.frameAssetName(item.id)?.let { context.resources.getIdentifier(it, "drawable", context.packageName) } ?: 0
     }
+    val lottieResourceId = remember(item.id) { MslShop.frameLottieResource(context, item.id) }
     BoxWithConstraints(
         modifier = modifier.clip(RoundedCornerShape(14.dp)).background(MslDesignTokens.backgroundRaised),
         contentAlignment = Alignment.Center,
     ) {
-        if (resourceId != 0) {
+        if (resourceId != 0 || lottieResourceId != 0) {
             val frameSize = minOf(maxWidth, maxHeight)
-            val opening = MslShop.frameOpening(item.assetRef)
+            val opening = MslShop.frameOpening(item.id)
             val avatarSize = frameSize * opening.diameter
             Box(
                 modifier = Modifier
@@ -689,12 +690,16 @@ private fun FramePreview(item: MslShop.Item, modifier: Modifier = Modifier) {
             ) {
                 Text("人", color = MslDesignTokens.textSecondary, style = MaterialTheme.typography.titleLarge)
             }
-            Image(
-                painter = painterResource(resourceId),
-                contentDescription = "معاينة ${item.name}",
-                modifier = Modifier.size(frameSize),
-                contentScale = ContentScale.Fit,
-            )
+            if (lottieResourceId != 0) {
+                MslAnimatedFrame(lottieResourceId, Modifier.size(frameSize))
+            } else {
+                Image(
+                    painter = painterResource(resourceId),
+                    contentDescription = "معاينة ${item.name}",
+                    modifier = Modifier.size(frameSize),
+                    contentScale = ContentScale.Fit,
+                )
+            }
         } else {
             Text("إطار", color = MslDesignTokens.textMuted)
         }
@@ -703,10 +708,10 @@ private fun FramePreview(item: MslShop.Item, modifier: Modifier = Modifier) {
 
 @Composable
 private fun Badge(text: String, rarity: String?, modifier: Modifier = Modifier) {
-    val color = when (rarity) {
+    val color = when (rarity?.lowercase(Locale.ROOT)) {
         "popular" -> Color(0xFFFFA62B)
         "new" -> Color(0xFF20B997)
-        "exclusive", "legendary" -> Color(0xFFD7AE4A)
+        "exclusive", "legendary", "mythic" -> Color(0xFFD7AE4A)
         "equipped" -> Color(0xFF1AA87D)
         else -> Color(0xFF596D91)
     }

@@ -334,6 +334,7 @@ dependencies {
 
     // HTML parser
     implementation(libs.jsoup)
+    implementation(libs.lottie.compose)
 
     // Disk
     implementation(libs.diskLruCache)

@@ -317,7 +317,10 @@ internal fun MslUnifiedProfileContent(
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 val frameId = user.equippedFrameId?.takeIf { it.isNotBlank() }
                 val hasFrame = remember(frameId) {
-                    frameId != null && context.resources.getIdentifier(frameId, "drawable", context.packageName) != 0
+                    frameId != null && (
+                        context.resources.getIdentifier(MslShop.frameAssetName(frameId).orEmpty(), "drawable", context.packageName) != 0 ||
+                            MslShop.frameLottieResource(context, frameId) != 0
+                        )
                 }
                 val avatarDiameter = 100.dp
                 val avatarBox = if (hasFrame) avatarDiameter / MslShop.frameAvatarFraction(frameId) else 104.dp

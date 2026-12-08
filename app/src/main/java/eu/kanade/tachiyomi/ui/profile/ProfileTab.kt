@@ -493,7 +493,6 @@ private fun profileFrameRatio(frameId: String?): Float = when (frameId) {
     "frame_galaxy" -> 1.74f
     "frame_samurai" -> 1.78f
     "frame_king" -> 1.82f
-    "frame_fire" -> 1.85f
     "frame_dark" -> 1.90f
     else -> 1.70f
 }

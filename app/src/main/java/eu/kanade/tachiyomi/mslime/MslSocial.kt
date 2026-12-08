@@ -824,9 +824,12 @@ internal fun MslSocialAvatar(
 ) {
     val context = LocalContext.current
     val frameResource = remember(frameId) {
-        frameId?.let { context.resources.getIdentifier(it, "drawable", context.packageName) } ?: 0
+        MslShop.frameAssetName(frameId)?.let {
+            context.resources.getIdentifier(it, "drawable", context.packageName)
+        } ?: 0
     }
-    val opening = if (frameResource != 0) MslShop.frameOpening(frameId) else MslShop.frameOpening(null)
+    val lottieResource = remember(frameId) { MslShop.frameLottieResource(context, frameId) }
+    val opening = if (frameResource != 0 || lottieResource != 0) MslShop.frameOpening(frameId) else MslShop.frameOpening(null)
     val avatarFraction = opening.diameter
     val color = MslDesignTokens.accentBright.copy(alpha = 0.12f)
     Box(
@@ -862,8 +865,9 @@ internal fun MslSocialAvatar(
                 )
             }
         }
-        if (frameResource != 0) {
-            Image(
+        when {
+            lottieResource != 0 -> MslAnimatedFrame(lottieResource, Modifier.fillMaxSize())
+            frameResource != 0 -> Image(
                 painter = painterResource(frameResource),
                 contentDescription = "إطار الصورة الشخصية",
                 modifier = Modifier.fillMaxSize(),

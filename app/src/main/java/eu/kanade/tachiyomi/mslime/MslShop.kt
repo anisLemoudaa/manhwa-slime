@@ -24,9 +24,30 @@ object MslShop {
     }
 
     private val noFrame = FrameOpening(1f, 0.5f, 0.5f)
+    private data class AnimatedFrame(val assetRef: String, val inner: Float)
+
+    private val animatedFrames = linkedMapOf(
+        "02_ice" to AnimatedFrame("frame_02_ice", 99.0f),
+        "03_dark_energy" to AnimatedFrame("frame_03_dark_energy", 98.5f),
+        "04_king" to AnimatedFrame("frame_04_king", 99.8f),
+        "05_galaxy" to AnimatedFrame("frame_05_galaxy", 100.3f),
+        "06_samurai" to AnimatedFrame("frame_06_samurai", 99.3f),
+        "07_heavenly_dragon" to AnimatedFrame("frame_07_heavenly_dragon", 102.4f),
+        "08_path_of_immortals" to AnimatedFrame("frame_08_path_of_immortals", 99.7f),
+        "09_emperors_sword" to AnimatedFrame("frame_09_emperors_sword", 104.3f),
+        "10_shadow_monarch" to AnimatedFrame("frame_10_shadow_monarch", 98.3f),
+        "11_hunter_system" to AnimatedFrame("frame_11_hunter_system", 101.4f),
+    )
+
+    fun frameAssetName(frameId: String?): String? = frameId?.let { animatedFrames[it]?.assetRef ?: it }
+
+    fun frameLottieResource(context: Context, frameId: String?): Int =
+        frameId?.takeIf { animatedFrames.containsKey(it) }?.let {
+            context.resources.getIdentifier("lottie_$it", "raw", context.packageName)
+        } ?: 0
+
     private val frameOpenings = mapOf(
         "frame_dark" to FrameOpening(0.54f, 0.464f, 0.512f),
-        "frame_fire" to FrameOpening(0.575f, 0.507f, 0.531f),
         "frame_galaxy" to FrameOpening(0.595f, 0.498f, 0.519f),
         "frame_ice" to FrameOpening(0.575f, 0.502f, 0.509f),
         "frame_king" to FrameOpening(0.63f, 0.511f, 0.551f),
@@ -34,7 +55,14 @@ object MslShop {
     )
 
     fun frameOpening(frameId: String?): FrameOpening =
-        if (frameId.isNullOrEmpty()) noFrame else frameOpenings[frameId] ?: FrameOpening(0.57f, 0.5f, 0.52f)
+        if (frameId.isNullOrEmpty()) {
+            noFrame
+        } else {
+            (animatedFrames[frameId] ?: animatedFrames.values.firstOrNull { it.assetRef == frameId })
+                ?.let { FrameOpening(it.inner * 2f * 1.10f / 450f, 0.5f, 0.5f) }
+                ?: frameOpenings[frameId]
+                ?: FrameOpening(0.57f, 0.5f, 0.52f)
+        }
 
     fun frameAvatarFraction(frameId: String?): Float = frameOpening(frameId).diameter
 
