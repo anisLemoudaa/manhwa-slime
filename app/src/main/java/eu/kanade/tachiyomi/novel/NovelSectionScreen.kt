@@ -74,6 +74,8 @@ import eu.kanade.tachiyomi.mslime.MslChatIcon
 import eu.kanade.tachiyomi.mslime.MslFavoriteItem
 import eu.kanade.tachiyomi.mslime.MslFavoriteKind
 import eu.kanade.tachiyomi.mslime.MslFavorites
+import eu.kanade.tachiyomi.mslime.MslRank
+import eu.kanade.tachiyomi.mslime.MslReadingTasks
 import eu.kanade.tachiyomi.mslime.MslTranslate
 import eu.kanade.tachiyomi.mslime.MslWallet
 import eu.kanade.tachiyomi.mslime.MslCatalogSearchBar
@@ -2350,6 +2352,7 @@ class NovelReaderScreen(
         val currentScrollKey = remember(sourceId, novelPath, currentIndex) {
             "reader_scroll:$sourceId:$novelPath:${chapters.getOrNull(currentIndex)?.path.orEmpty()}"
         }
+        var readingTaskSessionId by remember(currentScrollKey) { mutableStateOf<String?>(null) }
 
         var html by remember { mutableStateOf<String?>(null) }
         var translatedHtml by remember { mutableStateOf<String?>(null) }
@@ -2475,6 +2478,11 @@ class NovelReaderScreen(
                         ),
                     )
                 }
+
+                val chapterKey = MslReadingTasks.canonicalNovelChapterKey(sourceId, novelPath, chapter.path)
+                readingTaskSessionId = chapterKey?.let { key ->
+                    withContext(Dispatchers.IO) { MslReadingTasks.start(context, key) }
+                }
             }
 
             result.onFailure {
@@ -2498,7 +2506,17 @@ class NovelReaderScreen(
             if (currentChapterMarkedRead) return
             val chapter = chapters.getOrNull(currentIndex) ?: return
             currentChapterMarkedRead = true
-            scope.launch(Dispatchers.IO) { readStore.markRead(sourceId, novelPath, chapter.path) }
+            scope.launch(Dispatchers.IO) {
+                val chapterKey = MslReadingTasks.canonicalNovelChapterKey(sourceId, novelPath, chapter.path)
+                val sessionId = readingTaskSessionId ?: chapterKey?.let { key ->
+                    MslReadingTasks.start(context, key)
+                }
+                val accepted = sessionId?.let { MslReadingTasks.complete(context, it) } == true
+                if (accepted && chapterKey != null) {
+                    MslRank.awardCompletedChapter(context, chapterKey)
+                }
+                readStore.markRead(sourceId, novelPath, chapter.path)
+            }
         }
 
         Scaffold(

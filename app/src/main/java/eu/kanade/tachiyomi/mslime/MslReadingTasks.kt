@@ -13,10 +13,16 @@ object MslReadingTasks {
         val normalizedMangaUrl = mangaUrl.trim().takeIf { it.isNotEmpty() } ?: return null
         val normalizedChapterUrl = chapterUrl.trim().takeIf { it.isNotEmpty() } ?: return null
         val identity = "$sourceId\u0000$normalizedMangaUrl\u0000$normalizedChapterUrl"
-        val digest = MessageDigest.getInstance("SHA-256")
-            .digest(identity.toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it.toInt() and 0xff) }
-        return "manga:$digest"
+        return "manga:${digest(identity)}"
+    }
+
+    /** Stable across devices for a novel source, title path, and chapter path. */
+    fun canonicalNovelChapterKey(sourceId: String, novelPath: String, chapterPath: String): String? {
+        val normalizedSourceId = sourceId.trim().takeIf { it.isNotEmpty() } ?: return null
+        val normalizedNovelPath = novelPath.trim().takeIf { it.isNotEmpty() } ?: return null
+        val normalizedChapterPath = chapterPath.trim().takeIf { it.isNotEmpty() } ?: return null
+        val identity = "$normalizedSourceId\u0000$normalizedNovelPath\u0000$normalizedChapterPath"
+        return "novel:${digest(identity)}"
     }
 
     fun start(context: Context, chapterKey: String): String? {
@@ -50,6 +56,10 @@ object MslReadingTasks {
     private fun authenticatedToken(context: Context): String? =
         MslSupabase.token(context)?.takeIf { MslSupabase.uid(context).isNotBlank() }
 
+    private fun digest(identity: String): String = MessageDigest.getInstance("SHA-256")
+        .digest(identity.toByteArray(Charsets.UTF_8))
+        .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+
     private fun isCanonicalChapterKey(key: String): Boolean =
-        Regex("^manga:(?:[0-9]+:[0-9]+|[0-9a-f]{64})$").matches(key)
+        Regex("^(?:manga:(?:[0-9]+:[0-9]+|[0-9a-f]{64})|novel:[0-9a-f]{64})$").matches(key)
 }
