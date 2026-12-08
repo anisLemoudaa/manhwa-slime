@@ -61,15 +61,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -649,11 +645,19 @@ data object ProfileTab : Tab {
             ) {
                 val avatarSize = 88.dp
                 val frameResource = remember(equippedFrameId) {
-                    equippedFrameId?.let {
+                    eu.kanade.tachiyomi.mslime.MslShop.frameAssetName(equippedFrameId)?.let {
                         ctx.resources.getIdentifier(it, "drawable", ctx.packageName)
                     } ?: 0
                 }
-                val frameSize = avatarSize * if (frameResource != 0) profileFrameRatio(equippedFrameId) else 1f
+                val lottieResource = remember(equippedFrameId) {
+                    eu.kanade.tachiyomi.mslime.MslShop.frameLottieResource(ctx, equippedFrameId)
+                }
+                val hasFrame = frameResource != 0 || lottieResource != 0
+                val frameSize = if (hasFrame) {
+                    avatarSize / eu.kanade.tachiyomi.mslime.MslShop.frameAvatarFraction(equippedFrameId)
+                } else {
+                    avatarSize
+                }
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -740,21 +744,16 @@ data object ProfileTab : Tab {
                                 )
                             }
                         }
-                        if (frameResource != 0) {
+                        if (lottieResource != 0) {
+                            eu.kanade.tachiyomi.mslime.MslAnimatedFrame(
+                                lottieResource,
+                                Modifier.size(frameSize),
+                            )
+                        } else if (frameResource != 0) {
                             Image(
                                 painter = painterResource(frameResource),
                                 contentDescription = "إطار الصورة الشخصية",
-                                modifier = Modifier
-                                    .size(frameSize)
-                                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                                    .drawWithContent {
-                                        drawContent()
-                                        drawCircle(
-                                            color = Color.Transparent,
-                                            radius = avatarSize.toPx() / 2f + 1.dp.toPx(),
-                                            blendMode = BlendMode.Clear,
-                                        )
-                                    },
+                                modifier = Modifier.size(frameSize),
                                 contentScale = ContentScale.Fit,
                             )
                         }

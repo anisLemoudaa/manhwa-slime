@@ -398,7 +398,6 @@ internal fun MslUnifiedProfileContent(
                     // the avatar and extends beyond it, so the avatar is never clipped to a square.
                     Box(
                         modifier = Modifier.align(Alignment.BottomCenter).size(avatarBox)
-                            .clip(CircleShape)
                             .then(if (isMe) Modifier.clickable { avatarPicker.launch("image/*") } else Modifier),
                         contentAlignment = Alignment.Center,
                     ) {
