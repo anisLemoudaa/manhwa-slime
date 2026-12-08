@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.mslime
 
 import android.content.Context
+import eu.kanade.tachiyomi.R
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
@@ -41,10 +42,19 @@ object MslShop {
 
     fun frameAssetName(frameId: String?): String? = frameId?.let { animatedFrames[it]?.assetRef ?: it }
 
-    fun frameLottieResource(context: Context, frameId: String?): Int =
-        frameId?.takeIf { animatedFrames.containsKey(it) }?.let {
-            context.resources.getIdentifier("lottie_$it", "raw", context.packageName)
-        } ?: 0
+    fun frameLottieResource(context: Context, frameId: String?): Int = when (frameId) {
+        "02_ice" -> R.raw.lottie_02_ice
+        "03_dark_energy" -> R.raw.lottie_03_dark_energy
+        "04_king" -> R.raw.lottie_04_king
+        "05_galaxy" -> R.raw.lottie_05_galaxy
+        "06_samurai" -> R.raw.lottie_06_samurai
+        "07_heavenly_dragon" -> R.raw.lottie_07_heavenly_dragon
+        "08_path_of_immortals" -> R.raw.lottie_08_path_of_immortals
+        "09_emperors_sword" -> R.raw.lottie_09_emperors_sword
+        "10_shadow_monarch" -> R.raw.lottie_10_shadow_monarch
+        "11_hunter_system" -> R.raw.lottie_11_hunter_system
+        else -> 0
+    }
 
     private val frameOpenings = mapOf(
         "frame_dark" to FrameOpening(0.54f, 0.464f, 0.512f),
