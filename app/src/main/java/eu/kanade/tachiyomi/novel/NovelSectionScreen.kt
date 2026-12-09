@@ -761,6 +761,7 @@ private fun NovelShell(
             onInstallDirect = onInstallDirect,
             onRemoveRepository = onRemoveRepository,
             installedSources = state.sources,
+            onShosetsuRepositoryLoaded = onShosetsuRepositoryLoaded,
         )
     }
 }
@@ -915,6 +916,7 @@ private fun NovelAddSourceSheet(
     onInstall: (NovelRepositoryEntry) -> Unit,
     onInstallDirect: () -> Unit,
     onRemoveRepository: (String) -> Unit,
+    onShosetsuRepositoryLoaded: (List<NovelRepositoryEntry>) -> Unit,
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,

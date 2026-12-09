@@ -326,7 +326,7 @@ internal class ShosetsuLuaHost(
                 modules[name]?.let { return it }
                 val file = store.luaLibrary(pluginUrl, name)
                     ?: error("مكتبة Shosetsu المطلوبة غير مثبتة: $name")
-                val module = globals.load(file.readText(), "@lib/$name.lua").checkfunction().call()
+                val module = (globals.load(file.readText(), "@lib/$name.lua") as LuaFunction).call()
                 modules[name] = if (module.isnil()) LuaValue.TRUE else module
                 return modules[name]!!
             }
@@ -406,8 +406,7 @@ internal class ShosetsuLuaHost(
         })
         globals.set("pageOfElem", object : VarArgFunction() {
             override fun invoke(args: Varargs): Varargs {
-                val element: Element = args.arg(1).touserdata() as? Element
-                    ?: error("pageOfElem expects a Jsoup Element")
+                val element = args.arg(1).touserdata() as Element
                 val style = args.arg(3).takeUnless { it.isnil() }?.tojstring().orEmpty()
                 return LuaValue.valueOf(if (style.isBlank()) element.outerHtml() else "<style>$style</style>${element.outerHtml()}")
             }
