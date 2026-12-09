@@ -16,6 +16,10 @@ function cleanUrl(value) {
   return absolute(value).split(/[?#]/)[0].replace(/\/+$/, "");
 }
 
+function paginationUrl(value) {
+  return absolute(value).split("#")[0].replace(/\/+([?])/, "$1");
+}
+
 function pathParts(value) {
   return cleanUrl(value).replace(/^https?:\/\/[^/]+/i, "").split("/").filter(Boolean);
 }
@@ -112,7 +116,8 @@ function collectChapters($, novelUrl, chapters, seen) {
 function discoverChapterPages($, novelUrl) {
   const urls = new Set();
   $("a[rel='next'][href],.pagination a[href],.page-numbers[href],a.next[href],a[aria-label*='التالي'][href]").each((_, el) => {
-    const href = cleanUrl($(el).attr("href"));
+    // Keep query parameters such as ?chapter_page=2; cleanUrl() intentionally removes them.
+    const href = paginationUrl($(el).attr("href"));
     if (href.startsWith(cleanUrl(novelUrl)) && !isChapterUrl(href, novelUrl)) urls.add(href);
   });
   return Array.from(urls);
