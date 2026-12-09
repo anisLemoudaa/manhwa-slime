@@ -324,10 +324,9 @@ internal class ShosetsuLuaHost(
             override fun call(arg: LuaValue): LuaValue {
                 val name = arg.checkjstring()
                 modules[name]?.let { return it }
-                val file = store.luaLibrary(pluginUrl, name)
+                val file: java.io.File = store.luaLibrary(pluginUrl, name)
                     ?: error("مكتبة Shosetsu المطلوبة غير مثبتة: $name")
-                val source = file.openInputStream().bufferedReader().use { it.readText() }
-                val module = (globals.load(source, "@lib/$name.lua") as LuaFunction).call()
+                val module = (globals.load(file.readText(), "@lib/$name.lua") as LuaFunction).call()
                 modules[name] = if (module.isnil()) LuaValue.TRUE else module
                 return modules[name]!!
             }
