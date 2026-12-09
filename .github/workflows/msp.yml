@@ -2,10 +2,10 @@ name: Build Manhwa Slime
 
 on:
   push:
-    branches: [main, release/v1.0.0, ui-refresh, redesign/reference-image]
+    branches: [main, release/v1.0.0, release/v4.0.0, ui-refresh, redesign/reference-image]
     tags: ["v*"]
   pull_request:
-    branches: [main, release/v1.0.0, ui-refresh, redesign/reference-image]
+    branches: [main, release/v1.0.0, release/v4.0.0, ui-refresh, redesign/reference-image]
   workflow_dispatch:
     inputs:
       build_release:
@@ -39,9 +39,22 @@ jobs:
       - name: Test novel async request bridge
         run: node --test scripts/tests/novel-request-bridge.test.cjs
       - name: Run unit tests
-        run: chmod +x gradlew && ./gradlew --no-daemon test
+        run: |
+          chmod +x gradlew
+          for attempt in 1 2 3; do
+            ./gradlew --no-daemon test && exit 0
+            echo "Gradle test attempt ${attempt} failed; retrying transient dependency failures..."
+            sleep $((attempt * 20))
+          done
+          exit 1
       - name: Build Debug APK
-        run: ./gradlew --no-daemon assembleDebug
+        run: |
+          for attempt in 1 2 3; do
+            ./gradlew --no-daemon assembleDebug && exit 0
+            echo "Gradle debug build attempt ${attempt} failed; retrying transient dependency failures..."
+            sleep $((attempt * 20))
+          done
+          exit 1
       - uses: actions/upload-artifact@v7
         with:
           name: ManhwaSlime-debug
@@ -65,7 +78,14 @@ jobs:
       - name: Test novel async request bridge
         run: node --test scripts/tests/novel-request-bridge.test.cjs
       - name: Run unit tests
-        run: chmod +x gradlew && ./gradlew --no-daemon test
+        run: |
+          chmod +x gradlew
+          for attempt in 1 2 3; do
+            ./gradlew --no-daemon test && exit 0
+            echo "Gradle test attempt ${attempt} failed; retrying transient dependency failures..."
+            sleep $((attempt * 20))
+          done
+          exit 1
       - name: Validate and restore release keystore
         env:
           ANDROID_RELEASE_KEYSTORE_BASE64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}

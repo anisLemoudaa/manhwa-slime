@@ -2,6 +2,7 @@ pluginManagement {
     includeBuild("gradle/build-logic")
     repositories {
         google()
+        maven(url = "https://repo1.maven.org/maven2")
         mavenCentral()
         gradlePluginPortal()
         maven(url = "https://www.jitpack.io")
@@ -21,6 +22,7 @@ dependencyResolutionManagement {
     @Suppress("UnstableApiUsage")
     repositories {
         google()
+        maven(url = "https://repo1.maven.org/maven2")
         mavenCentral()
         maven(url = "https://www.jitpack.io")
     }
