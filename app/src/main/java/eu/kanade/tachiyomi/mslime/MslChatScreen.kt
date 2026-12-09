@@ -19,6 +19,8 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.aspectRatio
@@ -62,6 +64,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -97,6 +100,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -207,6 +212,7 @@ private fun MslChatContentInner(conversationId: String, navigator: Navigator) {
     var menuOpen by remember { mutableStateOf(false) }
     var confirmBlock by remember { mutableStateOf(false) }
     var confirmLeave by remember { mutableStateOf(false) }
+    var showCoinTransfer by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
 
     val listState = rememberLazyListState()
@@ -489,6 +495,14 @@ private fun MslChatContentInner(conversationId: String, navigator: Navigator) {
                 Spacer(Modifier.width(10.dp))
                 Column {
                     Text(title, color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (MslWallet.enabled) {
+                        TextButton(
+                            onClick = { showCoinTransfer = true },
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                        ) {
+                            Text("إرسال عملات", color = MslDesignTokens.accentBright, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
                     if (typingNames.isNotEmpty()) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             ChatTypingDots(MslDesignTokens.success, dotSize = 4.dp)
@@ -1021,6 +1035,181 @@ private fun MslChatContentInner(conversationId: String, navigator: Navigator) {
             }
         }
     }
+
+    if (showCoinTransfer) {
+        CoinTransferDialog(
+            currentRecipientId = if (d?.isGroup == true) null else other,
+            currentRecipientName = title,
+            conversationId = conversationId,
+            onDismiss = { showCoinTransfer = false },
+            onSuccess = { result -> toast("تم إرسال ${result.amount} عملة إلى ${MslChatDirectory.name(result.recipientId)}.") },
+        )
+    }
+}
+
+@Composable
+private fun CoinTransferDialog(
+    currentRecipientId: String?,
+    currentRecipientName: String,
+    conversationId: String,
+    onDismiss: () -> Unit,
+    onSuccess: (MslWallet.TransferResult) -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var friends by remember { mutableStateOf<List<ChatFriend>?>(null) }
+    var friendError by remember { mutableStateOf<String?>(null) }
+    var status by remember { mutableStateOf<MslWallet.TransferStatus?>(null) }
+    var statusError by remember { mutableStateOf<String?>(null) }
+    var selectedRecipient by remember(currentRecipientId) { mutableStateOf(currentRecipientId) }
+    var search by remember { mutableStateOf("") }
+    var amountText by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(true) }
+    var sending by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        val results = withContext(Dispatchers.IO) {
+            runCatching { MslWallet.transferStatus(context) } to runCatching { MslChatApi.friends(context) }
+        }
+        status = results.first.getOrNull()
+        statusError = results.first.exceptionOrNull()?.message
+        friends = results.second.getOrDefault(emptyList())
+        MslChatDirectory.putFriends(friends.orEmpty())
+        friendError = results.second.exceptionOrNull()?.message
+        loading = false
+    }
+
+    LaunchedEffect(friends, currentRecipientId) {
+        if (selectedRecipient == null) selectedRecipient = currentRecipientId ?: friends?.firstOrNull()?.userId
+    }
+
+    val recipients = buildList {
+        currentRecipientId?.let { id ->
+            add(ChatFriend(id, currentRecipientName.ifBlank { "المستخدم في هذه المحادثة" }, 1, "F", null))
+        }
+        friends.orEmpty().filterNot { it.userId == currentRecipientId }.forEach(::add)
+    }
+    val visibleRecipients = recipients.filter {
+        search.isBlank() || it.name.contains(search.trim(), ignoreCase = true) || it.userId.contains(search.trim(), ignoreCase = true)
+    }
+    val maxAmount = status?.let { minOf(it.transferable, it.perTransferMax, it.dailyLeft) } ?: 0
+    val amount = amountText.toIntOrNull()
+    val canSend = !loading && !sending && status?.eligible == true && selectedRecipient != null && amount != null && amount in 1..maxAmount
+
+    AlertDialog(
+        onDismissRequest = { if (!sending) onDismiss() },
+        title = { Text("إرسال عملات") },
+        text = {
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (loading) {
+                    Box(Modifier.fillMaxWidth().height(64.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = MslDesignTokens.accentBright)
+                    }
+                } else if (status == null) {
+                    Text(statusError ?: "تعذّر تحميل حالة المحفظة.", color = MslDesignTokens.danger, fontSize = 13.sp)
+                }
+                status?.let { wallet ->
+                    Text("الرصيد: ${wallet.balance} عملة • القابل للإرسال: ${wallet.transferable}", color = MslDesignTokens.textSecondary, fontSize = 13.sp)
+                    Text("حد العملية: ${wallet.perTransferMax} • المتبقي اليوم: ${wallet.dailyLeft}", color = MslDesignTokens.textMuted, fontSize = 12.sp)
+                    if (!wallet.eligible) {
+                        Text("يتاح الإرسال بعد مرور ${wallet.minAccountDays} أيام على إنشاء الحساب.", color = MslDesignTokens.warning, fontSize = 13.sp)
+                    }
+                }
+                Text("اختر المستلم", fontWeight = FontWeight.Bold, color = MslDesignTokens.textPrimary, fontSize = 14.sp)
+                if (friends.isNullOrEmpty() && currentRecipientId == null && !loading) {
+                    Text(
+                        friendError ?: "لا توجد أصدقاء متاحون للإرسال إليهم.",
+                        color = MslDesignTokens.textMuted,
+                        fontSize = 13.sp,
+                    )
+                } else {
+                    if (recipients.size > 5) {
+                        OutlinedTextField(
+                            value = search,
+                            onValueChange = { search = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            label = { Text("ابحث عن صديق") },
+                        )
+                    }
+                    if (visibleRecipients.isEmpty()) {
+                        Text("لا يوجد مستلم مطابق للبحث.", color = MslDesignTokens.textMuted, fontSize = 13.sp)
+                    }
+                    visibleRecipients.forEach { recipient ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable { selectedRecipient = recipient.userId }.padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(
+                                selected = selectedRecipient == recipient.userId,
+                                onClick = { selectedRecipient = recipient.userId },
+                            )
+                            Column {
+                                Text(recipient.name, color = MslDesignTokens.textPrimary, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (recipient.userId == currentRecipientId) {
+                                    Text("طرف هذه المحادثة", color = MslDesignTokens.textMuted, fontSize = 11.sp)
+                                }
+                            }
+                        }
+                    }
+                    if (friendError != null && currentRecipientId != null) {
+                        Text("تعذّر تحميل قائمة الأصدقاء. يمكنك اختيار طرف هذه المحادثة فقط.", color = MslDesignTokens.textMuted, fontSize = 12.sp)
+                    }
+                }
+                OutlinedTextField(
+                    value = amountText,
+                    onValueChange = { amountText = it.filter(Char::isDigit).take(4); error = null },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("المبلغ بالعملات") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+                if (amount != null && amount > maxAmount) {
+                    Text("المتاح حاليًا لا يتجاوز $maxAmount عملة.", color = MslDesignTokens.warning, fontSize = 12.sp)
+                }
+                Text("يتطلب الإرسال صداقة متبادلة أو قبول طلب المحادثة. عملات البداية غير قابلة للإرسال.", color = MslDesignTokens.textMuted, fontSize = 12.sp)
+                error?.let { Text(it, color = MslDesignTokens.danger, fontSize = 13.sp) }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = canSend,
+                onClick = {
+                    val recipientId = selectedRecipient ?: return@TextButton
+                    val sendAmount = amount ?: return@TextButton
+                    sending = true
+                    error = null
+                    scope.launch {
+                        val result = withContext(Dispatchers.IO) {
+                            runCatching {
+                                val requestId = MslWallet.transferRequestId(context, recipientId, sendAmount)
+                                MslWallet.sendCoins(
+                                    context = context,
+                                    recipientId = recipientId,
+                                    amount = sendAmount,
+                                    requestId = requestId,
+                                    conversationId = conversationId.takeIf { recipientId == currentRecipientId },
+                                )
+                            }
+                        }
+                        result.onSuccess {
+                            onSuccess(it)
+                            onDismiss()
+                        }.onFailure { error = it.message ?: "تعذّر إرسال العملات." }
+                        sending = false
+                    }
+                },
+            ) {
+                if (sending) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                else Text("تأكيد الإرسال")
+            }
+        },
+        dismissButton = { TextButton(enabled = !sending, onClick = onDismiss) { Text("إلغاء") } },
+    )
 }
 
 private fun dayKey(ms: Long): Long = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay()

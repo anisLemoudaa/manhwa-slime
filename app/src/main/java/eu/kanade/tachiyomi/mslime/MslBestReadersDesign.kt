@@ -33,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -100,6 +101,11 @@ internal fun MslBestReadersRedesignedContent(initialPeriod: String) {
         loading = snapshotPeriod != selectedPeriod
         val result = withContext(Dispatchers.IO) { MslBestReaders.load(context, selectedPeriod) }
         if (result != null) {
+            MslChatDirectory.ensureUsers(
+                context,
+                result.entries.filter { it.position in 1..10 }.map { it.userId } + MslSupabase.uid(context),
+                force = true,
+            )
             snapshot = result
             snapshotPeriod = selectedPeriod
         }
@@ -191,7 +197,15 @@ internal fun MslBestReadersHomeSection() {
     var snapshot by remember { mutableStateOf<MslBestReaders.Snapshot?>(null) }
     var loading by remember { mutableStateOf(true) }
     LaunchedEffect(context) {
-        snapshot = withContext(Dispatchers.IO) { MslBestReaders.load(context, period) }
+        val result = withContext(Dispatchers.IO) { MslBestReaders.load(context, period) }
+        if (result != null) {
+            MslChatDirectory.ensureUsers(
+                context,
+                result.entries.filter { it.position in 1..3 }.map { it.userId },
+                force = true,
+            )
+        }
+        snapshot = result
         loading = false
     }
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -439,6 +453,7 @@ private fun RowScope.MslReaderPodiumWinner(rank: Int, entry: MslBestReaders.Entr
                         entry.avatarData,
                         entry.displayName.orEmpty(),
                         avatarSize,
+                        frameId = readerFrameId(entry.userId),
                         avatarShape = CircleShape,
                     )
                     if (rank == 1) {
@@ -605,6 +620,7 @@ private fun MslReaderEntryRow(entry: MslBestReaders.Entry, period: String, onOpe
                 entry.avatarData,
                 entry.displayName.orEmpty(),
                 45.dp,
+                frameId = readerFrameId(entry.userId),
                 avatarShape = RoundedCornerShape(14.dp),
             )
             Column(Modifier.weight(1f)) {
@@ -660,6 +676,7 @@ private fun MslMyReaderRank(me: MslBestReaders.Me) {
                 me.avatarData,
                 "صورتك",
                 45.dp,
+                frameId = readerFrameId(MslSupabase.uid(LocalContext.current)),
                 avatarShape = RoundedCornerShape(14.dp),
             )
             Column(Modifier.weight(1f)) {
@@ -689,6 +706,12 @@ private fun MslMyReaderRank(me: MslBestReaders.Me) {
             )
         }
     }
+}
+
+@Composable
+private fun readerFrameId(userId: String?): String? {
+    val directoryVersion by MslChatDirectory.version.collectAsState()
+    return remember(userId, directoryVersion) { MslChatDirectory.user(userId)?.frame }
 }
 
 @Composable

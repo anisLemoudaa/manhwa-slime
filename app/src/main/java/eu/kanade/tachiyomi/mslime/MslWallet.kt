@@ -66,6 +66,15 @@ object MslWallet {
     data class RewardSession(val id: String, val userId: String)
     data class DownloadReservation(val allowed: Boolean, val balance: Int, val status: String)
     data class CoinTransaction(val id: String, val delta: Int, val kind: String, val createdAt: String, val referenceId: String? = null)
+    data class TransferStatus(
+        val balance: Int,
+        val transferable: Int,
+        val perTransferMax: Int,
+        val dailyLeft: Int,
+        val minAccountDays: Int,
+        val eligible: Boolean,
+    )
+    data class TransferResult(val balance: Int, val amount: Int, val recipientId: String, val repeated: Boolean)
 
     fun refresh(context: Context): Int? {
         val current = runCatching {
@@ -79,6 +88,89 @@ object MslWallet {
         }.getOrNull()
         if (current != null) _balance.value = current
         return current ?: _balance.value
+    }
+
+    fun transferStatus(context: Context): TransferStatus {
+        val token = MslSupabase.token(context) ?: throw IllegalStateException("سجّل الدخول لاستخدام المحفظة.")
+        val response = MslSupabase.call("POST", "/rest/v1/rpc/coin_transfer_status", "{}", token)
+        if (response.first !in 200..299) throw IllegalStateException(transferError(response.first, response.second))
+        val json = JSONObject(response.second)
+        val status = TransferStatus(
+            balance = json.optInt("balance", 0),
+            transferable = json.optInt("transferable", 0),
+            perTransferMax = json.optInt("per_transfer_max", 200),
+            dailyLeft = json.optInt("daily_left", 0),
+            minAccountDays = json.optInt("min_account_days", 7),
+            eligible = json.optBoolean("eligible"),
+        )
+        _balance.value = status.balance
+        return status
+    }
+
+    fun sendCoins(
+        context: Context,
+        recipientId: String,
+        amount: Int,
+        requestId: String,
+        conversationId: String?,
+    ): TransferResult {
+        val token = MslSupabase.token(context) ?: throw IllegalStateException("سجّل الدخول لاستخدام المحفظة.")
+        val args = JSONObject()
+            .put("p_recipient_id", recipientId)
+            .put("p_amount", amount)
+            .put("p_request_id", requestId)
+        conversationId?.let { args.put("p_conversation_id", it) }
+        val response = MslSupabase.call("POST", "/rest/v1/rpc/send_coins", args.toString(), token)
+        if (response.first !in 200..299) throw IllegalStateException(transferError(response.first, response.second))
+        val json = JSONObject(response.second)
+        val result = TransferResult(
+            balance = json.optInt("balance", -1),
+            amount = json.optInt("amount", amount),
+            recipientId = json.optString("recipient_id", recipientId),
+            repeated = json.optBoolean("repeated"),
+        )
+        if (result.balance >= 0) _balance.value = result.balance
+        clearTransferRequest(context, recipientId, amount, requestId)
+        return result
+    }
+
+    fun transferRequestId(context: Context, recipientId: String, amount: Int): String {
+        val preferences = context.getSharedPreferences("msl_coin_wallet", Context.MODE_PRIVATE)
+        val key = transferRequestKey(recipientId, amount)
+        preferences.getString(key, null)?.let { return it }
+
+        val id = UUID.randomUUID().toString()
+        if (!preferences.edit().putString(key, id).commit()) {
+            throw IllegalStateException("تعذّر حفظ معرّف التحويل لإعادة المحاولة بأمان.")
+        }
+        return id
+    }
+
+    private fun transferRequestKey(recipientId: String, amount: Int): String =
+        "pending_transfer_id_${recipientId}_$amount"
+
+    private fun clearTransferRequest(context: Context, recipientId: String, amount: Int, requestId: String) {
+        val preferences = context.getSharedPreferences("msl_coin_wallet", Context.MODE_PRIVATE)
+        val key = transferRequestKey(recipientId, amount)
+        if (preferences.getString(key, null) == requestId) preferences.edit().remove(key).apply()
+    }
+
+    private fun transferError(status: Int, body: String): String {
+        val message = runCatching { JSONObject(body).optString("message", body) }.getOrDefault(body).lowercase()
+        return when {
+            "invalid amount" in message -> "المبلغ يجب أن يكون بين 1 و200 عملة."
+            "insufficient balance" in message -> "رصيدك لا يكفي لإتمام التحويل."
+            "starter coins cannot be sent" in message -> "عملات البداية غير قابلة للإرسال."
+            "daily limit" in message -> "وصلت إلى حد الإرسال اليومي."
+            "recipient limit" in message -> "وصل المستلم إلى الحد اليومي لاستلام العملات."
+            "account too new" in message -> "يمكن إرسال العملات بعد مرور سبعة أيام على إنشاء الحساب."
+            "rate limited" in message -> "أرسلت عمليات كثيرة. حاول بعد قليل."
+            "recipient not allowed" in message -> "يمكن الإرسال للأصدقاء أو لمحادثة تم قبول طلبها."
+            "cannot message this user" in message -> "لا يمكن إرسال العملات إلى هذا المستخدم."
+            "user not found" in message -> "لم يتم العثور على المستلم."
+            status == 401 || status == 403 -> "انتهت الجلسة. سجّل الدخول مرة أخرى."
+            else -> "تعذّر تنفيذ تحويل العملات (رمز $status)."
+        }
     }
 
     /** Returns this authenticated user's server ledger, or null when the service is unavailable. */
