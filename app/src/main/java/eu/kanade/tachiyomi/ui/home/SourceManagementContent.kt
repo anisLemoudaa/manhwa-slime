@@ -62,7 +62,9 @@ import eu.kanade.tachiyomi.mslime.MslSvgIcon
 import eu.kanade.tachiyomi.mslime.MslSvgIcons
 import eu.kanade.tachiyomi.novel.NovelManagerHolder
 import eu.kanade.tachiyomi.novel.NovelRepositoryEntry
+import eu.kanade.tachiyomi.novel.NovelSourceIndexDialog
 import eu.kanade.tachiyomi.novel.NovelSourceRuntime
+import eu.kanade.tachiyomi.novel.NovelSourceryExtensionsDialog
 import eu.kanade.tachiyomi.novel.NovelSourcesCatalogDialog
 import eu.kanade.tachiyomi.novel.NovelTheme
 import eu.kanade.tachiyomi.ui.browse.BrowseTab
@@ -70,6 +72,7 @@ import eu.kanade.tachiyomi.ui.browse.extension.ExtensionsViewModel
 import eu.kanade.tachiyomi.ui.browse.extension.extensionsTab
 import eu.kanade.tachiyomi.ui.browse.source.sourcesTab
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import tachiyomi.i18n.MR
@@ -205,6 +208,10 @@ private fun NovelSourcesManagementBody(onBack: () -> Unit, switcher: @Composable
     var installingId by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var catalogOpen by remember { mutableStateOf(false) }
+    var indexDialogOpen by remember { mutableStateOf(false) }
+    var sourceryDialogOpen by remember { mutableStateOf(false) }
+    var sourceryExtensions by remember { mutableStateOf(emptyList<eu.kanade.tachiyomi.extension.model.Extension.Available>()) }
+    var sourceryInstallingPackage by remember { mutableStateOf<String?>(null) }
     var addDialogOpen by remember { mutableStateOf(false) }
     var inputMode by rememberSaveable { mutableStateOf(NovelSourceInputMode.REPOSITORY) }
     var inputUrl by rememberSaveable {
@@ -225,6 +232,32 @@ private fun NovelSourcesManagementBody(onBack: () -> Unit, switcher: @Composable
             error = result.exceptionOrNull()?.message
             catalogLoading = false
             catalogOpen = true
+        }
+    }
+
+    fun loadIndex(choiceId: String) {
+        if (choiceId == "custom") {
+            indexDialogOpen = false
+            addDialogOpen = true
+            return
+        }
+        indexDialogOpen = false
+        catalogLoading = true
+        error = null
+        scope.launch {
+            val result = runCatching {
+                when (choiceId) {
+                    "lnreader" -> manager.loadRepository(DEFAULT_LNREADER_REPOSITORY_URL)
+                    "shosetsu" -> manager.loadRepository("https://gitlab.com/shosetsuorg/extensions/-/raw/dev/")
+                    "ireader" -> manager.loadRepository("https://raw.githubusercontent.com/IReaderorg/IReader-extensions/repov2/index.min.json")
+                    else -> emptyList()
+                }
+            }
+            result.onSuccess {
+                catalogEntries = it
+                catalogOpen = true
+            }.onFailure { error = it.message ?: "تعذر تحميل الفهرس." }
+            catalogLoading = false
         }
     }
 
@@ -263,7 +296,7 @@ private fun NovelSourcesManagementBody(onBack: () -> Unit, switcher: @Composable
                 }
             }
             OutlinedButton(
-                onClick = { error = null; addDialogOpen = true },
+                onClick = { error = null; indexDialogOpen = true },
                 modifier = Modifier.heightIn(min = 48.dp),
                 shape = RoundedCornerShape(14.dp),
                 border = BorderStroke(1.dp, MslDesignTokens.border),
@@ -372,6 +405,54 @@ private fun NovelSourcesManagementBody(onBack: () -> Unit, switcher: @Composable
             },
             onReload = { loadCatalog() },
             onDismiss = { catalogOpen = false },
+        )
+    }
+
+    if (indexDialogOpen) {
+        NovelSourceIndexDialog(
+            loading = catalogLoading,
+            error = error,
+            onSelect = { choice ->
+                if (choice.id == "novelsourcery") {
+                    indexDialogOpen = false
+                    catalogLoading = true
+                    error = null
+                    scope.launch {
+                        val result = runCatching { manager.activateNovelSourceryRepository().getOrThrow() }
+                        result.onSuccess {
+                            sourceryExtensions = manager.availableNativeNovelExtensions()
+                            sourceryDialogOpen = true
+                        }.onFailure { error = it.message ?: "تعذر تفعيل فهرس NovelSourcery." }
+                        catalogLoading = false
+                    }
+                } else {
+                    loadIndex(choice.id)
+                }
+            },
+            onDismiss = { indexDialogOpen = false },
+        )
+    }
+
+    if (sourceryDialogOpen) {
+        NovelSourceryExtensionsDialog(
+            extensions = sourceryExtensions,
+            installingPackage = sourceryInstallingPackage,
+            error = error,
+            onInstall = { extension ->
+                sourceryInstallingPackage = extension.pkgName
+                error = null
+                scope.launch {
+                    val result = runCatching {
+                        manager.installNativeNovelExtension(extension).collect { step ->
+                            if (step is eu.kanade.tachiyomi.extension.model.InstallStep.Error) error = step.message
+                        }
+                    }
+                    result.onFailure { error = it.message ?: "تعذر تثبيت امتداد NovelSourcery." }
+                    refreshInstalled()
+                    sourceryInstallingPackage = null
+                }
+            },
+            onDismiss = { sourceryDialogOpen = false },
         )
     }
 
@@ -572,6 +653,9 @@ private fun SourceChip(text: String) {
 }
 
 private enum class NovelSourceInputMode { REPOSITORY, DIRECT_URL }
+
+private const val DEFAULT_LNREADER_REPOSITORY_URL =
+    "https://raw.githubusercontent.com/LNReader/lnreader-plugins/plugins/v3.0.0/.dist/plugins.min.json"
 
 private fun isValidSourceUrl(value: String): Boolean = runCatching {
     val uri = java.net.URI(value.trim())
