@@ -181,7 +181,7 @@ const plugin = {
   name: "فضاء الروايات",
   site: BASE,
   lang: "ar",
-  version: "1.1.0",
+  version: "1.2.0",
 
   async popularNovels(page, options) {
     const order = options && options.showLatestNovels ? "latest" : "views";

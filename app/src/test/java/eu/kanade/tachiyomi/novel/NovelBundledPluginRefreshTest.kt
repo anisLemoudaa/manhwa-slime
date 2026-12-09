@@ -43,9 +43,14 @@ class NovelBundledPluginRefreshTest {
     }
 
     @Test
-    fun retiresOnlyTheBundledCeneleEntry() {
-        assertTrue(shouldRetireBundledPlugin("cenele", "builtin://cenele"))
-        assertFalse(shouldRetireBundledPlugin("cenele", "https://example.test/user-plugin.js"))
-        assertFalse(shouldRetireBundledPlugin("other-source", "builtin://cenele"))
+    fun ceneleCanRefreshAsAReenabledBundledSource() {
+        assertTrue(
+            shouldRefreshBundledPlugin(
+                installedUrl = "builtin://cenele",
+                bundledUrl = "builtin://cenele",
+                installedCode = "retired bundled code",
+                bundledCode = "reenabled bundled code",
+            ),
+        )
     }
 }

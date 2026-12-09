@@ -17,9 +17,6 @@ internal fun shouldRefreshBundledPlugin(
     bundledCode: String,
 ): Boolean = installedUrl == bundledUrl && installedCode != bundledCode
 
-internal fun shouldRetireBundledPlugin(sourceId: String, installedUrl: String): Boolean =
-    sourceId == "cenele" && installedUrl == "builtin://cenele"
-
 private data class BundledNovelSource(
     val manifest: NovelRepositoryEntry,
     val assetPath: String,
@@ -60,8 +57,118 @@ class NovelSourceManager(
             "novel-plugins/sunovels.js",
         ),
         BundledNovelSource(
+            NovelRepositoryEntry(
+                "cenele",
+                "فضاء الروايات",
+                "https://cenele.com",
+                "ar",
+                "1.2.0",
+                "builtin://cenele",
+            ),
+            "novel-plugins/cenele.js",
+        ),
+        BundledNovelSource(
+            NovelRepositoryEntry(
+                "galaxynovels",
+                "مجرة الروايات",
+                "https://galaxynovels.com",
+                "ar",
+                "1.0.0",
+                "builtin://galaxynovels",
+            ),
+            "novel-plugins/galaxynovels.js",
+        ),
+        BundledNovelSource(
             NovelRepositoryEntry("mknov", "مملكة الروايات", "https://mknov.com", "ar", "1.1.0", "builtin://mknov"),
             "novel-plugins/mknov.js",
+        ),
+        BundledNovelSource(
+            NovelRepositoryEntry(
+                "kimostories",
+                "كيمو ستوريز",
+                "https://kimostories.site",
+                "ar",
+                "1.0.0",
+                "builtin://kimostories",
+            ),
+            "novel-plugins/kimostories.js",
+        ),
+        BundledNovelSource(
+            NovelRepositoryEntry(
+                "asagiri",
+                "ASAGIRI",
+                "https://asagiri.vip",
+                "ar",
+                "1.0.0",
+                "builtin://asagiri",
+            ),
+            "novel-plugins/asagiri.js",
+        ),
+        BundledNovelSource(
+            NovelRepositoryEntry(
+                "anfasalrawi",
+                "أنفاس الراوي",
+                "https://www.anfasalrawi.com",
+                "ar",
+                "1.0.0",
+                "builtin://anfasalrawi",
+            ),
+            "novel-plugins/anfasalrawi.js",
+        ),
+        BundledNovelSource(
+            NovelRepositoryEntry(
+                "saraab",
+                "سراب",
+                "https://saraab.io",
+                "ar",
+                "1.0.0",
+                "builtin://saraab",
+            ),
+            "novel-plugins/saraab.js",
+        ),
+        BundledNovelSource(
+            NovelRepositoryEntry(
+                "favnol",
+                "FAVNOL",
+                "https://favnol.com",
+                "ar",
+                "1.0.0",
+                "builtin://favnol",
+            ),
+            "novel-plugins/favnol.js",
+        ),
+        BundledNovelSource(
+            NovelRepositoryEntry(
+                "novlar",
+                "نوفلار",
+                "https://novlar.com",
+                "ar",
+                "1.0.0",
+                "builtin://novlar",
+            ),
+            "novel-plugins/novlar.js",
+        ),
+        BundledNovelSource(
+            NovelRepositoryEntry(
+                "novelness",
+                "Novelness",
+                "https://novelness.net",
+                "ar",
+                "1.0.0",
+                "builtin://novelness",
+            ),
+            "novel-plugins/novelness.js",
+        ),
+        BundledNovelSource(
+            NovelRepositoryEntry(
+                "reesha",
+                "ريشة",
+                "https://syrdroid.com",
+                "ar",
+                "1.0.0",
+                "builtin://reesha",
+            ),
+            "novel-plugins/reesha.js",
         ),
     )
 
@@ -155,7 +262,6 @@ class NovelSourceManager(
 
     suspend fun ensureLoaded() = withContext(Dispatchers.IO) {
         val installed = store.installed().toMutableList()
-        installed.removeAll { shouldRetireBundledPlugin(it.metadata.id, it.pluginUrl) }
         val loadedBundledIds = mutableSetOf<String>()
         bundledSources.forEach { source ->
             runCatching {
