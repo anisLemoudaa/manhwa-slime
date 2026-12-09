@@ -1017,6 +1017,7 @@ private fun NovelAddSourceSheet(
                         }
                     }
                 }
+                NovelExternalRepositoriesSection()
                 // Novel repositories are not restricted to the device language or to Arabic/English.
                 val supportedEntries = state.repoEntries
                 if (state.repoEntries.isNotEmpty()) {

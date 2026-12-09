@@ -190,6 +190,12 @@ class NovelSourceManager(
 
     suspend fun loadRepository(url: String): List<NovelRepositoryEntry> = withContext(Dispatchers.IO) {
         val normalized = normalizeHttpUrl(url)
+        NovelExternalRepositoryCatalog.findByUrl(normalized)?.let { externalRepository ->
+            error(
+                "${externalRepository.name} يستخدم صيغة ${externalRepository.formatLabel}، " +
+                    "ولا يمكن تحميله عبر محرك LNReader الحالي. أُدرج الرابط في قائمة المستودعات الخارجية فقط.",
+            )
+        }
         val request = Request.Builder().url(normalized).get().build()
         network.client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) error("تعذر تحميل المستودع: HTTP ${response.code}")
