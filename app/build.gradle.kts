@@ -129,8 +129,9 @@ android {
             isPseudoLocalesEnabled = true
         }
         val release = getByName("release") {
-            isMinifyEnabled = true
-            isShrinkResources = true
+            // IReader source-api bundles a duplicate HttpException class that R8 rejects.
+            isMinifyEnabled = false
+            isShrinkResources = false
 
             if (releaseSigningConfigured) {
                 signingConfig = signingConfigs.getByName("release")
