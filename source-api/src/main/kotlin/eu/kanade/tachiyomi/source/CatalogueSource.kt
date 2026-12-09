@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.source
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.source.model.MangasPage
 import eu.kanade.tachiyomi.source.model.Page
+import eu.kanade.tachiyomi.source.model.RefreshContext
 import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.model.SMangaUpdate
@@ -38,8 +39,26 @@ interface CatalogueSource : Source {
         fetchDetails: Boolean,
         fetchChapters: Boolean,
     ): SMangaUpdate = supervisorScope {
-        val asyncManga = if (fetchDetails) async { fetchMangaDetails(manga).awaitSingle() } else null
-        val asyncChapters = if (fetchChapters) async { fetchChapterList(manga).awaitSingle() } else null
+        // NovelSourcery sources commonly override the suspend API instead of the older
+        // Observable methods. Preserve the Tsundoku refresh-context overload as well.
+        @Suppress("DEPRECATION")
+        val asyncManga = if (fetchDetails) async { getMangaDetails(manga) } else null
+        @Suppress("DEPRECATION")
+        val asyncChapters = if (fetchChapters) {
+            async {
+                getChapterList(
+                    manga,
+                    RefreshContext(
+                        mangaId = 0L,
+                        existingChapters = chapters,
+                        lastFetchTime = 0L,
+                        forceRefresh = chapters.isEmpty(),
+                    ),
+                )
+            }
+        } else {
+            null
+        }
         SMangaUpdate(asyncManga?.await() ?: manga, asyncChapters?.await() ?: chapters)
     }
 

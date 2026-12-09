@@ -3,6 +3,9 @@
 -keep class eu.kanade.tachiyomi.source.Source$DefaultImpls { public protected *; }
 -keep class eu.kanade.tachiyomi.source.CatalogueSource { public protected *; }
 -keep class eu.kanade.tachiyomi.source.CatalogueSource$DefaultImpls { public protected *; }
+-keep interface eu.kanade.tachiyomi.source.NovelSource { public protected *; }
+-keep class eu.kanade.tachiyomi.source.NovelSource$DefaultImpls { public protected *; }
+-keep class eu.kanade.tachiyomi.source.model.RefreshContext { public protected *; }
 -keep class eu.kanade.tachiyomi.source.ConfigurableSource { public protected *; }
 -keep class eu.kanade.tachiyomi.source.SourceFactory { public protected *; }
 -keep class eu.kanade.tachiyomi.source.UnmeteredSource { public protected *; }

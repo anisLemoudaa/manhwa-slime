@@ -40,9 +40,12 @@ import java.io.File
 internal object ExtensionLoader {
 
     private const val EXTENSION_FEATURE = "tachiyomi.extension"
-    private const val METADATA_SOURCE_CLASS = "tachiyomi.extension.class"
-    private const val METADATA_SOURCE_FACTORY = "tachiyomi.extension.factory"
-    private const val METADATA_NSFW = "tachiyomi.extension.nsfw"
+    private const val NOVEL_EXTENSION_FEATURE = "tachiyomi.novelextension"
+    private val EXTENSION_FEATURES = setOf(EXTENSION_FEATURE, NOVEL_EXTENSION_FEATURE)
+    private const val METADATA_SOURCE_CLASS = "class"
+    private const val METADATA_SOURCE_FACTORY = "factory"
+    private const val METADATA_NSFW = "nsfw"
+    private const val METADATA_NOVEL = "novel"
 
     private const val METADATA_NAME = "tachiyomix.name"
     private const val METADATA_EXTENSION_LIB = "tachiyomix.extensionLib"
@@ -278,6 +281,10 @@ internal object ExtensionLoader {
                 signatures = signatures,
                 store = stores.firstOrNull { it.signingKey in signatures },
                 reason = Extension.NotLoaded.Reason.Failed(e.rootMessage, e.stackTraceToString()),
+                isNovel = pkgInfo.reqFeatures.orEmpty().any { it.name == NOVEL_EXTENSION_FEATURE } ||
+                    pkgInfo.packageName.startsWith("eu.kanade.tachiyomi.novelextension") ||
+                    pkgInfo.applicationInfo?.metaData?.getInt("$NOVEL_EXTENSION_FEATURE.$METADATA_NOVEL") == 1 ||
+                    pkgInfo.applicationInfo?.metaData?.getInt("$EXTENSION_FEATURE.$METADATA_NOVEL") == 1,
             )
         }
     }
@@ -310,6 +317,9 @@ internal object ExtensionLoader {
         val versionCode = PackageInfoCompat.getLongVersionCode(pkgInfo)
         val signatures = getSignatures(pkgInfo).orEmpty()
         val store = stores.firstOrNull { it.signingKey in signatures }
+        val isNovelExtension = pkgInfo.reqFeatures.orEmpty().any { it.name == NOVEL_EXTENSION_FEATURE } ||
+            pkgName.startsWith("eu.kanade.tachiyomi.novelextension")
+        val metadataNamespace = if (isNovelExtension) NOVEL_EXTENSION_FEATURE else EXTENSION_FEATURE
         val contentWarning = when {
             metaData == null -> ContentWarning.SAFE
             metaData.containsKey(METADATA_CONTENT_WARNING) -> {
@@ -319,9 +329,11 @@ internal object ExtensionLoader {
                     else -> ContentWarning.SAFE
                 }
             }
-            metaData.getInt(METADATA_NSFW) == 1 -> ContentWarning.NSFW
+            metaData.getInt("$metadataNamespace.$METADATA_NSFW") == 1 ||
+                metaData.getInt("$EXTENSION_FEATURE.$METADATA_NSFW") == 1 -> ContentWarning.NSFW
             else -> ContentWarning.SAFE
         }
+        val isNovel = isNovelExtension || metaData?.getInt("$metadataNamespace.$METADATA_NOVEL") == 1
 
         fun notLoaded(
             reason: Extension.NotLoaded.Reason,
@@ -337,6 +349,7 @@ internal object ExtensionLoader {
             store = store,
             libVersion = libVersion,
             reason = reason,
+            isNovel = isNovel,
         )
 
         if (appInfo == null || metaData == null) {
@@ -391,7 +404,8 @@ internal object ExtensionLoader {
             return notLoaded(Extension.NotLoaded.Reason.Failed(e.rootMessage, e.stackTraceToString()), libVersion)
         }
 
-        val sourceClasses = metaData.getString(METADATA_SOURCE_CLASS)
+        val sourceClasses = metaData.getString("$metadataNamespace.$METADATA_SOURCE_CLASS")
+            ?: if (isNovelExtension) metaData.getString("$EXTENSION_FEATURE.$METADATA_SOURCE_CLASS") else null
         if (sourceClasses.isNullOrBlank()) {
             logcat(LogPriority.WARN) { "Missing source class for extension $extName" }
             return notLoaded(Extension.NotLoaded.Reason.Malformed, libVersion)
@@ -406,6 +420,10 @@ internal object ExtensionLoader {
                 } else {
                     sourceClass
                 }
+            }
+            .flatMap { sourceClass ->
+                listOf(sourceClass, sourceClass.replace("app.tsundoku.extension.", "eu.kanade.tachiyomi.extension."))
+                    .distinct()
             }
             .flatMap {
                 try {
@@ -439,11 +457,13 @@ internal object ExtensionLoader {
             lang = lang,
             contentWarning = contentWarning,
             sources = sources,
-            pkgFactory = metaData.getString(METADATA_SOURCE_FACTORY),
+            pkgFactory = metaData.getString("$metadataNamespace.$METADATA_SOURCE_FACTORY")
+                ?: metaData.getString("$EXTENSION_FEATURE.$METADATA_SOURCE_FACTORY"),
             icon = runCatching { appInfo.loadIcon(pkgManager) }.getOrNull(),
             isShared = extensionInfo.isShared,
             signatures = signatures,
             store = store,
+            isNovel = isNovel,
         )
     }
 
@@ -475,7 +495,7 @@ internal object ExtensionLoader {
      * @param pkgInfo The package info of the application.
      */
     private fun isPackageAnExtension(pkgInfo: PackageInfo): Boolean {
-        return pkgInfo.reqFeatures.orEmpty().any { it.name == EXTENSION_FEATURE }
+        return pkgInfo.reqFeatures.orEmpty().any { it.name in EXTENSION_FEATURES }
     }
 
     /**

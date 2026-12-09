@@ -6,7 +6,6 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -53,6 +52,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -100,7 +100,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -681,13 +680,8 @@ private fun MslChatContentInner(conversationId: String, navigator: Navigator) {
             }
             val showJump by remember { derivedStateOf { listState.firstVisibleItemIndex > 3 } }
             LaunchedEffect(showJump) { if (!showJump) awayCount = 0 }
-            AnimatedVisibility(
-                visible = showJump,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(14.dp),
-                enter = scaleIn(initialScale = 0.5f) + fadeIn(),
-                exit = scaleOut(targetScale = 0.5f) + fadeOut(),
-            ) {
-                Box {
+            if (showJump) {
+                Box(Modifier.align(Alignment.BottomEnd).padding(14.dp)) {
                     Box(
                         Modifier
                             .size(46.dp)

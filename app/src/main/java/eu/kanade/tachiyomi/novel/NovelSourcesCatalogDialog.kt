@@ -123,7 +123,7 @@ fun NovelSourcesCatalogDialog(
                             val installed = installedSources.firstOrNull { it.id == entry.id }
                             val updateAvailable =
                                 installed != null &&
-                                    isNovelVersionNewer(entry.version, installed.installed.metadata.version)
+                                    isNovelVersionNewer(entry.version, installed.version)
                             val isInstalling = installingId == entry.id
                             Card(
                                 colors = CardDefaults.cardColors(containerColor = NovelColors.surface),
@@ -227,7 +227,7 @@ fun NovelSourcesCatalogDialog(
                 shape = NovelColors.compactCardShape,
             ) {
                 Text(
-                    "تنبيه أمني: هذه الإضافات تشغّل JavaScript تابعًا لجهة خارجية. ثبّت مصادر تثق بها فقط.",
+                    "تنبيه أمني: إضافات JavaScript تُشغّل شيفرة خارجية، وإضافات IReader APK تُحمّل شيفرتها الأصلية داخل عملية التطبيق. ثبّت إضافات من مستودعات موثوقة فقط.",
                     Modifier.fillMaxWidth().padding(12.dp),
                     color = NovelColors.textSecondary,
                     style = MaterialTheme.typography.labelSmall,

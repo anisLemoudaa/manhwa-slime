@@ -15,6 +15,8 @@ sealed interface Extension {
     val libVersion: Double?
     val lang: String?
     val contentWarning: ContentWarning
+    val isNovel: Boolean
+        get() = false
 
     /**
      * An extension whose apk is on the device, whether or not it ended up being loaded.
@@ -62,6 +64,7 @@ sealed interface Extension {
         val apkUrl: String,
         val iconUrl: String,
         val store: ExtensionStore,
+        override val isNovel: Boolean = false,
     ) : Extension {
 
         data class Source(
@@ -99,6 +102,7 @@ sealed interface Extension {
         override val hasUpdate: Boolean = false,
         val isObsolete: Boolean = false,
         override val store: ExtensionStore? = null,
+        override val isNovel: Boolean = false,
     ) : Installed
 
     /**
@@ -118,6 +122,7 @@ sealed interface Extension {
         override val hasUpdate: Boolean = false,
         override val store: ExtensionStore? = null,
         val reason: Reason,
+        override val isNovel: Boolean = false,
     ) : Installed {
 
         sealed interface Reason {

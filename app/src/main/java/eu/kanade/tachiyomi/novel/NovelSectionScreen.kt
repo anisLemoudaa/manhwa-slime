@@ -261,7 +261,7 @@ private fun NovelSectionContentBody() {
                     manager.ensureLoaded()
                     pluginsInitialized = true
                 }
-                manager.installed()
+                manager.refreshInstalledSources()
             }.getOrDefault(emptyList())
 
             val sid = listOfNotNull(sourceId, uiPrefs.getString("last_source", null))
@@ -523,6 +523,24 @@ private fun NovelSectionContentBody() {
                 )
             }
         },
+        onShosetsuRepositoryLoaded = { entries ->
+            state = state.copy(
+                repoEntries = entries,
+                catalogLoading = false,
+                error = null,
+                info = when {
+                    entries.any { it.runtimeType == IREADER_APK_RUNTIME_TYPE } && entries.any { it.runtimeType == IREADER_RUNTIME_TYPE } ->
+                        "تم العثور على ${entries.count { it.runtimeType == IREADER_APK_RUNTIME_TYPE }} مصدر APK و${entries.count { it.runtimeType == IREADER_RUNTIME_TYPE }} مصدر JavaScript من IReader"
+                    entries.any { it.runtimeType == IREADER_APK_RUNTIME_TYPE } ->
+                        "تم العثور على ${entries.count { it.runtimeType == IREADER_APK_RUNTIME_TYPE }} مصدرًا من إضافات IReader الأصلية"
+                    entries.any { it.runtimeType == IREADER_RUNTIME_TYPE } ->
+                        "تم العثور على ${entries.count { it.runtimeType == IREADER_RUNTIME_TYPE }} مصدرًا من IReader JavaScript"
+                    entries.any { it.runtimeType == ShosetsuLuaHost.RUNTIME_TYPE } ->
+                        "تم العثور على ${entries.count { it.runtimeType == ShosetsuLuaHost.RUNTIME_TYPE }} إضافة Lua من Shosetsu"
+                    else -> "تم العثور على ${entries.size} مصدرًا"
+                },
+            )
+        },
     )
 
 
@@ -551,6 +569,7 @@ private fun NovelShell(
     onContinueRead: (NovelItem) -> Unit,
     onCloseRepo: () -> Unit,
     onLoadRepo: () -> Unit,
+    onShosetsuRepositoryLoaded: (List<NovelRepositoryEntry>) -> Unit,
 ) {
     val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState(
         NovelSectionMemory.scrollIndex,
@@ -1017,6 +1036,7 @@ private fun NovelAddSourceSheet(
                         }
                     }
                 }
+                NovelExternalRepositoriesSection(onShosetsuRepositoryLoaded)
                 // Novel repositories are not restricted to the device language or to Arabic/English.
                 val supportedEntries = state.repoEntries
                 if (state.repoEntries.isNotEmpty()) {
@@ -1037,7 +1057,7 @@ private fun NovelAddSourceSheet(
                                 val installed = installedSources.firstOrNull { it.id == entry.id }
                                 val updateAvailable =
                                     installed != null &&
-                                        isNovelVersionNewer(entry.version, installed.installed.metadata.version)
+                                        isNovelVersionNewer(entry.version, installed.version)
                                 Row(
                                     Modifier.fillMaxWidth().background(
                                         NovelColors.surfaceRaised,

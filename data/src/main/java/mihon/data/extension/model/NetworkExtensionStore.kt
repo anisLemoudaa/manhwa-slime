@@ -39,6 +39,7 @@ data class NetworkExtensionStore(
         @ProtoNumber(6) val versionName: String,
         @ProtoNumber(7) val contentWarning: ContentWarning,
         @ProtoNumber(8) val sources: List<Source>,
+        @ProtoNumber(8000) val isNovel: Boolean = false,
     )
 
     @Serializable
@@ -120,6 +121,10 @@ fun ExtensionList.toAvailableExtensions(store: ExtensionStore): List<TachiyomiEx
                 )
             },
             store = store,
+            // Newer NovelSourcery indexes set the reserved protobuf field. Older indexes
+            // may omit it, so retain the package-name convention as a compatibility fallback.
+            isNovel = extension.isNovel ||
+                extension.packageName.startsWith("eu.kanade.tachiyomi.novelextension"),
         )
     }
 }

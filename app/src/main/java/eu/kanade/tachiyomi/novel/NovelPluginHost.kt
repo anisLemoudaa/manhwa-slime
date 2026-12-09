@@ -48,6 +48,7 @@ class NovelPluginHost(
     private var quickJs: QuickJs? = null
     private val pluginIdsByUrl = ConcurrentHashMap<String, String>()
     private val storage = ConcurrentHashMap<String, String>()
+    private val loadedIReaderBundles = ConcurrentHashMap.newKeySet<String>()
 
     private fun loadStorage(pluginId: String, key: String): String? = synchronized(storage) {
         storage["$pluginId::$key"]
@@ -92,6 +93,14 @@ class NovelPluginHost(
                 )
             }
         }
+        q.asyncFunction("__ireaderFetch") { args ->
+            withContext(Dispatchers.IO) {
+                runFetch(
+                    args.getOrNull(0) as? String ?: "",
+                    args.getOrNull(1) as? String ?: "{\"binary\":true}",
+                )
+            }
+        }
         q.evaluate<Any?>("(function(){globalThis.self=globalThis;globalThis.window=globalThis;})()")
         q.evaluate<Any?>(asset("lnhost/vendor/dayjs.min.js"))
         q.evaluate<Any?>(asset("lnhost/vendor/htmlparser2.min.js"))
@@ -100,6 +109,7 @@ class NovelPluginHost(
         q.evaluate<Any?>(asset("lnhost/vendor/noble-ciphers.min.js"))
         q.evaluate<Any?>(asset("lnhost/headless.js"))
         q.evaluate<Any?>(asset("lnhost/request-bridge.js"))
+        q.evaluate<Any?>(IReaderFetchPolyfill)
         quickJs = q
         return q
     }
@@ -155,6 +165,202 @@ class NovelPluginHost(
 
     suspend fun chapter(pluginId: String, path: String): String =
         call(pluginId, "parseChapter", listOf(JsonPrimitive(path))) { raw -> raw.jsonPrimitive.contentOrNull.orEmpty() }
+
+    /** Loads the official IReader JavaScript source bundle once per bundle URL. */
+    suspend fun loadIReaderBundle(bundleUrl: String, code: String): List<String> = withTimeout(60_000L) {
+        mutex.withLock {
+            val q = engine()
+            if (loadedIReaderBundles.add(bundleUrl)) {
+                try {
+                    q.evaluate<Any?>(code)
+                    q.evaluate<Any?>(IReaderRegistryBridge)
+                } catch (failure: Exception) {
+                    loadedIReaderBundles.remove(bundleUrl)
+                    throw failure
+                }
+            }
+            val ids = q.evaluate<String>(
+                "JSON.stringify(globalThis.__mslIReaderSourceIds ? globalThis.__mslIReaderSourceIds() : [])",
+            )
+            JSON.decodeFromString<List<String>>(ids)
+        }
+    }
+
+    suspend fun iReaderSourceInfo(sourceKey: String): JsonObject = iReaderCall(
+        sourceKey,
+        "__info",
+        emptyList(),
+    ).jsonObject
+
+    suspend fun iReaderList(sourceKey: String, page: Int, query: String? = null): List<NovelItem> {
+        val pageNumber = page.coerceAtLeast(1)
+        val raw = if (query.isNullOrBlank()) {
+            iReaderCallRaw(sourceKey, "getMangaList", "[[],$pageNumber]")
+        } else {
+            val filterCandidates = listOf(
+                "[{\"type\":\"search\",\"name\":\"Search\",\"value\":${jsString(query)}}]",
+                "[{\"name\":\"Search\",\"state\":${jsString(query)},\"value\":${jsString(query)}}]",
+                "[{\"type\":\"Text\",\"name\":\"Search\",\"state\":${jsString(query)}}]",
+            )
+            var candidate: JsonElement = JsonArray(emptyList())
+            for (filter in filterCandidates) {
+                candidate = runCatching {
+                    iReaderCallRaw(sourceKey, "getMangaList", "[$filter,$pageNumber]")
+                }.getOrDefault(JsonArray(emptyList()))
+                val hasResults = when (candidate) {
+                    is JsonArray -> candidate.isNotEmpty()
+                    is JsonObject -> {
+                        val resultObject = candidate as JsonObject
+                        listOf("mangas", "items", "results", "data", "list")
+                            .any { (resultObject[it] as? JsonArray)?.isNotEmpty() == true }
+                    }
+                    else -> false
+                }
+                if (hasResults) break
+            }
+            candidate
+        }
+        return decodeIReaderItems(raw, sourceKey)
+    }
+
+    suspend fun iReaderLatest(sourceKey: String, page: Int): List<NovelItem> {
+        val raw = iReaderCallRaw(sourceKey, "__latest", "[${page.coerceAtLeast(1)}]")
+        return decodeIReaderItems(raw, sourceKey)
+    }
+
+    private fun decodeIReaderItems(raw: JsonElement, sourceKey: String): List<NovelItem> {
+        val items = when (raw) {
+            is JsonArray -> raw
+            is JsonObject -> sequenceOf("mangas", "items", "results", "data", "list")
+                .mapNotNull { raw[it] as? JsonArray }.firstOrNull() ?: JsonArray(emptyList())
+            else -> JsonArray(emptyList())
+        }
+        return items.mapNotNull { element ->
+            val obj = element as? JsonObject ?: return@mapNotNull null
+            val name = obj.stringAny("title", "name", "mangaName", "bookName") ?: return@mapNotNull null
+            val path = obj.stringAny("key", "url", "path", "link", "id") ?: return@mapNotNull null
+            NovelItem(
+                name = name,
+                path = path,
+                cover = obj.stringAny("cover", "coverUrl", "thumbnail", "thumbnailUrl", "image", "imageUrl"),
+                sourceId = sourceKey,
+            )
+        }
+    }
+
+    suspend fun iReaderDetails(sourceKey: String, path: String): NovelDetails {
+        val seed = buildJsonObject {
+            put("key", path)
+            put("url", path)
+            put("title", path.substringAfterLast('/').ifBlank { path })
+        }
+        val raw = iReaderCallRaw(sourceKey, "getMangaDetails", "[${seed}]")
+        val obj = raw as? JsonObject ?: error("أعاد مصدر IReader تفاصيل غير صالحة")
+        val manga = JSON.encodeToString(JsonElement.serializer(), obj)
+        val chaptersRaw = iReaderCallRaw(sourceKey, "getChapterList", "[$manga]")
+        val chaptersArray = when (chaptersRaw) {
+            is JsonArray -> chaptersRaw
+            is JsonObject -> chaptersRaw["chapters"] as? JsonArray ?: JsonArray(emptyList())
+            else -> JsonArray(emptyList())
+        }
+        val chapters = chaptersArray.mapNotNull { item ->
+            val chapter = item as? JsonObject ?: return@mapNotNull null
+            val name = chapter.stringAny("name", "title", "chapterName") ?: return@mapNotNull null
+            val key = chapter.stringAny("key", "url", "path", "link", "id") ?: return@mapNotNull null
+            NovelChapter(
+                name = name,
+                path = key,
+                chapterNumber = chapter.doubleAny("number", "chapterNumber", "index"),
+                releaseTime = chapter.stringAny("date", "releaseTime", "uploadDate"),
+            )
+        }
+        return NovelDetails(
+            path = obj.stringAny("key", "url", "path") ?: path,
+            name = obj.stringAny("title", "name", "mangaName"),
+            cover = obj.stringAny("cover", "coverUrl", "thumbnail", "image", "imageUrl"),
+            genres = obj.stringListAny("genres", "genre", "tags"),
+            summary = obj.stringAny("description", "summary", "synopsis"),
+            author = obj.stringAny("author", "authors"),
+            artist = obj.stringAny("artist", "illustrator"),
+            status = obj.stringAny("status", "publicationStatus"),
+            chapters = chapters,
+        )
+    }
+
+    suspend fun iReaderChapter(sourceKey: String, path: String): String {
+        val chapter = buildJsonObject {
+            put("key", path)
+            put("url", path)
+            put("name", path.substringAfterLast('/').ifBlank { path })
+        }
+        val raw = iReaderCallRaw(sourceKey, "getPageList", "[$chapter]")
+        val directContent = when (raw) {
+            is JsonPrimitive -> raw.content.takeIf { it.isNotBlank() }
+            is JsonObject -> raw.stringAny("content", "text", "html", "body", "textContent")
+            else -> null
+        }
+        if (!directContent.isNullOrBlank()) return directContent
+        val pages = when (raw) {
+            is JsonArray -> raw
+            is JsonObject -> raw["pages"] as? JsonArray ?: raw["content"] as? JsonArray ?: JsonArray(emptyList())
+            else -> JsonArray(emptyList())
+        }
+        val inlineText = pages.mapNotNull { page ->
+            when (page) {
+                is JsonPrimitive -> page.content.takeIf { it.isNotBlank() }
+                is JsonObject -> page.stringAny("content", "text", "html", "body", "textContent")
+                else -> null
+            }
+        }
+        if (inlineText.isNotEmpty()) return inlineText.joinToString("\n\n")
+        val urls = pages.mapNotNull { (it as? JsonObject)?.stringAny("url", "src", "link") }
+        if (urls.isNotEmpty()) {
+            return withContext(Dispatchers.IO) {
+                urls.joinToString("\n") { url ->
+                    val request = Request.Builder().url(url).get().build()
+                    client.newCall(request).execute().use { response ->
+                        if (!response.isSuccessful) error("تعذر تحميل صفحة من الفصل: HTTP ${response.code}")
+                        org.jsoup.Jsoup.parse(response.body.string()).body().html()
+                    }
+                }
+            }
+        }
+        error("لم يُرجع مصدر IReader محتوى نصيًا لهذا الفصل")
+    }
+
+    private suspend fun iReaderCall(sourceKey: String, method: String, args: List<JsonElement>): JsonElement {
+        val argsJson = JSON.encodeToString(ListSerializer(JsonElement.serializer()), args)
+        return iReaderCallRaw(sourceKey, method, argsJson)
+    }
+
+    private suspend fun iReaderCallRaw(sourceKey: String, method: String, argsJson: String): JsonElement =
+        withTimeout(180_000L) {
+            mutex.withLock {
+                val q = engine()
+                val requestId = UUID.randomUUID().toString()
+                try {
+                    q.evaluate<Any?>(
+                        "globalThis.__mslIReaderBegin(${jsString(requestId)},${jsString(sourceKey)},${jsString(method)},${jsString(argsJson)});",
+                    )
+                    var completed: JsonElement? = null
+                    for (attempt in 0 until 1800) {
+                        val state = q.evaluate<String>("globalThis.__mslIReaderState(${jsString(requestId)})")
+                        if (state != "__pending__") {
+                            val result = JSON.decodeFromString<NovelCallResult>(state)
+                            if (!result.ok) error(result.error ?: "IReader $method failed")
+                            completed = result.value ?: JsonNull
+                            break
+                        }
+                        delay(100)
+                    }
+                    completed ?: error("انتهت مهلة تنفيذ إضافة IReader")
+                } finally {
+                    withContext(NonCancellable) {
+                        runCatching { q.evaluate<Any?>("globalThis.__mslIReaderForget(${jsString(requestId)});") }
+                    }
+                }
+            }
+        }
 
     private suspend fun <T> call(
         pluginId: String,
@@ -361,6 +567,7 @@ class NovelPluginHost(
     fun close() {
         quickJs?.close()
         quickJs = null
+        loadedIReaderBundles.clear()
         engineExecutor.shutdownNow()
     }
 
@@ -370,6 +577,65 @@ class NovelPluginHost(
             isLenient = true
             encodeDefaults = true
         }
+
+        private val IReaderFetchPolyfill = """
+            (function(g){
+              if(!g.atob)g.atob=function(input){var chars="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=";var str=String(input).replace(/[^A-Za-z0-9+\/=]/g,"");var out="",i=0;while(i<str.length){var e1=chars.indexOf(str.charAt(i++)),e2=chars.indexOf(str.charAt(i++)),e3=chars.indexOf(str.charAt(i++)),e4=chars.indexOf(str.charAt(i++));var c1=(e1<<2)|(e2>>4),c2=((e2&15)<<4)|(e3>>2),c3=((e3&3)<<6)|e4;out+=String.fromCharCode(c1);if(e3!==64&&e3!==-1)out+=String.fromCharCode(c2);if(e4!==64&&e4!==-1)out+=String.fromCharCode(c3);}return out;};
+              function b64bytes(s){var raw=g.atob(s||"");var a=new Uint8Array(raw.length);for(var i=0;i<raw.length;i++)a[i]=raw.charCodeAt(i);return a;}
+              function bytesText(a){var s="";for(var i=0;i<a.length;i+=0x8000)s+=String.fromCharCode.apply(null,a.subarray(i,Math.min(i+0x8000,a.length)));try{return decodeURIComponent(escape(s));}catch(e){return s;}}
+              if(!g.TextEncoder)g.TextEncoder=function(){this.encode=function(s){var x=unescape(encodeURIComponent(String(s)));var a=new Uint8Array(x.length);for(var i=0;i<x.length;i++)a[i]=x.charCodeAt(i);return a;};};
+              if(!g.TextDecoder)g.TextDecoder=function(){this.decode=function(a){return bytesText(a instanceof Uint8Array?a:new Uint8Array(a||[]));};};
+              if(!g.Headers)g.Headers=function(init){this._h={};var self=this;if(init){if(init.forEach)init.forEach(function(v,k){self.set(k,v);});else Object.keys(init).forEach(function(k){self.set(k,init[k]);});}};
+              if(g.Headers&&!g.Headers.prototype.get)g.Headers.prototype.get=function(k){return this._h[String(k).toLowerCase()]||null;};
+              if(g.Headers&&!g.Headers.prototype.set)g.Headers.prototype.set=function(k,v){this._h[String(k).toLowerCase()]=String(v);};
+              if(g.Headers&&!g.Headers.prototype.append)g.Headers.prototype.append=function(k,v){this.set(k,v);};
+              if(g.Headers&&!g.Headers.prototype.forEach)g.Headers.prototype.forEach=function(fn){var self=this;Object.keys(this._h).forEach(function(k){fn(self._h[k],k);});};
+              if(!g.AbortController)g.AbortController=function(){this.signal={aborted:false,addEventListener:function(){},removeEventListener:function(){}};this.abort=function(){this.signal.aborted=true;};};
+              if(!g.queueMicrotask)g.queueMicrotask=function(fn){Promise.resolve().then(fn);};
+              var cancelledTimers={};
+              if(!g.setTimeout)g.setTimeout=function(fn,ms){var id=Math.floor(Math.random()*2147483647);cancelledTimers[id]=false;g.__lnDelay(Math.max(0,Number(ms)||0)).then(function(){if(!cancelledTimers[id])fn();delete cancelledTimers[id];});return id;};
+              if(!g.clearTimeout)g.clearTimeout=function(id){cancelledTimers[id]=true;};
+              if(!g.URLSearchParams)g.URLSearchParams=function(value){this._pairs=[];var self=this;if(typeof value==="string")String(value).replace(/^\?/ ,"").split("&").forEach(function(p){if(!p)return;var a=p.split("=");self.append(decodeURIComponent(a[0]||""),decodeURIComponent(a.slice(1).join("=")||""));});this.append=function(k,v){this._pairs.push([String(k),String(v)]);};this.get=function(k){var p=this._pairs.find(function(x){return x[0]===String(k);});return p?p[1]:null;};this.set=function(k,v){this.delete(k);this.append(k,v);};this.delete=function(k){this._pairs=this._pairs.filter(function(x){return x[0]!==String(k);});};this.toString=function(){return this._pairs.map(function(x){return encodeURIComponent(x[0])+"="+encodeURIComponent(x[1]);}).join("&");};};
+              if(!g.URL)g.URL=function(value,base){var v=String(value);if(base&&!/^[a-z][a-z0-9+.-]*:\/\//i.test(v)){var b=String(base).replace(/[#?].*$/,"");v=v.charAt(0)==="/"?b.match(/^[a-z][a-z0-9+.-]*:\/\/[^/]+/i)[0]+v:b.substring(0,b.lastIndexOf("/")+1)+v;}var m=v.match(/^([a-z][a-z0-9+.-]*:)\/\/([^/?#]+)([^?#]*)(\?[^#]*)?(#.*)?$/i);if(!m)throw new Error("Invalid URL: "+v);this.href=v;this.protocol=m[1];this.host=m[2];this.hostname=m[2].split(":")[0];this.port=m[2].split(":")[1]||"";this.pathname=m[3]||"/";this.search=m[4]||"";this.hash=m[5]||"";this.origin=this.protocol+"//"+this.host;this.toString=function(){return this.href;};};
+              if(!g.Request)g.Request=function(input,init){init=init||{};this.url=typeof input==="string"?input:input.url;this.method=init.method||(input&&input.method)||"GET";this.headers=init.headers||(input&&input.headers)||{};this.body=init.body||(input&&input.body)||null;this.signal=init.signal||(input&&input.signal)||null;};
+              g.fetch=async function(input,init){
+                init=init||{};var request=input&&typeof input==="object"?input:null;var url=typeof input==="string"?input:(request&&request.url)||String(input);
+                var headers={};var h=init.headers||(request&&request.headers);if(h&&h.forEach)h.forEach(function(v,k){headers[k]=v;});else if(h)Object.keys(h).forEach(function(k){headers[k]=h[k];});
+                var body=init.body!==undefined?init.body:(request&&request.body);if(body&&typeof body!=="string"){if(body instanceof Uint8Array)body=bytesText(body);else body=String(body);}
+                var opts={method:init.method||(request&&request.method)||"GET",headers:headers,body:body||null,binary:true};
+                var result=JSON.parse(await g.__ireaderFetch(url,JSON.stringify(opts)));
+                if(result.error||result.status===0)throw new Error(result.statusText||result.error||"Network request failed");
+                var bytes=b64bytes(result.bodyBase64);var response={ok:result.status>=200&&result.status<300,status:result.status,statusText:result.statusText||"",url:result.url||url,headers:new g.Headers(result.headers||{}),redirected:false,type:"basic"};
+                response.arrayBuffer=async function(){return bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength);};
+                response.text=async function(){return bytesText(bytes);};
+                response.json=async function(){return JSON.parse(bytesText(bytes));};
+                response.clone=function(){return response;};
+                return response;
+              };
+            })(globalThis);
+        """.trimIndent()
+
+        private val IReaderRegistryBridge = """
+            (function(g){
+              var pending=new Map();
+              function registry(){return (g.IReaderSources&&g.IReaderSources.SourceRegistry)||g.SourceRegistry||null;}
+              function resolve(key){var r=registry();if(!r)throw new Error("IReaderSources.SourceRegistry غير متاح بعد تحميل الحزمة");
+                var s=r.getSource(String(key));if(s)return s;
+                var all=r.getAllSources?r.getAllSources():[];
+                for(var i=0;i<all.length;i++){var x=all[i];var pkg=String(x.pkg||"").split(".");if(String(x.id)===String(key)||String(x.name)===String(key)||String(x.pkg)===String(key)||pkg[1]===String(key))return x;}
+                throw new Error("لم يتم العثور على مصدر IReader: "+key);
+              }
+              g.__mslIReaderSourceIds=function(){var r=registry();return r&&r.getSourceIds?r.getSourceIds().map(String):[];};
+              g.__mslIReaderBegin=function(id,key,method,argsJson){var p={state:"__pending__"};pending.set(id,p);
+                Promise.resolve().then(function(){var s=resolve(key);if(method==="__info")return {id:String(s.id),name:s.name,lang:s.lang,baseUrl:s.baseUrl};
+                  var args=JSON.parse(argsJson||"[]");if(method==="__latest"){var latest=s.getLatestUpdates||s.getLatestMangaList;if(typeof latest!=="function")throw new Error("هذا المصدر لا يوفّر واجهة أحدث الروايات في IReader");return latest.apply(s,args);}
+                  if(typeof s[method]!=="function")throw new Error("الميزة "+method+" غير متاحة في هذا المصدر");return s[method].apply(s,args);
+                }).then(function(value){if(pending.get(id)===p)p.state=JSON.stringify({ok:true,value:value===undefined?null:value});},function(e){if(pending.get(id)===p)p.state=JSON.stringify({ok:false,error:String((e&&e.message)||e)});});
+              };
+              g.__mslIReaderState=function(id){var p=pending.get(id);return p?p.state:"__missing__";};
+              g.__mslIReaderForget=function(id){pending.delete(id);};
+            })(globalThis);
+        """.trimIndent()
     }
 }
 
@@ -389,3 +655,25 @@ data class NovelFetchOptions(
     val multipart: List<List<String>>? = null,
     val binary: Boolean? = null,
 )
+
+
+private fun JsonObject.stringAny(vararg keys: String): String? = keys.firstNotNullOfOrNull { key ->
+    this[key]?.let { value ->
+        when (value) {
+            is JsonPrimitive -> value.contentOrNull?.takeIf { it.isNotBlank() && it != "null" }
+            else -> null
+        }
+    }
+}
+
+private fun JsonObject.doubleAny(vararg keys: String): Double? = keys.firstNotNullOfOrNull { key ->
+    this[key]?.let { runCatching { it.jsonPrimitive.content.toDoubleOrNull() }.getOrNull() }
+}
+
+private fun JsonObject.stringListAny(vararg keys: String): String? = keys.firstNotNullOfOrNull { key ->
+    when (val value = this[key]) {
+        is JsonArray -> value.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.joinToString(", ").takeIf { it.isNotBlank() }
+        is JsonPrimitive -> value.contentOrNull?.takeIf { it.isNotBlank() }
+        else -> null
+    }
+}

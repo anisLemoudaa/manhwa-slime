@@ -212,8 +212,8 @@ private fun NovelSourcesManagementBody(onBack: () -> Unit, switcher: @Composable
     }
     var pendingRemoval by remember { mutableStateOf<NovelSourceRuntime?>(null) }
 
-    fun refreshInstalled() {
-        installedSources = manager.installed()
+    suspend fun refreshInstalled() {
+        installedSources = manager.refreshInstalledSources()
     }
 
     fun loadCatalog() {
@@ -238,8 +238,8 @@ private fun NovelSourcesManagementBody(onBack: () -> Unit, switcher: @Composable
 
     var filter by rememberSaveable { mutableStateOf("") }
     val visibleSources = installedSources.filter { filter.isBlank() || it.name.contains(filter.trim(), ignoreCase = true) }
-    val builtInSources = visibleSources.filter { it.installed.pluginUrl.startsWith("builtin://") }
-    val addedSources = visibleSources.filterNot { it.installed.pluginUrl.startsWith("builtin://") }
+    val builtInSources = visibleSources.filter { it.isBuiltin }
+    val addedSources = visibleSources.filterNot { it.isBuiltin }
 
     Column(modifier = Modifier.fillMaxSize().background(MslDesignTokens.background)) {
         SourceManagementHeader(onBack = onBack, subtitle = "${installedSources.size} مصدر روايات مثبت")
@@ -361,7 +361,7 @@ private fun NovelSourcesManagementBody(onBack: () -> Unit, switcher: @Composable
             },
             onRemoveSource = { sourceId ->
                 val source = installedSources.firstOrNull { it.id == sourceId }
-                if (source?.installed?.pluginUrl?.startsWith("builtin://") == true) {
+                if (source?.isBuiltin == true) {
                     error = "هذا مصدر مدمج في التطبيق ولا يمكن إزالته."
                 } else {
                     scope.launch {
@@ -450,7 +450,7 @@ private fun NovelSourcesManagementBody(onBack: () -> Unit, switcher: @Composable
     }
 
     pendingRemoval?.let { source ->
-        val isBuiltIn = source.installed.pluginUrl.startsWith("builtin://")
+        val isBuiltIn = source.isBuiltin
         AlertDialog(
             onDismissRequest = { pendingRemoval = null },
             title = { Text("إزالة مصدر الروايات؟") },
@@ -492,7 +492,7 @@ private fun NovelInstalledSourceCard(
     source: NovelSourceRuntime,
     onRemove: () -> Unit,
 ) {
-    val builtIn = source.installed.pluginUrl.startsWith("builtin://")
+    val builtIn = source.isBuiltin
     Surface(
         color = MslDesignTokens.surface,
         shape = RoundedCornerShape(18.dp),
@@ -529,7 +529,7 @@ private fun NovelInstalledSourceCard(
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     source.lang?.takeIf { it.isNotBlank() }?.let { SourceChip(it.uppercase()) }
-                    source.installed.metadata.version?.takeIf { it.isNotBlank() }?.let { SourceChip("v$it") }
+                    source.version?.takeIf { it.isNotBlank() }?.let { SourceChip("v$it") }
                     if (source.site.isNotBlank()) {
                         Text(
                             source.site.removePrefix("https://").removePrefix("http://").trimEnd('/'),
