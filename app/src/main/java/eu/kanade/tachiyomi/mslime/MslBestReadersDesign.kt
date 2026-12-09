@@ -711,7 +711,13 @@ private fun MslMyReaderRank(me: MslBestReaders.Me) {
 @Composable
 private fun readerFrameId(userId: String?): String? {
     val directoryVersion by MslChatDirectory.version.collectAsState()
-    return remember(userId, directoryVersion) { MslChatDirectory.user(userId)?.frame }
+    val brief = remember(userId, directoryVersion) { MslChatDirectory.user(userId) }
+    return bestReaderEquippedFrameId(userId, brief)
+}
+
+internal fun bestReaderEquippedFrameId(userId: String?, brief: ChatBrief?): String? {
+    if (userId.isNullOrBlank() || brief?.userId != userId) return null
+    return brief.frame?.takeIf(String::isNotBlank)
 }
 
 @Composable
