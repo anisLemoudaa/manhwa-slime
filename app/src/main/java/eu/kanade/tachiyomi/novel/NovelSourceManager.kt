@@ -42,7 +42,7 @@ private data class BundledNovelSource(
     val assetPath: String,
 )
 
-class NovelSourceManager(
+class NovelSourceManager internal constructor(
     context: Context,
     private val store: NovelPluginStore = NovelPluginStore(context.applicationContext),
     private val network: NetworkHelper = Injekt.get(),
@@ -962,9 +962,6 @@ class NovelSourceManager(
         )
     }
 
-
-internal const val IREADER_RUNTIME_TYPE = "ireader-js"
-
 @Serializable
 private data class IReaderNativeRepositorySource(
     val pkg: String = "",
@@ -1038,3 +1035,5 @@ private data class ShosetsuLuaHeader(
     val dependencies: List<String> get() = dep
 }
 }
+
+internal const val IREADER_RUNTIME_TYPE = "ireader-js"
