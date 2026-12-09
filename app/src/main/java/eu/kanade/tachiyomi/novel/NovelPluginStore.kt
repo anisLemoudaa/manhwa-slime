@@ -30,8 +30,49 @@ class NovelPluginStore(context: Context) {
         return f
     }
 
+    fun saveIReaderBundle(url: String, js: String): File {
+        val f = File(dir, "${sha256(url)}.ireader.js")
+        f.writeText(js)
+        return f
+    }
+
+    fun apkFile(url: String): File = File(dir, "${sha256(url)}.apk")
+
+    fun apkFile(item: NovelInstalledPlugin): File = File(dir, item.apkFile)
+
+    fun saveIReaderApk(url: String, bytes: ByteArray): File {
+        val file = apkFile(url)
+        file.outputStream().use { output -> output.write(bytes) }
+        return file
+    }
+
+    fun saveLuaPlugin(url: String, lua: String): File {
+        val f = File(dir, "${sha256(url)}.lua")
+        f.writeText(lua)
+        return f
+    }
+
+    fun luaLibraryDirectory(pluginUrl: String): File =
+        File(dir, "lua-libs/${sha256(pluginUrl)}").apply { mkdirs() }
+
+    fun saveLuaLibrary(pluginUrl: String, name: String, code: String): File {
+        require(name.matches(Regex("[A-Za-z0-9_.-]{1,80}"))) { "اسم مكتبة Lua غير صالح" }
+        val file = File(luaLibraryDirectory(pluginUrl), "$name.lua")
+        file.writeText(code)
+        return file
+    }
+
+    fun luaLibrary(pluginUrl: String, name: String): File? {
+        if (!name.matches(Regex("[A-Za-z0-9_.-]{1,80}"))) return null
+        return File(luaLibraryDirectory(pluginUrl), "$name.lua").takeIf { it.isFile }
+    }
+
     fun deletePlugin(url: String) {
         pluginFile(url).delete()
+        File(dir, "${sha256(url)}.ireader.js").delete()
+        File(dir, "${sha256(url)}.lua").delete()
+        File(dir, "${sha256(url)}.apk").delete()
+        File(dir, "lua-libs/${sha256(url)}").deleteRecursively()
     }
 
     private inline fun <reified T> read(file: File, fallback: T): T {

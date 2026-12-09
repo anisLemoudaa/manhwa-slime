@@ -332,6 +332,12 @@ dependencies {
     // Data serialization (JSON, protobuf, xml)
     implementation(libs.bundles.serialization)
 
+    // Shosetsu-compatible Lua extension runtime
+    implementation(libs.luaj)
+
+    // IReader native APK source API (shared contract used by official IReader extensions).
+    implementation("io.github.ireaderorg:source-api:1.5.3")
+
     // HTML parser
     implementation(libs.jsoup)
     implementation(libs.lottie.compose)

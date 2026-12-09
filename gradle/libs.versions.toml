@@ -181,6 +181,7 @@ okhttp-zstd = { module = "com.squareup.okhttp3:okhttp-zstd", version.ref = "okht
 okio = { module = "com.squareup.okio:okio", version.ref = "okio" }
 photoView = { module = "com.github.chrisbanes:PhotoView", version.ref = "photoView" }
 quickJs = { module = "com.github.zhanghai.quickjs-java:quickjs-android", version.ref = "quickJs" }
+luaj = { module = "org.luaj:luaj-jse", version = "3.0.1" }
 reorderable = { module = "sh.calvin.reorderable:reorderable", version.ref = "reorderable" }
 novelQuickjs = { module = "io.github.dokar3:quickjs-kt", version = "1.0.5" }
 rxJava = { module = "io.reactivex:rxjava", version.ref = "rxJava" }

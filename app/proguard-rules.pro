@@ -91,3 +91,21 @@
     public <init>();
     public void destroy();
 }
+
+# Shosetsu Lua extensions call Jsoup DOM methods through LuaJ's Java userdata bridge.
+# Keep method names and LuaJ runtime metadata stable in minified release builds.
+-keep class org.luaj.** { *; }
+-keep class org.jsoup.** { *; }
+-keepclassmembers class org.jsoup.** { public *; }
+
+# IReader native APK extensions are loaded with DexClassLoader. Their bytecode calls
+# the public source API by its original JVM names, so retain API members in release builds.
+-keep class ireader.core.source.** { *; }
+-keep interface ireader.core.source.** { *; }
+-keep class ireader.core.source.model.** { *; }
+-keep class ireader.core.http.** { *; }
+-keep interface ireader.core.http.** { *; }
+-keep class ireader.core.prefs.** { *; }
+-keep interface ireader.core.prefs.** { *; }
+-keep class com.fleeksoft.ksoup.** { *; }
+-keep class io.ktor.** { *; }

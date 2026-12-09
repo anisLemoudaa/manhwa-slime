@@ -3,10 +3,12 @@ package eu.kanade.tachiyomi.source
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.source.model.MangasPage
 import eu.kanade.tachiyomi.source.model.Page
+import eu.kanade.tachiyomi.source.model.RefreshContext
 import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.model.SMangaUpdate
 import rx.Observable
+import tachiyomi.core.common.util.lang.awaitSingle
 
 /**
  * A basic interface for creating a source. It could be an online source, a local source, etc...
@@ -27,9 +29,24 @@ interface Source {
         get() = ""
 
     /**
+     * Whether this source provides novel (text-based) content instead of manga pages.
+     * Kept as a default property for binary compatibility with existing source extensions.
+     */
+    val isNovelSource: Boolean
+        get() = false
+
+    /**
+     * Fetches the text content for a novel page. Novel extensions normally return HTML here.
+     */
+    suspend fun fetchPageText(page: Page): String =
+        throw UnsupportedOperationException("Not a novel source")
+
+    /**
      * Whether the source has support for latest updates.
+     * Defaults to false for binary compatibility with older novel extensions.
      */
     val supportsLatest: Boolean
+        get() = false
 
     /**
      * Returns the list of filters for the source.
@@ -84,6 +101,26 @@ interface Source {
         fetchDetails: Boolean,
         fetchChapters: Boolean,
     ): SMangaUpdate
+
+    /**
+     * Compatibility entry point used by novel extensions compiled against extensions-lib 1.4–1.6.
+     */
+    @Deprecated("Use the combined suspend API instead", ReplaceWith("getMangaUpdate"))
+    @Suppress("DEPRECATION")
+    suspend fun getMangaDetails(manga: SManga): SManga = fetchMangaDetails(manga).awaitSingle()
+
+    /** Compatibility entry point for extensions which expose their chapter fetcher separately. */
+    @Deprecated("Use the combined suspend API instead", ReplaceWith("getMangaUpdate"))
+    @Suppress("DEPRECATION")
+    suspend fun getChapterList(manga: SManga): List<SChapter> = fetchChapterList(manga).awaitSingle()
+
+    /**
+     * Tsundoku compatibility overload. The context is read-only and preserves the chapter state
+     * expected by already-published NovelSourcery extensions.
+     */
+    @Deprecated("Use getMangaUpdate with the existing chapters parameter", ReplaceWith("getMangaUpdate"))
+    @Suppress("DEPRECATION")
+    suspend fun getChapterList(manga: SManga, context: RefreshContext): List<SChapter> = getChapterList(manga)
 
     /**
      * Get the list of pages a chapter has. Pages should be returned

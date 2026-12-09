@@ -27,7 +27,7 @@ private val supportedTypes = setOf("Picker", "Checkbox", "XCheckbox")
  * Nothing is invented: a source without genre/tag filters simply has no categories.
  */
 internal fun novelCategoriesOf(source: NovelSourceRuntime): List<NovelCategory> {
-    val filters = source.installed.metadata.filters ?: return emptyList()
+    val filters = source.filters ?: return emptyList()
     val out = mutableListOf<NovelCategory>()
     for ((key, element) in filters) {
         val schema = element as? JsonObject ?: continue
@@ -52,7 +52,7 @@ internal fun novelCategoriesOf(source: NovelSourceRuntime): List<NovelCategory> 
  * (plugins read them unconditionally) and only the chosen category is set.
  */
 internal fun novelFilterPayload(source: NovelSourceRuntime, category: NovelCategory): JsonObject? {
-    val schema = source.installed.metadata.filters ?: return null
+    val schema = source.filters ?: return null
     return buildJsonObject {
         for ((key, element) in schema) {
             val obj = element as? JsonObject ?: continue

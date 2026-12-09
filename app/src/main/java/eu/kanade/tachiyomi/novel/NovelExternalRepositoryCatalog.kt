@@ -11,19 +11,29 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 
 /**
  * A repository that uses a different extension/runtime format from the LNReader JavaScript
@@ -47,7 +57,7 @@ internal object NovelExternalRepositoryCatalog {
             name = "Shosetsu Extensions",
             url = "https://gitlab.com/shosetsuorg/extensions/-/raw/dev/",
             formatLabel = "Shosetsu · LuaScript",
-            compatibilityNote = "يستخدم إضافات Lua وواجهة Shosetsu؛ لا يمكن تشغيلها بمحرك LNReader الحالي.",
+            compatibilityNote = "مدعوم الآن عبر محرك Lua متوافق مع واجهة Shosetsu الأساسية؛ قد لا تعمل الإضافات التي تعتمد واجهات متقدمة غير مدمجة بعد.",
             indexUrl = "https://gitlab.com/shosetsuorg/extensions/-/raw/dev/index.json",
         ),
         ExternalNovelRepository(
@@ -63,8 +73,9 @@ internal object NovelExternalRepositoryCatalog {
             // IReader documents this canonical URL. The user's original URL included
             // `refs/heads/` in the branch position, so it is kept as an input alias below.
             url = "https://raw.githubusercontent.com/IReaderorg/IReader-extensions/repov2/index.min.json",
-            formatLabel = "IReader · Native extensions",
-            compatibilityNote = "فهرس إضافات IReader الأصلية؛ يحتاج محمّل IReader ولا يمكن تمريره إلى مثبت LNReader الحالي.",
+            formatLabel = "IReader · APK native + JavaScript bundle",
+            compatibilityNote = "يدعم الفهرس الأصلي APK ومحرك IReader JavaScript. إضافات APK تنفذ داخل عملية التطبيق؛ ثبّت إضافات المستودع الرسمي أو مصادر موثوقة فقط.",
+            indexUrl = "https://raw.githubusercontent.com/IReaderorg/IReader-extensions/repov2/index.min.json",
             aliases = setOf(
                 "https://raw.githubusercontent.com/IReaderorg/IReader-extensions/refs/heads/repov2/index.min.json",
             ),
@@ -82,10 +93,15 @@ internal object NovelExternalRepositoryCatalog {
     }
 }
 
-/** A visible directory of external repositories; copying a URL does not imply runtime support. */
+/** External repositories whose loaders are intentionally kept separate from LNReader JavaScript. */
 @Composable
-internal fun NovelExternalRepositoriesSection() {
+internal fun NovelExternalRepositoriesSection(onShosetsuRepositoryLoaded: (List<NovelRepositoryEntry>) -> Unit) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val manager = remember(context) { NovelManagerHolder.get(context) }
+    var activating by remember { mutableStateOf(false) }
+    var loadingShosetsu by remember { mutableStateOf(false) }
+    var activationMessage by remember { mutableStateOf<String?>(null) }
 
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
         Text(
@@ -94,7 +110,7 @@ internal fun NovelExternalRepositoriesSection() {
             fontWeight = FontWeight.SemiBold,
         )
         Text(
-            "هذه المستودعات مدرجة للرجوع إلى روابطها. صيغها مختلفة عن LNReader ولا يمكن تثبيت إضافاتها قبل إضافة محركاتها الخاصة.",
+            "يدعم التطبيق LNReader وShosetsu Lua وIReader JavaScript وإضافات IReader الأصلية بصيغة APK.",
             color = NovelColors.textMuted,
             style = MaterialTheme.typography.labelSmall,
         )
@@ -139,6 +155,13 @@ internal fun NovelExternalRepositoriesSection() {
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                            Text(
+                                repository.compatibilityNote,
+                                color = NovelColors.textMuted,
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                             if (repository.indexUrl != null) {
                                 Text(
                                     "الفهرس: ${repository.indexUrl}",
@@ -149,14 +172,132 @@ internal fun NovelExternalRepositoriesSection() {
                                 )
                             }
                         }
-                        TextButton(
-                            onClick = { copyExternalRepositoryUrl(context, repository.name, repository.url) },
-                        ) {
-                            Text("نسخ")
+                        if (repository.id == "shosetsu") {
+                            Button(
+                                enabled = !loadingShosetsu,
+                                onClick = {
+                                    scope.launch {
+                                        loadingShosetsu = true
+                                        activationMessage = null
+                                        try {
+                                            val result = runCatching {
+                                                manager.loadRepository(repository.url)
+                                            }
+                                            result.onSuccess(onShosetsuRepositoryLoaded)
+                                            activationMessage = result.fold(
+                                                onSuccess = { "تم تحميل ${it.size} إضافة Lua. يمكنك تثبيت أي إضافة من القائمة أدناه." },
+                                                onFailure = { "تعذّر تحميل فهرس Shosetsu: ${it.message ?: "خطأ غير معروف"}" },
+                                            )
+                                        } finally {
+                                            loadingShosetsu = false
+                                        }
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = NovelColors.accent,
+                                    contentColor = androidx.compose.ui.graphics.Color.White,
+                                ),
+                            ) {
+                                if (loadingShosetsu) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(16.dp),
+                                        color = androidx.compose.ui.graphics.Color.White,
+                                        strokeWidth = 2.dp,
+                                    )
+                                } else {
+                                    Text("تحميل الإضافات")
+                                }
+                            }
+                        } else if (repository.id == "novelsourcery") {
+                            Button(
+                                enabled = !activating,
+                                onClick = {
+                                    scope.launch {
+                                        activating = true
+                                        activationMessage = null
+                                        try {
+                                            val result = runCatching { manager.activateNovelSourceryRepository() }
+                                                .fold(
+                                                    onSuccess = { it },
+                                                    onFailure = { Result.failure(it) },
+                                                )
+                                            activationMessage = result.fold(
+                                                onSuccess = {
+                                                    "فهرس NovelSourcery مضاف إلى مدير الامتدادات. ثبّت إضافاته من صفحة الامتدادات بعد مراجعة التوقيع والثقة."
+                                                },
+                                                onFailure = { "تعذّر تفعيل الفهرس: ${it.message ?: "خطأ غير معروف"}" },
+                                            )
+                                        } finally {
+                                            activating = false
+                                        }
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = NovelColors.accent,
+                                    contentColor = androidx.compose.ui.graphics.Color.White,
+                                ),
+                            ) {
+                                if (activating) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(16.dp),
+                                        color = androidx.compose.ui.graphics.Color.White,
+                                        strokeWidth = 2.dp,
+                                    )
+                                } else {
+                                    Text("تفعيل الفهرس")
+                                }
+                            }
+                        } else if (repository.id == "ireader") {
+                            Button(
+                                enabled = !loadingShosetsu,
+                                onClick = {
+                                    scope.launch {
+                                        loadingShosetsu = true
+                                        activationMessage = null
+                                        try {
+                                            val result = runCatching {
+                                                manager.loadRepository(repository.url)
+                                            }
+                                            result.onSuccess(onShosetsuRepositoryLoaded)
+                                            activationMessage = result.fold(
+                                                onSuccess = { "تم تحميل ${it.size} مصدرًا من فهارس IReader الأصلية وJavaScript." },
+                                                onFailure = { "تعذّر تحميل فهرس IReader: ${it.message ?: "خطأ غير معروف"}" },
+                                            )
+                                        } finally {
+                                            loadingShosetsu = false
+                                        }
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = NovelColors.accent,
+                                    contentColor = androidx.compose.ui.graphics.Color.White,
+                                ),
+                            ) {
+                                if (loadingShosetsu) CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    color = androidx.compose.ui.graphics.Color.White,
+                                    strokeWidth = 2.dp,
+                                ) else Text("تحميل الإضافات")
+                            }
+                        } else {
+                            TextButton(
+                                onClick = {
+                                    copyExternalRepositoryUrl(context, repository.name, repository.indexUrl ?: repository.url)
+                                },
+                            ) {
+                                Text("نسخ")
+                            }
                         }
                     }
                 }
             }
+        }
+        activationMessage?.let { message ->
+            Text(
+                message,
+                color = if (message.startsWith("فهرس NovelSourcery") || message.startsWith("تم تحميل")) NovelColors.success else NovelColors.danger,
+                style = MaterialTheme.typography.labelSmall,
+            )
         }
     }
 }

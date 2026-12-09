@@ -4,6 +4,8 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.jsonPrimitive
+import eu.kanade.tachiyomi.source.Source
+import eu.kanade.tachiyomi.source.online.HttpSource
 
 @Serializable
 data class NovelRepositoryEntry(
@@ -14,7 +16,13 @@ data class NovelRepositoryEntry(
     val version: String? = null,
     val url: String,
     val iconUrl: String? = null,
+    val runtimeType: String = "lnreader-js",
+    val checksum: String? = null,
+    val sourceKey: String? = null,
+    val nsfw: Boolean = false,
     @kotlinx.serialization.Transient val repositoryUrl: String? = null,
+    @kotlinx.serialization.Transient val libraryChecksums: Map<String, String> = emptyMap(),
+    @kotlinx.serialization.Transient val libraryUrls: Map<String, String> = emptyMap(),
 )
 
 internal fun String?.toNovelLanguageCode(): String? {
@@ -43,6 +51,8 @@ data class NovelPluginInfo(
     val iconUrl: String? = null,
     val filters: JsonObject? = null,
     val pluginSettings: JsonObject? = null,
+    val sourceKey: String? = null,
+    val nsfw: Boolean = false,
 )
 
 @Serializable
@@ -128,15 +138,26 @@ data class NovelInstalledPlugin(
     val metadata: NovelPluginInfo,
     val repositoryUrl: String? = null,
     val jsFile: String,
+    val runtimeType: String = "lnreader-js",
+    val apkFile: String = "",
 )
 
 data class NovelSourceRuntime(
+    /** Persisted extension metadata. Native APK sources use a synthetic, non-executable record. */
     val installed: NovelInstalledPlugin,
+    val nativeSource: Source? = null,
+    val nativePackageName: String? = null,
 ) {
-    val id: String get() = installed.metadata.id
-    val name: String get() = installed.metadata.name
-    val lang: String get() = installed.metadata.lang.orEmpty().ifBlank { "متعدد" }
-    val site: String get() = installed.metadata.site.orEmpty()
+    val isShosetsuLua: Boolean get() = nativeSource == null && installed.runtimeType == "shosetsu-lua"
+    val isIReader: Boolean get() = nativeSource == null && installed.runtimeType == "ireader-js"
+    val isIReaderApk: Boolean get() = nativeSource == null && installed.runtimeType == IREADER_APK_RUNTIME_TYPE
+    val id: String get() = nativeSource?.id?.toString() ?: installed.metadata.id
+    val name: String get() = nativeSource?.name ?: installed.metadata.name
+    val lang: String get() = nativeSource?.lang?.ifBlank { "متعدد" } ?: installed.metadata.lang.orEmpty().ifBlank { "متعدد" }
+    val site: String get() = (nativeSource as? HttpSource)?.getHomeUrl() ?: installed.metadata.site.orEmpty()
     val iconUrl: String? get() = installed.metadata.iconUrl
-    val languageCode: String? get() = installed.metadata.lang.toNovelLanguageCode()
+    val version: String? get() = installed.metadata.version
+    val filters: JsonObject? get() = installed.metadata.filters
+    val isBuiltin: Boolean get() = installed.pluginUrl.startsWith("builtin://")
+    val languageCode: String? get() = lang.toNovelLanguageCode()
 }
