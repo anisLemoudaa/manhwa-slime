@@ -326,7 +326,8 @@ internal class ShosetsuLuaHost(
                 modules[name]?.let { return it }
                 val file = store.luaLibrary(pluginUrl, name)
                     ?: error("مكتبة Shosetsu المطلوبة غير مثبتة: $name")
-                val module = (globals.load(file.readText(), "@lib/$name.lua") as LuaFunction).call()
+                val source = file.openInputStream().bufferedReader().use { it.readText() }
+                val module = (globals.load(source, "@lib/$name.lua") as LuaFunction).call()
                 modules[name] = if (module.isnil()) LuaValue.TRUE else module
                 return modules[name]!!
             }
