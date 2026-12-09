@@ -2,6 +2,8 @@ package eu.kanade.tachiyomi.mslime
 
 import android.content.Context
 import android.graphics.Bitmap
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -13,6 +15,11 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -73,6 +80,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import eu.kanade.tachiyomi.R
 import kotlinx.coroutines.launch
@@ -141,9 +149,17 @@ internal val ChatCategories = listOf("روايات الفانتازيا", "ال�
 
 /** Full-screen RTL column with the app background and status bar inset. */
 @Composable
-internal fun ChatScreenFrame(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+internal fun ChatScreenFrame(
+    transparent: Boolean = false,
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+) {
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        Column(Modifier.fillMaxSize().background(MslDesignTokens.background).statusBarsPadding()) { content() }
+        Column(
+            Modifier
+                .fillMaxSize()
+                .then(if (transparent) Modifier else Modifier.background(MslDesignTokens.background))
+                .statusBarsPadding(),
+        ) { content() }
     }
 }
 
@@ -183,13 +199,23 @@ internal fun ChatCountBadge(count: Int, modifier: Modifier = Modifier) {
             .padding(horizontal = 5.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            if (count > 99) "99+" else count.toString(),
-            color = Color(0xFF10170A),
-            fontSize = 10.sp,
-            fontWeight = FontWeight.ExtraBold,
-            maxLines = 1,
-        )
+        // The number pops whenever it changes, so a new message is noticed without being noisy.
+        AnimatedContent(
+            targetState = count,
+            transitionSpec = {
+                (scaleIn(spring(dampingRatio = 0.5f, stiffness = 500f), initialScale = 0.4f) + fadeIn(tween(120))) togetherWith
+                    (scaleOut(targetScale = 0.4f) + fadeOut(tween(100)))
+            },
+            label = "unread-badge",
+        ) { value ->
+            Text(
+                if (value > 99) "99+" else value.toString(),
+                color = Color(0xFF10170A),
+                fontSize = 10.sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+            )
+        }
     }
 }
 
@@ -200,14 +226,32 @@ internal fun ChatUserAvatar(userId: String?, size: Dp, online: Boolean = false, 
     Box(modifier = if (onClick != null) Modifier.size(size).clickable(onClick = onClick) else Modifier.size(size)) {
         MslSocialAvatar(brief?.avatar, brief?.name.orEmpty(), size, brief?.frame)
         if (online) {
-            Box(
-                Modifier
-                    .size(size * 0.28f)
-                    .align(Alignment.BottomEnd)
-                    .clip(CircleShape)
-                    .background(MslDesignTokens.success)
-                    .border(2.dp, MslDesignTokens.background, CircleShape),
+            val pulse by rememberInfiniteTransition(label = "online-pulse").animateFloat(
+                initialValue = 1f,
+                targetValue = 2f,
+                animationSpec = infiniteRepeatable(tween(1500, easing = FastOutSlowInEasing), RepeatMode.Restart),
+                label = "pulse",
             )
+            Box(Modifier.size(size * 0.28f).align(Alignment.BottomEnd)) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            scaleX = pulse
+                            scaleY = pulse
+                            alpha = (2f - pulse) * 0.45f
+                        }
+                        .clip(CircleShape)
+                        .background(MslDesignTokens.success),
+                )
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .clip(CircleShape)
+                        .background(MslDesignTokens.success)
+                        .border(2.dp, MslDesignTokens.background, CircleShape),
+                )
+            }
         }
     }
 }
@@ -253,12 +297,13 @@ internal fun ChatImage(
         if (onClick != null) base.clickable(onClick = onClick) else base,
         contentAlignment = Alignment.Center,
     ) {
-        val image = bitmap
-        if (image != null) {
-            Image(image.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        } else {
-            Box(Modifier.fillMaxSize().background(MslDesignTokens.surfaceHighest), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = MslDesignTokens.accentBright)
+        Crossfade(targetState = bitmap, animationSpec = tween(260), label = "chat-image") { image ->
+            if (image != null) {
+                Image(image.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            } else {
+                Box(Modifier.fillMaxSize().background(MslDesignTokens.surfaceHighest), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = MslDesignTokens.accentBright)
+                }
             }
         }
     }
@@ -410,4 +455,37 @@ internal fun ChatSwipeToReply(enabled: Boolean, onReply: () -> Unit, content: @C
         }
         Box(Modifier.offset { IntOffset(dragX.toInt(), 0) }) { content() }
     }
+}
+
+/** Inbox rows glide in one after another the first time they are shown ([enabled] is false for rows already seen). */
+@Composable
+internal fun ChatStaggerIn(enabled: Boolean, index: Int, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val progress = remember { Animatable(if (enabled) 0f else 1f) }
+    LaunchedEffect(Unit) {
+        if (progress.value < 1f) {
+            delay(minOf(index, 8) * 45L)
+            progress.animateTo(1f, tween(340, easing = FastOutSlowInEasing))
+        }
+    }
+    Box(
+        modifier.graphicsLayer {
+            alpha = progress.value
+            translationY = (1f - progress.value) * 22.dp.toPx()
+        },
+    ) { content() }
+}
+
+/** Small springy entrance for things that appear after the fact (a new reaction, a badge). */
+@Composable
+internal fun ChatPopIn(content: @Composable () -> Unit) {
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { progress.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = 450f)) }
+    Box(
+        Modifier.graphicsLayer {
+            val scale = 0.5f + 0.5f * progress.value
+            scaleX = scale
+            scaleY = scale
+            alpha = progress.value.coerceIn(0f, 1f)
+        },
+    ) { content() }
 }

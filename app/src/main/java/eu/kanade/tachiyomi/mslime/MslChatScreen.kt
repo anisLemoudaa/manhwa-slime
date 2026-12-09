@@ -5,7 +5,17 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -48,6 +58,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -55,7 +66,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.key
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -70,6 +85,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
@@ -125,10 +141,47 @@ private data class PendingPayload(val text: String?, val image: Uri?, val replyI
 
 private val ReportReasons = listOf("spam" to "رسائل مزعجة", "harassment" to "إساءة أو تحرش", "inappropriate" to "محتوى غير لائق", "other" to "سبب آخر")
 
-@OptIn(ExperimentalFoundationApi::class)
+/** Applies the user's wallpaper/theme (dark scheme + backdrop) around the conversation. */
 @Composable
 private fun MslChatContent(conversationId: String, navigator: Navigator) {
     val context = LocalContext.current
+    remember { MslChatAppearance.ensureLoaded(context) }
+    val appearance by MslChatAppearance.state.collectAsState()
+    val theme = appearance.theme
+    val wallpaper = appearance.wallpaper
+    val base = MaterialTheme.colorScheme
+    // Wallpapers and themes are dark: switch the whole chat to the dark palette so every token stays legible.
+    val scheme = if (theme != null || wallpaper != null) {
+        base.copy(
+            background = Color(0xFF0A0F12),
+            surface = Color(0xFF11191E),
+            onBackground = Color(0xFFF1F5EF),
+            onSurface = Color(0xFFF1F5EF),
+            surfaceVariant = Color(0xFF202E36),
+            onSurfaceVariant = Color(0xFFBDC9C2),
+        )
+    } else {
+        base
+    }
+    MaterialTheme(colorScheme = scheme, typography = MaterialTheme.typography, shapes = MaterialTheme.shapes) {
+        CompositionLocalProvider(LocalChatTheme provides theme) {
+            androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
+                ChatBackdrop(wallpaper = wallpaper, theme = theme, modifier = Modifier.fillMaxSize())
+                MslChatContentInner(conversationId, navigator)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun MslChatContentInner(conversationId: String, navigator: Navigator) {
+    val context = LocalContext.current
+    val chatTheme = LocalChatTheme.current
+    val chatAppearance by MslChatAppearance.state.collectAsState()
+    val hasWallpaper = chatAppearance.wallpaperId != null
+    var showAppearance by remember { mutableStateOf(false) }
+    var awayCount by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
     val myId = remember { MslSupabase.uid(context) }
@@ -329,7 +382,7 @@ private fun MslChatContent(conversationId: String, navigator: Navigator) {
                             MslChatDirectory.ensureUsers(context, listOf(message.senderId))
                             if (event.name == "message_new" && message.senderId != myId) {
                                 withContext(Dispatchers.IO) { runCatching { MslChatApi.markRead(context, conversationId) } }
-                                if (listState.firstVisibleItemIndex <= 1) listState.animateScrollToItem(0)
+                                if (listState.firstVisibleItemIndex <= 1) listState.animateScrollToItem(0) else awayCount++
                             }
                         }
 
@@ -419,10 +472,15 @@ private fun MslChatContent(conversationId: String, navigator: Navigator) {
         if (current.isGroup) navigator.push(MslGroupInfoScreen(conversationId)) else current.otherUserId?.let { navigator.push(MslSocialProfileScreen(it)) }
     }
 
-    ChatScreenFrame {
+    ChatScreenFrame(transparent = true) {
         // Header
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
+            Modifier
+                .fillMaxWidth()
+                .then(
+                    if (hasWallpaper) Modifier.background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent))) else Modifier,
+                )
+                .padding(horizontal = 4.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = navigator::pop) { MslSvgIcon(MslSvgIcons.Back, "رجوع", tint = MslDesignTokens.textPrimary) }
@@ -445,6 +503,10 @@ private fun MslChatContent(conversationId: String, navigator: Navigator) {
             Box {
                 IconButton(onClick = { menuOpen = true }) { Icon(MaterialSymbols.Rounded.MoreVert, "المزيد", tint = MslDesignTokens.textSecondary) }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(
+                        text = { Text("الخلفية والثيم") },
+                        onClick = { menuOpen = false; showAppearance = true },
+                    )
                     DropdownMenuItem(
                         text = { Text(if (d?.isGroup == true) "معلومات المجتمع" else "الملف الشخصي") },
                         onClick = { menuOpen = false; openHeader() },
@@ -493,7 +555,7 @@ private fun MslChatContent(conversationId: String, navigator: Navigator) {
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .background(MslDesignTokens.surface)
+                    .background((chatTheme?.chrome ?: MslDesignTokens.surface).copy(alpha = if (hasWallpaper) 0.92f else 1f))
                     .clickable {
                         val index = messages.indexOfFirst { it.id == pinned.id }
                         if (index >= 0) scope.launch { listState.animateScrollToItem(index) } else toast("الرسالة المثبتة أقدم من الرسائل المحمّلة.")
@@ -544,7 +606,7 @@ private fun MslChatContent(conversationId: String, navigator: Navigator) {
                                     Spacer(Modifier.width(6.dp))
                                     Surface(
                                         shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 4.dp, bottomEnd = 18.dp),
-                                        color = MslDesignTokens.surfaceRaised,
+                                        color = chatTheme?.other ?: MslDesignTokens.surfaceRaised,
                                     ) {
                                         ChatTypingDots(MslDesignTokens.textMuted, modifier = Modifier.padding(horizontal = 15.dp, vertical = 14.dp))
                                     }
@@ -603,10 +665,40 @@ private fun MslChatContent(conversationId: String, navigator: Navigator) {
                     }
                 }
             }
+            val showJump by remember { derivedStateOf { listState.firstVisibleItemIndex > 3 } }
+            LaunchedEffect(showJump) { if (!showJump) awayCount = 0 }
+            AnimatedVisibility(
+                visible = showJump,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(14.dp),
+                enter = scaleIn(initialScale = 0.5f) + fadeIn(),
+                exit = scaleOut(targetScale = 0.5f) + fadeOut(),
+            ) {
+                Box {
+                    Box(
+                        Modifier
+                            .size(46.dp)
+                            .clip(CircleShape)
+                            .background((chatTheme?.chrome ?: MslDesignTokens.surfaceRaised).copy(alpha = 0.96f))
+                            .border(1.dp, MslDesignTokens.border, CircleShape)
+                            .clickable { scope.launch { listState.animateScrollToItem(0) } },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("⌄", color = chatTheme?.accent ?: MslDesignTokens.accentBright, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+                    }
+                    if (awayCount > 0) ChatCountBadge(awayCount, Modifier.align(Alignment.TopEnd))
+                }
+            }
         }
 
         // Composer
-        Column(Modifier.fillMaxWidth().background(MslDesignTokens.surface).navigationBarsPadding().imePadding()) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .background((chatTheme?.chrome ?: MslDesignTokens.surface).copy(alpha = if (hasWallpaper) 0.94f else 1f))
+                .animateContentSize()
+                .navigationBarsPadding()
+                .imePadding(),
+        ) {
             val isRecipientOfRequest = d != null && d.requestStatus == "pending" && d.requesterId != myId
             val requesterDeclined = d != null && d.requestStatus == "declined" && d.requesterId == myId
             val staff = d?.isStaff == true
@@ -708,7 +800,7 @@ private fun MslChatContent(conversationId: String, navigator: Navigator) {
                         Box(
                             Modifier
                                 .weight(1f)
-                                .background(MslDesignTokens.surfaceHighest, RoundedCornerShape(22.dp))
+                                .background(chatTheme?.input ?: MslDesignTokens.surfaceHighest, RoundedCornerShape(22.dp))
                                 .padding(horizontal = 16.dp, vertical = 11.dp),
                         ) {
                             if (input.isEmpty()) Text("اكتب رسالة…", color = MslDesignTokens.textMuted, fontSize = 15.sp)
@@ -723,6 +815,12 @@ private fun MslChatContent(conversationId: String, navigator: Navigator) {
                         }
                         Spacer(Modifier.width(6.dp))
                         val canSubmit = input.isNotBlank() && !busy
+                        val sendBackground by animateColorAsState(
+                            if (canSubmit) (chatTheme?.mine ?: MslDesignTokens.accent) else (chatTheme?.input ?: MslDesignTokens.surfaceHighest),
+                            animationSpec = androidx.compose.animation.core.tween(220),
+                            label = "send-bg",
+                        )
+                        val sendIconTint = chatTheme?.onMine ?: Color(0xFF10170A)
                         IconButton(
                             onClick = {
                                 scope.launch {
@@ -748,16 +846,16 @@ private fun MslChatContent(conversationId: String, navigator: Navigator) {
                                 .size(44.dp)
                                 .graphicsLayer { scaleX = sendScale.value; scaleY = sendScale.value }
                                 .clip(CircleShape)
-                                .background(if (canSubmit) MslDesignTokens.accent else MslDesignTokens.surfaceHighest),
+                                .background(sendBackground),
                         ) {
                             if (editing != null) {
-                                Icon(MaterialSymbols.Rounded.Done, "حفظ", tint = Color(0xFF10170A))
+                                Icon(MaterialSymbols.Rounded.Done, "حفظ", tint = sendIconTint)
                             } else {
                                 Icon(
                                     painterResource(R.drawable.ic_msl_send),
                                     "إرسال",
                                     modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = 180f },
-                                    tint = if (canSubmit) Color(0xFF10170A) else MslDesignTokens.textMuted,
+                                    tint = if (canSubmit) sendIconTint else MslDesignTokens.textMuted,
                                 )
                             }
                         }
@@ -768,6 +866,7 @@ private fun MslChatContent(conversationId: String, navigator: Navigator) {
     }
 
     // ───────────── dialogs ─────────────
+    if (showAppearance) ChatAppearanceSheet(onDismiss = { showAppearance = false })
     actionTarget?.let { target ->
         val mine = target.senderId == myId
         val senderRole = members.firstOrNull { it.userId == target.senderId }?.role ?: "member"
@@ -946,7 +1045,9 @@ private fun ChatDaySeparator(label: String) {
             label,
             color = MslDesignTokens.textMuted,
             fontSize = 11.sp,
-            modifier = Modifier.background(MslDesignTokens.surface, RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 4.dp),
+            modifier = Modifier
+                .background(if (LocalChatTheme.current != null) Color.Black.copy(alpha = 0.42f) else MslDesignTokens.surface, RoundedCornerShape(50))
+                .padding(horizontal = 12.dp, vertical = 4.dp),
         )
     }
 }
@@ -958,7 +1059,9 @@ private fun ChatSystemLine(text: String) {
             text,
             color = MslDesignTokens.textMuted,
             fontSize = 11.sp,
-            modifier = Modifier.background(MslDesignTokens.surfaceHighest.copy(alpha = 0.6f), RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 4.dp),
+            modifier = Modifier
+                .background(if (LocalChatTheme.current != null) Color.Black.copy(alpha = 0.42f) else MslDesignTokens.surfaceHighest.copy(alpha = 0.6f), RoundedCornerShape(50))
+                .padding(horizontal = 12.dp, vertical = 4.dp),
         )
     }
 }
@@ -994,16 +1097,27 @@ private fun ChatBubble(
     onReplyClick: (String) -> Unit,
 ) {
     // A message that is only a picture is shown on its own: no bubble, no frame, no padding around it.
+    val theme = LocalChatTheme.current
     val imageOnly = !message.deleted && message.attachments.isNotEmpty() && message.body.isNullOrBlank() && message.reply == null
     val hasImages = !message.deleted && message.attachments.isNotEmpty()
-    val bubbleColor = when {
-        message.deleted -> MslDesignTokens.surface
+    val targetBubbleColor = when {
+        message.deleted -> if (theme != null) Color.Black.copy(alpha = 0.35f) else MslDesignTokens.surface
         imageOnly -> Color.Transparent
-        mine -> MslDesignTokens.accent
-        else -> MslDesignTokens.surfaceRaised
+        mine -> theme?.mine ?: MslDesignTokens.accent
+        else -> theme?.other ?: MslDesignTokens.surfaceRaised
     }
-    val textColor = if (mine && !imageOnly) Color(0xFF10170A) else MslDesignTokens.textPrimary
-    val mutedColor = if (mine && !imageOnly) Color(0xFF3B4A22) else MslDesignTokens.textMuted
+    val bubbleColor by animateColorAsState(targetBubbleColor, animationSpec = androidx.compose.animation.core.tween(350), label = "bubble-color")
+    val accentColor = theme?.accent ?: MslDesignTokens.accentBright
+    val textColor = when {
+        imageOnly -> MslDesignTokens.textPrimary
+        mine -> theme?.onMine ?: Color(0xFF10170A)
+        else -> theme?.onOther ?: MslDesignTokens.textPrimary
+    }
+    val mutedColor = when {
+        imageOnly -> MslDesignTokens.textMuted
+        mine -> theme?.mineMuted ?: Color(0xFF3B4A22)
+        else -> if (theme != null) theme.onOther.copy(alpha = 0.6f) else MslDesignTokens.textMuted
+    }
     val shape = RoundedCornerShape(
         topStart = 18.dp,
         topEnd = 18.dp,
@@ -1027,12 +1141,27 @@ private fun ChatBubble(
             if (message.editedAt != null && !message.deleted) Text("معدّلة", color = footerMuted, fontSize = 10.sp)
             Text(chatClock(message.createdAt), color = footerMuted, fontSize = 10.sp)
             if (mine && !message.deleted) {
-                when (status) {
-                    -1 -> Text("فشل • اضغط للإعادة", color = MslDesignTokens.danger, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    0 -> Icon(MaterialSymbols.Rounded.Schedule, "جارٍ الإرسال", Modifier.size(13.dp), tint = footerMuted)
-                    1 -> Icon(MaterialSymbols.Rounded.Done, "أُرسلت", Modifier.size(14.dp), tint = footerMuted)
-                    2 -> Icon(MaterialSymbols.Rounded.DoneAll, "وصلت", Modifier.size(15.dp), tint = footerMuted)
-                    else -> Icon(MaterialSymbols.Rounded.DoneAll, "تمت قراءتها", Modifier.size(15.dp), tint = if (onImageCorner) Color(0xFF6CB4FF) else Color(0xFF1E6FD0))
+                // The tick morphs (spring + fade) as the message goes sent → delivered → read.
+                AnimatedContent(
+                    targetState = status,
+                    transitionSpec = {
+                        (scaleIn(spring(dampingRatio = 0.55f, stiffness = 500f), initialScale = 0.4f) + fadeIn(tween(120))) togetherWith
+                            (scaleOut(targetScale = 0.6f) + fadeOut(tween(90)))
+                    },
+                    label = "message-status",
+                ) { current ->
+                    when (current) {
+                        -1 -> Text("فشل • اضغط للإعادة", color = MslDesignTokens.danger, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        0 -> Icon(MaterialSymbols.Rounded.Schedule, "جارٍ الإرسال", Modifier.size(13.dp), tint = footerMuted)
+                        1 -> Icon(MaterialSymbols.Rounded.Done, "أُرسلت", Modifier.size(14.dp), tint = footerMuted)
+                        2 -> Icon(MaterialSymbols.Rounded.DoneAll, "وصلت", Modifier.size(15.dp), tint = footerMuted)
+                        else -> Icon(
+                            MaterialSymbols.Rounded.DoneAll,
+                            "تمت قراءتها",
+                            Modifier.size(15.dp),
+                            tint = if (onImageCorner) Color(0xFF6CB4FF) else (theme?.tick ?: Color(0xFF1E6FD0)),
+                        )
+                    }
                 }
             }
         }
@@ -1062,7 +1191,7 @@ private fun ChatBubble(
                 if (showSender && !imageOnly) {
                     Text(
                         MslChatDirectory.name(message.senderId),
-                        color = MslDesignTokens.accentBright,
+                        color = accentColor,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
@@ -1079,10 +1208,10 @@ private fun ChatBubble(
                             .clickable { onReplyClick(reply.id) }
                             .padding(horizontal = 8.dp, vertical = 5.dp),
                     ) {
-                        Box(Modifier.width(3.dp).height(30.dp).background(if (mine) Color(0xFF3B4A22) else MslDesignTokens.accentBright, RoundedCornerShape(2.dp)))
+                        Box(Modifier.width(3.dp).height(30.dp).background(if (mine) mutedColor else accentColor, RoundedCornerShape(2.dp)))
                         Spacer(Modifier.width(6.dp))
                         Column {
-                            Text(MslChatDirectory.name(reply.senderId), color = if (mine) Color(0xFF2B3818) else MslDesignTokens.accentBright, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text(MslChatDirectory.name(reply.senderId), color = if (mine) textColor else accentColor, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                             Text(
                                 when {
                                     reply.deleted -> "رسالة محذوفة"
@@ -1172,6 +1301,8 @@ private fun ChatReactionRow(
         compareByDescending<Map.Entry<String, List<String>>> { it.value.size }
             .thenBy { ChatReactionEmojis.indexOf(it.key) },
     )
+    val reactionTheme = LocalChatTheme.current
+    val accent = reactionTheme?.accent ?: MslDesignTokens.accentBright
     Row(
         Modifier.fillMaxWidth().padding(top = 3.dp, start = startInset, bottom = 2.dp, end = 2.dp),
         horizontalArrangement = if (alignEnd) Arrangement.End else Arrangement.Start,
@@ -1183,12 +1314,14 @@ private fun ChatReactionRow(
         ) {
             ordered.forEach { (emoji, users) ->
                 val own = myId in users
+                key(emoji) {
+                ChatPopIn {
                 Row(
                     Modifier
                         .heightIn(min = 28.dp)
                         .clip(RoundedCornerShape(50))
-                        .background(if (own) MslDesignTokens.accent.copy(alpha = 0.20f) else MslDesignTokens.surfaceRaised)
-                        .border(1.dp, if (own) MslDesignTokens.accentBright else MslDesignTokens.border, RoundedCornerShape(50))
+                        .background(if (own) accent.copy(alpha = 0.22f) else (reactionTheme?.other ?: MslDesignTokens.surfaceRaised))
+                        .border(1.dp, if (own) accent else MslDesignTokens.border, RoundedCornerShape(50))
                         .clickable { onReact(emoji) }
                         .padding(horizontal = 9.dp, vertical = 3.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1197,10 +1330,12 @@ private fun ChatReactionRow(
                     Text(emoji, fontSize = 15.sp)
                     Text(
                         users.size.toString(),
-                        color = if (own) MslDesignTokens.accentBright else MslDesignTokens.textSecondary,
+                        color = if (own) accent else MslDesignTokens.textSecondary,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                     )
+                }
+                }
                 }
             }
         }

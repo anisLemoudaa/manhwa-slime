@@ -102,6 +102,7 @@ private fun MslChatListContent(navigator: Navigator) {
     var friends by remember { mutableStateOf(MslChatCache.friends.orEmpty()) }
     var discover by remember { mutableStateOf<List<ChatDiscoverItem>>(emptyList()) }
     var menuFor by remember { mutableStateOf<String?>(null) }
+    val seenIds = remember { HashSet<String>() }
     var leaveTarget by remember { mutableStateOf<ChatConversation?>(null) }
     var showSettings by remember { mutableStateOf(false) }
 
@@ -223,6 +224,8 @@ private fun MslChatListContent(navigator: Navigator) {
                 } else {
                     LazyColumn(Modifier.fillMaxSize()) {
                         items(chats, key = { it.id }) { item ->
+                            ChatStaggerIn(enabled = seenIds.add(item.id), index = chats.indexOf(item), modifier = Modifier.animateItem()) {
+                            Column {
                             Box {
                                 ChatConversationRow(
                                     item = item,
@@ -272,6 +275,8 @@ private fun MslChatListContent(navigator: Navigator) {
                                 }
                             }
                             HorizontalDivider(color = MslDesignTokens.border.copy(alpha = 0.5f), modifier = Modifier.padding(start = 82.dp))
+                            }
+                            }
                         }
                     }
                 }
