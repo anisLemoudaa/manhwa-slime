@@ -23,9 +23,6 @@ dependencies {
     implementation(projects.core.metro)
     implementation(projects.i18n)
 
-    // HttpException is supplied at runtime by IReader source-api.
-    compileOnly("io.github.ireaderorg:source-api:1.5.3")
-
     api(libs.logcat)
 
     api(libs.rxJava)

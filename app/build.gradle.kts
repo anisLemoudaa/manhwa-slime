@@ -7,8 +7,83 @@ import mihon.gradle.getLatestCommitCount
 import mihon.gradle.getLatestCommitSha
 import mihon.gradle.getLatestCommitTime
 import mihon.gradle.tasks.ReplaceShortcutsPlaceholderTask
+import org.gradle.api.artifacts.transform.TransformAction
+import org.gradle.api.artifacts.transform.TransformOutputs
+import org.gradle.api.artifacts.transform.TransformParameters
+import org.gradle.api.artifacts.type.ArtifactTypeDefinition
+import org.gradle.api.file.FileSystemLocation
+import org.gradle.api.provider.Provider
+import org.gradle.api.tasks.InputArtifact
+import java.io.File
 import java.io.FileInputStream
 import java.util.Properties
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
+
+abstract class StripIReaderDuplicateNetworkTransform : TransformAction<TransformParameters.None> {
+    @get:InputArtifact
+    abstract val inputArtifact: Provider<FileSystemLocation>
+
+    override fun transform(outputs: TransformOutputs) {
+        val input = inputArtifact.get().asFile
+        val output = outputs.file("${input.nameWithoutExtension}-filtered.aar")
+        val duplicatePrefixes = listOf(
+            "eu/kanade/tachiyomi/network/AndroidCookieJar",
+            "eu/kanade/tachiyomi/network/HttpException",
+            "eu/kanade/tachiyomi/network/NetworkHelper",
+            "eu/kanade/tachiyomi/network/OkHttpExtensionsKt",
+            "eu/kanade/tachiyomi/network/ProgressListener",
+            "eu/kanade/tachiyomi/network/ProgressResponseBody",
+            "eu/kanade/tachiyomi/network/RequestsKt",
+            "eu/kanade/tachiyomi/network/interceptor/RateLimitInterceptor",
+            "eu/kanade/tachiyomi/network/interceptor/SpecificHostRateLimitInterceptorKt",
+            "eu/kanade/tachiyomi/network/interceptor/UncaughtExceptionInterceptor",
+            "eu/kanade/tachiyomi/network/interceptor/UserAgentInterceptor",
+        )
+
+        ZipFile(input).use { source ->
+            ZipOutputStream(output.outputStream()).use { target ->
+                source.entries().asSequence().forEach { entry ->
+                    if (entry.name == "classes.jar") {
+                        val classesJar = File.createTempFile("ireader-classes-", ".jar")
+                        val filteredClasses = File.createTempFile("ireader-classes-filtered-", ".jar")
+                        source.getInputStream(entry).use { inputStream ->
+                            classesJar.outputStream().use { inputStream.copyTo(it) }
+                        }
+                        ZipFile(classesJar).use { classes ->
+                            filteredClasses.outputStream().use { stream ->
+                                ZipOutputStream(stream).use { classesOutput ->
+                                    classes.entries().asSequence().forEach { classEntry ->
+                                        if (duplicatePrefixes.none { classEntry.name.startsWith(it) }) {
+                                            classesOutput.putNextEntry(ZipEntry(classEntry.name))
+                                            classes.getInputStream(classEntry).use { it.copyTo(classesOutput) }
+                                            classesOutput.closeEntry()
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        target.putNextEntry(ZipEntry(entry.name))
+                        filteredClasses.inputStream().use { it.copyTo(target) }
+                        target.closeEntry()
+                        classesJar.delete()
+                        filteredClasses.delete()
+                    } else {
+                        target.putNextEntry(ZipEntry(entry.name))
+                        source.getInputStream(entry).use { it.copyTo(target) }
+                        target.closeEntry()
+                    }
+                }
+            }
+        }
+    }
+}
+
+dependencies.registerTransform(StripIReaderDuplicateNetworkTransform::class) {
+    from.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, "aar")
+    to.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, "ireader-filtered-aar")
+}
 
 plugins {
     alias(mihonx.plugins.android.application)
@@ -337,7 +412,11 @@ dependencies {
     implementation(libs.luaj)
 
     // IReader native APK source API (shared contract used by official IReader extensions).
-    implementation("io.github.ireaderorg:source-api:1.5.3")
+    implementation("io.github.ireaderorg:source-api:1.5.3") {
+        attributes {
+            attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, "ireader-filtered-aar")
+        }
+    }
 
     // HTML parser
     implementation(libs.jsoup)
