@@ -12,6 +12,7 @@ import org.gradle.api.artifacts.transform.TransformAction
 import org.gradle.api.artifacts.transform.TransformOutputs
 import org.gradle.api.artifacts.transform.TransformParameters
 import org.gradle.api.artifacts.type.ArtifactTypeDefinition
+import org.gradle.api.attributes.Attribute
 import org.gradle.api.file.FileSystemLocation
 import org.gradle.api.provider.Provider
 import java.io.File
@@ -21,13 +22,16 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 
+private val ireaderFilteredAttribute = Attribute.of("eu.kanade.tachiyomi.ireader-filtered", Boolean::class.javaObjectType)
+private val IREADER_FILTERED_AAR = "ireader-filtered-aar"
+
 abstract class StripIReaderDuplicateNetworkTransform : TransformAction<TransformParameters.None> {
     @get:InputArtifact
     abstract val inputArtifact: Provider<FileSystemLocation>
 
     override fun transform(outputs: TransformOutputs) {
         val input = inputArtifact.get().asFile
-        val output = outputs.file("${input.nameWithoutExtension}-filtered.jar")
+        val output = outputs.file("${input.nameWithoutExtension}-filtered.aar")
         val duplicatePrefixes = listOf(
             "eu/kanade/tachiyomi/network/AndroidCookieJar",
             "eu/kanade/tachiyomi/network/HttpException",
@@ -43,33 +47,79 @@ abstract class StripIReaderDuplicateNetworkTransform : TransformAction<Transform
         )
 
         val classesJar = File.createTempFile("ireader-classes-", ".jar")
+        val filteredClassesJar = File.createTempFile("ireader-filtered-classes-", ".jar")
         try {
             ZipFile(input).use { source ->
                 val classesEntry = source.getEntry("classes.jar") ?: error("IReader AAR has no classes.jar")
                 source.getInputStream(classesEntry).use { inputStream ->
                     classesJar.outputStream().use { inputStream.copyTo(it) }
                 }
-            }
-            ZipFile(classesJar).use { classes ->
-                ZipOutputStream(output.outputStream()).use { filteredClasses ->
-                    classes.entries().asSequence().forEach { entry ->
-                        if (duplicatePrefixes.none { entry.name.startsWith(it) }) {
-                            filteredClasses.putNextEntry(ZipEntry(entry.name))
-                            classes.getInputStream(entry).use { it.copyTo(filteredClasses) }
-                            filteredClasses.closeEntry()
+                ZipFile(classesJar).use { classes ->
+                    ZipOutputStream(filteredClassesJar.outputStream()).use { filteredClasses ->
+                        classes.entries().asSequence().forEach { classEntry ->
+                            if (duplicatePrefixes.none { classEntry.name.startsWith(it) }) {
+                                filteredClasses.putNextEntry(ZipEntry(classEntry.name))
+                                classes.getInputStream(classEntry).use { it.copyTo(filteredClasses) }
+                                filteredClasses.closeEntry()
+                            }
                         }
+                    }
+                }
+                ZipOutputStream(output.outputStream()).use { filteredAar ->
+                    source.entries().asSequence().forEach { entry ->
+                        filteredAar.putNextEntry(ZipEntry(entry.name))
+                        if (entry.name == "classes.jar") {
+                            filteredClassesJar.inputStream().use { it.copyTo(filteredAar) }
+                        } else {
+                            source.getInputStream(entry).use { it.copyTo(filteredAar) }
+                        }
+                        filteredAar.closeEntry()
                     }
                 }
             }
         } finally {
             classesJar.delete()
+            filteredClassesJar.delete()
         }
     }
 }
 
 dependencies.registerTransform(StripIReaderDuplicateNetworkTransform::class) {
     from.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, "aar")
-    to.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, "jar")
+        .attribute(ireaderFilteredAttribute, true)
+    to.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, IREADER_FILTERED_AAR)
+        .attribute(ireaderFilteredAttribute, true)
+}
+
+abstract class ExtractFilteredIReaderAarTransform : TransformAction<TransformParameters.None> {
+    @get:InputArtifact
+    abstract val inputArtifact: Provider<FileSystemLocation>
+
+    override fun transform(outputs: TransformOutputs) {
+        val input = inputArtifact.get().asFile
+        val outputDir = outputs.dir("${input.nameWithoutExtension}-exploded")
+        ZipFile(input).use { archive ->
+            archive.entries().asSequence().forEach { entry ->
+                val output = outputDir.resolve(entry.name).canonicalFile
+                require(output.toPath().startsWith(outputDir.canonicalFile.toPath())) {
+                    "Invalid path in IReader AAR: ${entry.name}"
+                }
+                if (entry.isDirectory) {
+                    output.mkdirs()
+                } else {
+                    output.parentFile.mkdirs()
+                    archive.getInputStream(entry).use { source -> output.outputStream().use(source::copyTo) }
+                }
+            }
+        }
+    }
+}
+
+dependencies.registerTransform(ExtractFilteredIReaderAarTransform::class) {
+    from.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, IREADER_FILTERED_AAR)
+        .attribute(ireaderFilteredAttribute, true)
+    to.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, "android-exploded-aar")
+        .attribute(ireaderFilteredAttribute, true)
 }
 
 plugins {
@@ -321,6 +371,16 @@ baselineProfile {
 }
 
 dependencies {
+    components {
+        withModule("io.github.ireaderorg:source-api-android") {
+            allVariants {
+                attributes {
+                    attribute(ireaderFilteredAttribute, true)
+                }
+            }
+        }
+    }
+
     implementation("com.google.mlkit:text-recognition:16.0.1")
     implementation("com.google.mlkit:text-recognition-chinese:16.0.1")
     implementation("com.google.mlkit:text-recognition-japanese:16.0.1")
@@ -407,7 +467,8 @@ dependencies {
     }
     implementation("io.github.ireaderorg:source-api-android:1.5.3") {
         attributes {
-            attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, "jar")
+            attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, IREADER_FILTERED_AAR)
+            attribute(ireaderFilteredAttribute, true)
         }
     }
 
