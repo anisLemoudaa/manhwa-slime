@@ -80,6 +80,7 @@ abstract class FilterIReaderAarToExplodedTransform : TransformAction<TransformPa
             "eu/kanade/tachiyomi/source/online/HttpSource",
             "eu/kanade/tachiyomi/source/online/ParsedHttpSource",
             "eu/kanade/tachiyomi/source/online/ResolvableSource",
+            "eu/kanade/tachiyomi/source/online/UriType",
         )
 
         val classesJar = File.createTempFile("ireader-classes-", ".jar")
