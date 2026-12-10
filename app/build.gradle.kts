@@ -413,6 +413,12 @@ dependencies {
 
     // IReader native APK source API (shared contract used by official IReader extensions).
     implementation("io.github.ireaderorg:source-api:1.5.3") {
+        exclude(group = "io.github.ireaderorg", module = "source-api-android")
+        attributes {
+            attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, "ireader-filtered-aar")
+        }
+    }
+    implementation("io.github.ireaderorg:source-api-android:1.5.3") {
         attributes {
             attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, "ireader-filtered-aar")
         }
