@@ -80,9 +80,25 @@ abstract class StripIReaderDuplicateNetworkTransform : TransformAction<Transform
     }
 }
 
+abstract class RestoreIReaderAarArtifactTypeTransform : TransformAction<TransformParameters.None> {
+    @get:InputArtifact
+    abstract val inputArtifact: Provider<FileSystemLocation>
+
+    override fun transform(outputs: TransformOutputs) {
+        val input = inputArtifact.get().asFile
+        val output = outputs.file("${input.nameWithoutExtension}.aar")
+        input.copyTo(output)
+    }
+}
+
 dependencies.registerTransform(StripIReaderDuplicateNetworkTransform::class) {
     from.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, "aar")
     to.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, "ireader-filtered-aar")
+}
+
+dependencies.registerTransform(RestoreIReaderAarArtifactTypeTransform::class) {
+    from.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, "ireader-filtered-aar")
+    to.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, "aar")
 }
 
 plugins {
