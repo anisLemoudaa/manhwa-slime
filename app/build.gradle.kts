@@ -54,6 +54,26 @@ abstract class FilterIReaderAarToExplodedTransform : TransformAction<TransformPa
             "eu/kanade/tachiyomi/network/interceptor/SpecificHostRateLimitInterceptorKt",
             "eu/kanade/tachiyomi/network/interceptor/UncaughtExceptionInterceptor",
             "eu/kanade/tachiyomi/network/interceptor/UserAgentInterceptor",
+            // These source API types also ship in the local source-api project,
+            // which is included at runtime through data/domain/core-metadata.
+            "eu/kanade/tachiyomi/source/CatalogueSource",
+            "eu/kanade/tachiyomi/source/ConfigurableSource",
+            "eu/kanade/tachiyomi/source/NovelSource",
+            "eu/kanade/tachiyomi/source/Source",
+            "eu/kanade/tachiyomi/source/SourceFactory",
+            "eu/kanade/tachiyomi/source/UnmeteredSource",
+            "eu/kanade/tachiyomi/source/model/Filter",
+            "eu/kanade/tachiyomi/source/model/FilterList",
+            "eu/kanade/tachiyomi/source/model/MangasPage",
+            "eu/kanade/tachiyomi/source/model/Page",
+            "eu/kanade/tachiyomi/source/model/RefreshContext",
+            "eu/kanade/tachiyomi/source/model/SChapter",
+            "eu/kanade/tachiyomi/source/model/SManga",
+            "eu/kanade/tachiyomi/source/model/SMangaUpdate",
+            "eu/kanade/tachiyomi/source/model/UpdateStrategy",
+            "eu/kanade/tachiyomi/source/online/HttpSource",
+            "eu/kanade/tachiyomi/source/online/ParsedHttpSource",
+            "eu/kanade/tachiyomi/source/online/ResolvableSource",
         )
 
         val classesJar = File.createTempFile("ireader-classes-", ".jar")
@@ -67,7 +87,10 @@ abstract class FilterIReaderAarToExplodedTransform : TransformAction<TransformPa
                 ZipFile(classesJar).use { classes ->
                     ZipOutputStream(filteredClassesJar.outputStream()).use { filteredClasses ->
                         classes.entries().asSequence().forEach { classEntry ->
-                            if (duplicatePrefixes.none { classEntry.name.startsWith(it) }) {
+                            if (duplicatePrefixes.none {
+                                    classEntry.name == "$it.class" || classEntry.name.startsWith(it + '$')
+                                }
+                            ) {
                                 filteredClasses.putNextEntry(ZipEntry(classEntry.name))
                                 classes.getInputStream(classEntry).use { it.copyTo(filteredClasses) }
                                 filteredClasses.closeEntry()
