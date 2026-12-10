@@ -112,12 +112,15 @@ internal class ShosetsuLuaHost(
     suspend fun popular(id: String, page: Int): List<NovelItem> = mutex.withLock {
         val runtime = runtime(id)
         val listings = runtime.extension.get("listings")
-        val listing = luaSequence(listings).firstOrNull { it.get("popular").toboolean() }
-            ?: luaSequence(listings).firstOrNull()
+        val listing = luaSequence(listings).firstOrNull {
+            val name = it.get("name").tojstring().lowercase()
+            name.contains("popular") || name.contains("trending") || name.contains("most viewed") || name.contains("hot")
+        } ?: luaSequence(listings).firstOrNull()
             ?: error("المصدر لا يعرّف أي قائمة روايات")
-        val callback = listing.get("callback").takeUnless { it.isnil() }
+        val callback = listing.get("getListing").takeUnless { it.isnil() }
+            ?: listing.get("callback").takeUnless { it.isnil() }
             ?: listing.get("function").takeUnless { it.isnil() }
-            ?: error("قائمة الروايات لا تحتوي دالة تنفيذ")
+            ?: error("قائمة الروايات لا تحتوي دالة getListing")
         runtime.instructionCount.set(0)
         parseNovelItems(callback.call(pageData(runtime, page)), runtime)
     }
@@ -127,13 +130,12 @@ internal class ShosetsuLuaHost(
         val listings = luaSequence(runtime.extension.get("listings"))
         val listing = listings.firstOrNull {
             val name = it.get("name").tojstring().lowercase()
-            name.contains("latest") || name.contains("new") || name.contains("recent")
-        } ?: listings.firstOrNull { !it.get("popular").toboolean() }
-            ?: listings.firstOrNull()
-            ?: error("المصدر لا يعرّف أي قائمة روايات")
-        val callback = listing.get("callback").takeUnless { it.isnil() }
+            name.contains("latest") || name.contains("new") || name.contains("recent") || name.contains("update")
+        } ?: error("المصدر ${runtime.meta.name} لا يعرّف قائمة أحدث مستقلة")
+        val callback = listing.get("getListing").takeUnless { it.isnil() }
+            ?: listing.get("callback").takeUnless { it.isnil() }
             ?: listing.get("function").takeUnless { it.isnil() }
-            ?: error("قائمة الروايات لا تحتوي دالة تنفيذ")
+            ?: error("قائمة الروايات لا تحتوي دالة getListing")
         runtime.instructionCount.set(0)
         parseNovelItems(callback.call(pageData(runtime, page)), runtime)
     }
@@ -215,7 +217,8 @@ internal class ShosetsuLuaHost(
         require(extension.get("listings").istable()) { "إضافة Shosetsu لا تحتوي قوائم روايات" }
         require(extension.get("parseNovel").isfunction()) { "إضافة Shosetsu لا تحتوي parseNovel" }
         require(extension.get("getPassage").isfunction()) { "إضافة Shosetsu لا تحتوي getPassage" }
-        if (extension.get("hasSearch").toboolean()) {
+        val hasSearch = extension.get("hasSearch").takeUnless { it.isnil() }?.toboolean() ?: true
+        if (hasSearch) {
             require(extension.get("search").isfunction()) { "الإضافة تعلن دعم البحث لكنها لا تحتوي دالة search" }
         }
     }
@@ -223,10 +226,18 @@ internal class ShosetsuLuaHost(
     private fun runtime(id: String): LuaRuntime =
         runtimes[id] ?: error("إضافة Lua غير محمّلة. أعد فتح قسم الروايات وحاول مجددًا.")
 
-    private fun pageData(runtime: LuaRuntime, page: Int): LuaTable = LuaTable().apply {
-        set(1, LuaValue.valueOf(page))
-        set("PAGE", LuaValue.valueOf(page))
-        set("PAGE_INDEX", LuaValue.valueOf(page))
+    private fun pageData(runtime: LuaRuntime, page: Int): LuaTable {
+        val startIndex = runtime.extension.get("startIndex")
+            .takeUnless { it.isnil() }
+            ?.toint()
+            ?.coerceAtLeast(0)
+            ?: 1
+        val sourcePage = (page.coerceAtLeast(1) - 1 + startIndex).coerceAtLeast(startIndex)
+        return LuaTable().apply {
+            set(1, LuaValue.valueOf(sourcePage))
+            set("PAGE", LuaValue.valueOf(sourcePage))
+            set("PAGE_INDEX", LuaValue.valueOf(sourcePage))
+        }
     }
 
     private fun parseNovelItems(result: LuaValue, runtime: LuaRuntime): List<NovelItem> = luaSequence(result).map { item ->
@@ -306,6 +317,9 @@ internal class ShosetsuLuaHost(
         globals.set("DropdownFilter", filterFactory("Picker"))
         globals.set("TextFilter", filterFactory("Text"))
         globals.set("CheckboxFilter", filterFactory("Checkbox"))
+        globals.set("SwitchFilter", filterFactory("Switch"))
+        globals.set("TriStateFilter", filterFactory("TriState"))
+        globals.set("RadioGroupFilter", filterFactory("RadioGroup"))
         globals.set("FilterGroup", object : VarArgFunction() {
             override fun invoke(args: Varargs): Varargs = LuaTable().apply {
                 set("type", LuaValue.valueOf("Group"))
@@ -363,7 +377,12 @@ internal class ShosetsuLuaHost(
         globals.set("NovelChapter", builderFactory("title", "link", "release", "order"))
         globals.set("Listing", object : VarArgFunction() {
             override fun invoke(args: Varargs): Varargs = LuaTable().apply {
-                set("name", args.arg(1)); set("popular", args.arg(2)); set("callback", args.arg(3))
+                // Shosetsu signature: Listing(name, isIncrementing, getListing).
+                set("name", args.arg(1))
+                set("isIncrementing", args.arg(2))
+                set("getListing", args.arg(3))
+                // Compatibility aliases for older third-party scripts.
+                set("callback", args.arg(3))
             }
         })
         globals.set("AsList", object : OneArgFunction() { override fun call(arg: LuaValue): LuaValue = arg })
@@ -429,8 +448,8 @@ internal class ShosetsuLuaHost(
             set("type", LuaValue.valueOf(type))
             set("id", args.arg(1))
             set("label", args.arg(2))
-            if (type == "Picker") set("options", args.arg(3))
-            set("value", if (type == "Checkbox") LuaValue.FALSE else LuaValue.valueOf(""))
+            if (type == "Picker" || type == "RadioGroup") set("options", args.arg(3))
+            set("value", if (type == "Checkbox" || type == "Switch") LuaValue.FALSE else LuaValue.valueOf(""))
         }
     }
 

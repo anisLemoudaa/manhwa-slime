@@ -395,9 +395,7 @@ class NovelSourceManager internal constructor(
         require(sources.isNotEmpty()) { "فهرس IReader JavaScript فارغ" }
         val indexUri = URI(indexUrl)
         return sources.filter { it.file.endsWith(".js", true) || it.initFunction.isNotBlank() }.mapNotNull { source ->
-            val packageParts = source.pkg.split('.')
-            val sourceKey = packageParts.getOrNull(1)?.takeIf { it.isNotBlank() }
-                ?: source.name.lowercase().replace(Regex("[^a-z0-9]+"), "")
+            val sourceKey = iReaderRegistryId(source.pkg, source.name)
             if (sourceKey.isBlank() || source.id <= 0L) return@mapNotNull null
             val bundleUrl = indexUri.resolve(source.file.ifBlank { "sources-bundle.js" }).toString()
             NovelRepositoryEntry(
@@ -411,9 +409,17 @@ class NovelSourceManager internal constructor(
                 runtimeType = IREADER_RUNTIME_TYPE,
                 repositoryUrl = repositoryRoot,
                 sourceKey = sourceKey,
+                initFunction = source.initFunction,
                 nsfw = source.nsfw,
             )
         }
+    }
+
+    private fun iReaderRegistryId(pkg: String, name: String): String {
+        val languages = setOf("en", "es", "ar", "fr", "id", "pt", "ru", "zh", "ja", "ko")
+        return pkg.split('.').firstOrNull { part ->
+            part.length > 2 && part.lowercase() !in languages && part.lowercase() != "ireader"
+        }?.lowercase() ?: name.lowercase().filter { it.isLetterOrDigit() }
     }
 
     private suspend fun installIReaderApkSource(
@@ -458,6 +464,9 @@ class NovelSourceManager internal constructor(
             apkFile = apkFile.name,
         )
         try {
+            if (previousInstall != null && previousInstall.pluginUrl != apkUrl) {
+                iReaderApkHost.forget(metadataId)
+            }
             val sourceMetadata = iReaderApkHost.load(baseRecord, apkFile, packageName, expectedSourceId)
             val installedRecord = baseRecord.copy(
                 metadata = baseRecord.metadata.copy(
@@ -527,9 +536,12 @@ class NovelSourceManager internal constructor(
     ): NovelSourceRuntime = withContext(Dispatchers.IO) {
         require(!entry.sourceKey.isNullOrBlank()) { "معرّف مصدر IReader غير موجود في الفهرس" }
         val bundleUrl = normalizeHttpUrl(entry.url)
-        val existingBundle = store.installed().firstOrNull {
-            it.runtimeType == IREADER_RUNTIME_TYPE && it.pluginUrl == bundleUrl
-        }?.let { store.pluginFile(it).takeIf { file -> file.isFile } }
+        val previousInstall = store.installed().firstOrNull {
+            it.runtimeType == IREADER_RUNTIME_TYPE && it.metadata.id == entry.id
+        }
+        val existingBundle = previousInstall
+            ?.takeIf { it.pluginUrl == bundleUrl && it.metadata.version == entry.version }
+            ?.let { installed -> store.pluginFile(installed).takeIf { file -> file.isFile } }
         val bundleFile = existingBundle ?: run {
             val code = downloadText(bundleUrl)
             require(code.length >= 100_000 && code.contains("IReaderSources")) {
@@ -537,7 +549,7 @@ class NovelSourceManager internal constructor(
             }
             store.saveIReaderBundle(bundleUrl, code)
         }
-        host.loadIReaderBundle(bundleUrl, bundleFile.readText())
+        host.loadIReaderBundle(bundleUrl, bundleFile.readText(), entry.initFunction)
         val sourceInfo = host.iReaderSourceInfo(entry.sourceKey)
         val metadata = NovelPluginInfo(
             id = entry.id,
@@ -547,6 +559,7 @@ class NovelSourceManager internal constructor(
             lang = entry.lang,
             iconUrl = entry.iconUrl,
             sourceKey = entry.sourceKey,
+            initFunction = entry.initFunction,
         )
         val installed = store.installed().toMutableList()
         installed.removeAll { it.metadata.id == metadata.id }
@@ -801,10 +814,13 @@ class NovelSourceManager internal constructor(
             runCatching { host.loadPlugin(meta, code) }
         }
         installed.filter { it.runtimeType == IREADER_RUNTIME_TYPE }
-            .distinctBy { it.pluginUrl }
             .forEach { item ->
                 val file = store.pluginFile(item)
-                if (file.isFile) runCatching { host.loadIReaderBundle(item.pluginUrl, file.readText()) }
+                if (file.isFile) {
+                    runCatching {
+                        host.loadIReaderBundle(item.pluginUrl, file.readText(), item.metadata.initFunction)
+                    }
+                }
             }
         iReaderApkHost.ensureLoaded(installed.filter { it.runtimeType == IREADER_APK_RUNTIME_TYPE })
         luaHost.ensureLoaded(installed.filter { it.runtimeType == ShosetsuLuaHost.RUNTIME_TYPE })

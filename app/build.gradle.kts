@@ -21,6 +21,18 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 
+plugins {
+    alias(mihonx.plugins.android.application)
+    alias(mihonx.plugins.compose)
+    alias(mihonx.plugins.spotless)
+
+    alias(libs.plugins.metro)
+    alias(libs.plugins.aboutLibraries)
+    alias(libs.plugins.androidx.baselineProfile)
+    alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.apollo)
+}
+
 private val ireaderFilteredAarType = "ireader-original-aar"
 
 abstract class FilterIReaderAarToExplodedTransform : TransformAction<TransformParameters.None> {
@@ -92,17 +104,6 @@ dependencies.registerTransform(FilterIReaderAarToExplodedTransform::class) {
     to.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, "android-exploded-aar")
 }
 
-plugins {
-    alias(mihonx.plugins.android.application)
-    alias(mihonx.plugins.compose)
-    alias(mihonx.plugins.spotless)
-
-    alias(libs.plugins.metro)
-    alias(libs.plugins.aboutLibraries)
-    alias(libs.plugins.androidx.baselineProfile)
-    alias(libs.plugins.kotlin.serialization)
-    alias(libs.plugins.apollo)
-}
 
 if (Config.includeTelemetry) {
     pluginManager.apply {

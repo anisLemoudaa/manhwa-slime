@@ -49,6 +49,7 @@ class NovelPluginHost(
     private val pluginIdsByUrl = ConcurrentHashMap<String, String>()
     private val storage = ConcurrentHashMap<String, String>()
     private val loadedIReaderBundles = ConcurrentHashMap.newKeySet<String>()
+    private val loadedIReaderInitializers = ConcurrentHashMap.newKeySet<String>()
 
     private fun loadStorage(pluginId: String, key: String): String? = synchronized(storage) {
         storage["$pluginId::$key"]
@@ -166,8 +167,12 @@ class NovelPluginHost(
     suspend fun chapter(pluginId: String, path: String): String =
         call(pluginId, "parseChapter", listOf(JsonPrimitive(path))) { raw -> raw.jsonPrimitive.contentOrNull.orEmpty() }
 
-    /** Loads the official IReader JavaScript source bundle once per bundle URL. */
-    suspend fun loadIReaderBundle(bundleUrl: String, code: String): List<String> = withTimeout(60_000L) {
+    /** Loads an IReader JS bundle and executes this catalogue's indexed initFunction. */
+    suspend fun loadIReaderBundle(
+        bundleUrl: String,
+        code: String,
+        initFunction: String = "",
+    ): List<String> = withTimeout(60_000L) {
         mutex.withLock {
             val q = engine()
             if (loadedIReaderBundles.add(bundleUrl)) {
@@ -177,6 +182,17 @@ class NovelPluginHost(
                 } catch (failure: Exception) {
                     loadedIReaderBundles.remove(bundleUrl)
                     throw failure
+                }
+            }
+            if (initFunction.isNotBlank()) {
+                val initKey = "$bundleUrl::$initFunction"
+                if (loadedIReaderInitializers.add(initKey)) {
+                    try {
+                        q.evaluate<Any?>(iReaderInitFunctionScript(initFunction))
+                    } catch (failure: Exception) {
+                        loadedIReaderInitializers.remove(initKey)
+                        throw failure
+                    }
                 }
             }
             val ids = q.evaluate<String>(
@@ -195,30 +211,9 @@ class NovelPluginHost(
     suspend fun iReaderList(sourceKey: String, page: Int, query: String? = null): List<NovelItem> {
         val pageNumber = page.coerceAtLeast(1)
         val raw = if (query.isNullOrBlank()) {
-            iReaderCallRaw(sourceKey, "getMangaList", "[[],$pageNumber]")
+            iReaderCallRaw(sourceKey, "__popular", "[$pageNumber]")
         } else {
-            val filterCandidates = listOf(
-                "[{\"type\":\"search\",\"name\":\"Search\",\"value\":${jsString(query)}}]",
-                "[{\"name\":\"Search\",\"state\":${jsString(query)},\"value\":${jsString(query)}}]",
-                "[{\"type\":\"Text\",\"name\":\"Search\",\"state\":${jsString(query)}}]",
-            )
-            var candidate: JsonElement = JsonArray(emptyList())
-            for (filter in filterCandidates) {
-                candidate = runCatching {
-                    iReaderCallRaw(sourceKey, "getMangaList", "[$filter,$pageNumber]")
-                }.getOrDefault(JsonArray(emptyList()))
-                val hasResults = when (candidate) {
-                    is JsonArray -> candidate.isNotEmpty()
-                    is JsonObject -> {
-                        val resultObject = candidate as JsonObject
-                        listOf("mangas", "items", "results", "data", "list")
-                            .any { (resultObject[it] as? JsonArray)?.isNotEmpty() == true }
-                    }
-                    else -> false
-                }
-                if (hasResults) break
-            }
-            candidate
+            iReaderCallRaw(sourceKey, "__search", "[${jsString(query)},$pageNumber]")
         }
         return decodeIReaderItems(raw, sourceKey)
     }
@@ -254,10 +249,10 @@ class NovelPluginHost(
             put("url", path)
             put("title", path.substringAfterLast('/').ifBlank { path })
         }
-        val raw = iReaderCallRaw(sourceKey, "getMangaDetails", "[${seed}]")
+        val raw = iReaderCallRaw(sourceKey, "getMangaDetails", "[${seed},[]]")
         val obj = raw as? JsonObject ?: error("أعاد مصدر IReader تفاصيل غير صالحة")
         val manga = JSON.encodeToString(JsonElement.serializer(), obj)
-        val chaptersRaw = iReaderCallRaw(sourceKey, "getChapterList", "[$manga]")
+        val chaptersRaw = iReaderCallRaw(sourceKey, "getChapterList", "[$manga,[]]")
         val chaptersArray = when (chaptersRaw) {
             is JsonArray -> chaptersRaw
             is JsonObject -> chaptersRaw["chapters"] as? JsonArray ?: JsonArray(emptyList())
@@ -293,7 +288,7 @@ class NovelPluginHost(
             put("url", path)
             put("name", path.substringAfterLast('/').ifBlank { path })
         }
-        val raw = iReaderCallRaw(sourceKey, "getPageList", "[$chapter]")
+        val raw = iReaderCallRaw(sourceKey, "getPageList", "[$chapter,[]]")
         val directContent = when (raw) {
             is JsonPrimitive -> raw.content.takeIf { it.isNotBlank() }
             is JsonObject -> raw.stringAny("content", "text", "html", "body", "textContent")
@@ -568,8 +563,51 @@ class NovelPluginHost(
         quickJs?.close()
         quickJs = null
         loadedIReaderBundles.clear()
+        loadedIReaderInitializers.clear()
         engineExecutor.shutdownNow()
     }
+
+    private fun iReaderInitFunctionScript(initFunction: String): String = """
+        (function() {
+            var root = (typeof IReaderSources !== 'undefined') ? IReaderSources : null;
+            if (root && root.SourceRegistry) {
+                globalThis.SourceRegistry = root.SourceRegistry;
+                if (typeof root.getHttpClient === 'function') globalThis.getHttpClient = root.getHttpClient;
+                if (typeof root.parseHtml === 'function') globalThis.parseHtml = root.parseHtml;
+                if (root.ireader) globalThis.ireader = root.ireader;
+            }
+            var registry = globalThis.SourceRegistry;
+            if (registry && !registry.__ireaderWrapped && typeof registry.register === 'function') {
+                var real = registry.register.bind(registry);
+                registry.register = function(id, name, lang, factory) {
+                    if (typeof name === 'function' && typeof factory === 'undefined') {
+                        return real(id, id, 'en', name);
+                    }
+                    return real(id, name, lang, factory);
+                };
+                registry.__ireaderWrapped = true;
+            }
+            var initName = ${jsString(initFunction)};
+            var fn = globalThis[initName];
+            if (typeof fn !== 'function' && root) fn = findNamed(root, initName, 0, []);
+            if (typeof fn !== 'function') throw new Error('دالة تهيئة IReader غير موجودة: ' + initName);
+            fn();
+            function findNamed(obj, name, depth, seen) {
+                if (!obj || typeof obj !== 'object' || depth > 5 || seen.indexOf(obj) !== -1) return null;
+                seen.push(obj);
+                if (typeof obj[name] === 'function') return obj[name].bind(obj);
+                for (var key in obj) {
+                    if (!Object.prototype.hasOwnProperty.call(obj, key)) continue;
+                    var child = obj[key];
+                    if (child && typeof child === 'object') {
+                        var found = findNamed(child, name, depth + 1, seen);
+                        if (typeof found === 'function') return found;
+                    }
+                }
+                return null;
+            }
+        })();
+    """.trimIndent()
 
     companion object {
         val JSON = Json {
@@ -628,7 +666,30 @@ class NovelPluginHost(
               g.__mslIReaderSourceIds=function(){var r=registry();return r&&r.getSourceIds?r.getSourceIds().map(String):[];};
               g.__mslIReaderBegin=function(id,key,method,argsJson){var p={state:"__pending__"};pending.set(id,p);
                 Promise.resolve().then(function(){var s=resolve(key);if(method==="__info")return {id:String(s.id),name:s.name,lang:s.lang,baseUrl:s.baseUrl};
-                  var args=JSON.parse(argsJson||"[]");if(method==="__latest"){var latest=s.getLatestUpdates||s.getLatestMangaList;if(typeof latest!=="function")throw new Error("هذا المصدر لا يوفّر واجهة أحدث الروايات في IReader");return latest.apply(s,args);}
+                  var args=JSON.parse(argsJson||"[]");
+                  // Prefer IReader's own SourceBridge: it applies the canonical filter/listing
+                  // semantics and returns the same serialized models as the official app.
+                  var bridge=g.SourceBridge||(g.IReaderSources&&g.IReaderSources.SourceBridge);
+                  function parseBridgeResult(result){return Promise.resolve(result).then(function(raw){return typeof raw==="string"?JSON.parse(raw):raw;});}
+                  if(method==="__search"){
+                    if(bridge&&typeof bridge.search==="function")return parseBridgeResult(bridge.search(String(key),String(args[0]||""),Number(args[1]||1)));
+                    if(typeof s.search==="function")return s.search(args[0],args[1]);
+                    throw new Error("هذا المصدر لا يوفّر البحث عبر واجهة IReader");
+                  }
+                  if(method==="__popular"){
+                    if(bridge&&typeof bridge.getPopular==="function")return parseBridgeResult(bridge.getPopular(String(key),Number(args[0]||1)));
+                    var popularListings=typeof s.getListings==="function"?s.getListings():[];
+                    var popularListing=popularListings.find(function(x){return String(x.name||"").toLowerCase()==="popular";})||popularListings[0]||null;
+                    if(typeof s.getMangaList!=="function")throw new Error("هذا المصدر لا يوفّر قائمة الأعمال");
+                    return s.getMangaList(popularListing,Number(args[0]||1));
+                  }
+                  if(method==="__latest"){
+                    if(bridge&&typeof bridge.getLatest==="function")return parseBridgeResult(bridge.getLatest(String(key),Number(args[0]||1)));
+                    var latestListings=typeof s.getListings==="function"?s.getListings():[];
+                    var latestListing=latestListings.find(function(x){return String(x.name||"").toLowerCase()==="latest";})||latestListings.slice(1)[0]||latestListings[0]||null;
+                    if(typeof s.getMangaList!=="function")throw new Error("هذا المصدر لا يوفّر قائمة أحدث الروايات");
+                    return s.getMangaList(latestListing,Number(args[0]||1));
+                  }
                   if(typeof s[method]!=="function")throw new Error("الميزة "+method+" غير متاحة في هذا المصدر");return s[method].apply(s,args);
                 }).then(function(value){if(pending.get(id)===p)p.state=JSON.stringify({ok:true,value:value===undefined?null:value});},function(e){if(pending.get(id)===p)p.state=JSON.stringify({ok:false,error:String((e&&e.message)||e)});});
               };

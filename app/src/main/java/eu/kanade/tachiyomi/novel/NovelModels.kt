@@ -19,6 +19,7 @@ data class NovelRepositoryEntry(
     val runtimeType: String = "lnreader-js",
     val checksum: String? = null,
     val sourceKey: String? = null,
+    val initFunction: String = "",
     val nsfw: Boolean = false,
     @kotlinx.serialization.Transient val repositoryUrl: String? = null,
     @kotlinx.serialization.Transient val libraryChecksums: Map<String, String> = emptyMap(),
@@ -52,6 +53,7 @@ data class NovelPluginInfo(
     val filters: JsonObject? = null,
     val pluginSettings: JsonObject? = null,
     val sourceKey: String? = null,
+    val initFunction: String = "",
     val nsfw: Boolean = false,
 )
 

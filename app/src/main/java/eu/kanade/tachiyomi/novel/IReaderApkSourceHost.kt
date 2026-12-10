@@ -111,8 +111,10 @@ internal class IReaderApkSourceHost(
                 "إصدار واجهة IReader غير متوافق: ${packageInfo.versionName ?: "غير معروف"} (المطلوب 2.x)"
             }
             val readOnlyApk = makeReadOnlyApkCopy(apkFile, installed.metadata.id)
-            val optimizedDir = File(appContext.codeCacheDir, "ireader_dex/${safeFileName(installed.metadata.id)}")
-                .apply { mkdirs() }
+            val optimizedDir = File(
+                appContext.codeCacheDir,
+                "ireader_dex/${safeFileName(installed.metadata.id)}_${apkFile.length()}_${apkFile.lastModified()}",
+            ).apply { mkdirs() }
             val classLoader = DexClassLoader(
                 readOnlyApk.absolutePath,
                 optimizedDir.absolutePath,
@@ -172,7 +174,12 @@ internal class IReaderApkSourceHost(
 
     fun forget(sourceId: String) {
         loaded.remove(sourceId)
-        runCatching { File(appContext.codeCacheDir, "ireader_dex/${safeFileName(sourceId)}").deleteRecursively() }
+        runCatching {
+            val dexRoot = File(appContext.codeCacheDir, "ireader_dex")
+            dexRoot.listFiles().orEmpty()
+                .filter { it.name == safeFileName(sourceId) || it.name.startsWith("${safeFileName(sourceId)}_") }
+                .forEach { it.deleteRecursively() }
+        }
         runCatching { File(appContext.codeCacheDir, "ireader_apk_cache/${safeFileName(sourceId)}.apk").delete() }
     }
 
@@ -192,10 +199,11 @@ internal class IReaderApkSourceHost(
     suspend fun latest(sourceId: String, page: Int): List<NovelItem> = withContext(Dispatchers.IO) {
         val source = requireSource(sourceId).source
         val listings = source.getListings()
-        val listing = listings.firstOrNull {
-            val normalized = it.name.lowercase()
-            "latest" in normalized || "new" in normalized || "recent" in normalized || "update" in normalized
-        } ?: listings.firstOrNull()
+        // Match IReader's SourceBridge.getLatest selection policy exactly:
+        // explicit "Latest", otherwise the second listing, otherwise the first.
+        val listing = listings.firstOrNull { it.name.equals("latest", ignoreCase = true) }
+            ?: listings.drop(1).firstOrNull()
+            ?: listings.firstOrNull()
         source.getMangaList(listing, page.coerceAtLeast(1)).mangas.map { it.toNovelItem(sourceId, source.name, requireSource(sourceId).metadata.nsfw) }
     }
 
@@ -286,8 +294,14 @@ internal class IReaderApkSourceHost(
     private fun makeReadOnlyApkCopy(source: File, sourceId: String): File {
         val dir = File(appContext.codeCacheDir, "ireader_apk_cache").apply { mkdirs() }
         val destination = File(dir, "${safeFileName(sourceId)}.apk")
-        if (!destination.exists() || destination.length() != source.length() || destination.lastModified() < source.lastModified()) {
+        val needsCopy = !destination.exists() ||
+            destination.length() != source.length() ||
+            destination.lastModified() != source.lastModified()
+        if (needsCopy) {
+            // Previous cache copies are read-only; make them writable before replacing.
+            if (destination.exists()) destination.setWritable(true, true)
             source.copyTo(destination, overwrite = true)
+            destination.setLastModified(source.lastModified())
         }
         destination.setReadable(true, true)
         destination.setWritable(false, false)
