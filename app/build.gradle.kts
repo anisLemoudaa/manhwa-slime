@@ -56,6 +56,8 @@ abstract class FilterIReaderAarToExplodedTransform : TransformAction<TransformPa
             "eu/kanade/tachiyomi/network/interceptor/SpecificHostRateLimitInterceptorKt",
             "eu/kanade/tachiyomi/network/interceptor/UncaughtExceptionInterceptor",
             "eu/kanade/tachiyomi/network/interceptor/UserAgentInterceptor",
+            "eu/kanade/tachiyomi/util/JsoupExtensionsKt",
+            "tachiyomi/core/common/util/lang/RxCoroutineBridgeKt",
             // These source API types also ship in the local source-api project,
             // which is included at runtime through data/domain/core-metadata.
             "eu/kanade/tachiyomi/source/CatalogueSource",
