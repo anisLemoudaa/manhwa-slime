@@ -76,7 +76,15 @@ abstract class FilterIReaderAarToExplodedTransform : TransformAction<TransformPa
                     }
                 }
                 source.entries().asSequence().forEach { entry ->
-                    val output = outputDir.resolve(entry.name).canonicalFile
+                    // AGP's android-exploded-aar format keeps classpath jars under jars/.
+                    // Keeping classes.jar at the AAR root makes Kotlin/Java compilers
+                    // omit the IReader API classes from the compile classpath.
+                    val relativePath = when {
+                        entry.name == "classes.jar" -> "jars/classes.jar"
+                        entry.name.startsWith("libs/") -> "jars/${entry.name}"
+                        else -> entry.name
+                    }
+                    val output = outputDir.resolve(relativePath).canonicalFile
                     require(output.toPath().startsWith(outputDir.canonicalFile.toPath())) {
                         "Invalid path in IReader AAR: ${entry.name}"
                     }
