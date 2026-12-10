@@ -12,7 +12,6 @@ import org.gradle.api.artifacts.transform.TransformAction
 import org.gradle.api.artifacts.transform.TransformOutputs
 import org.gradle.api.artifacts.transform.TransformParameters
 import org.gradle.api.artifacts.type.ArtifactTypeDefinition
-import org.gradle.api.attributes.Attribute
 import org.gradle.api.file.FileSystemLocation
 import org.gradle.api.provider.Provider
 import java.io.File
@@ -22,16 +21,15 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 
-private val ireaderFilteredAttribute = Attribute.of("eu.kanade.tachiyomi.ireader-filtered", Boolean::class.javaObjectType)
-private val IREADER_FILTERED_AAR = "ireader-filtered-aar"
+private val ireaderFilteredAarType = "ireader-original-aar"
 
-abstract class StripIReaderDuplicateNetworkTransform : TransformAction<TransformParameters.None> {
+abstract class FilterIReaderAarToExplodedTransform : TransformAction<TransformParameters.None> {
     @get:InputArtifact
     abstract val inputArtifact: Provider<FileSystemLocation>
 
     override fun transform(outputs: TransformOutputs) {
         val input = inputArtifact.get().asFile
-        val output = outputs.file("${input.nameWithoutExtension}-filtered.aar")
+        val outputDir = outputs.dir("${input.nameWithoutExtension}-filtered-exploded")
         val duplicatePrefixes = listOf(
             "eu/kanade/tachiyomi/network/AndroidCookieJar",
             "eu/kanade/tachiyomi/network/HttpException",
@@ -65,15 +63,20 @@ abstract class StripIReaderDuplicateNetworkTransform : TransformAction<Transform
                         }
                     }
                 }
-                ZipOutputStream(output.outputStream()).use { filteredAar ->
-                    source.entries().asSequence().forEach { entry ->
-                        filteredAar.putNextEntry(ZipEntry(entry.name))
+                source.entries().asSequence().forEach { entry ->
+                    val output = outputDir.resolve(entry.name).canonicalFile
+                    require(output.toPath().startsWith(outputDir.canonicalFile.toPath())) {
+                        "Invalid path in IReader AAR: ${entry.name}"
+                    }
+                    if (entry.isDirectory) {
+                        output.mkdirs()
+                    } else {
+                        output.parentFile.mkdirs()
                         if (entry.name == "classes.jar") {
-                            filteredClassesJar.inputStream().use { it.copyTo(filteredAar) }
+                            filteredClassesJar.copyTo(output, overwrite = true)
                         } else {
-                            source.getInputStream(entry).use { it.copyTo(filteredAar) }
+                            source.getInputStream(entry).use { stream -> output.outputStream().use(stream::copyTo) }
                         }
-                        filteredAar.closeEntry()
                     }
                 }
             }
@@ -84,42 +87,9 @@ abstract class StripIReaderDuplicateNetworkTransform : TransformAction<Transform
     }
 }
 
-dependencies.registerTransform(StripIReaderDuplicateNetworkTransform::class) {
-    from.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, "aar")
-        .attribute(ireaderFilteredAttribute, true)
-    to.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, IREADER_FILTERED_AAR)
-        .attribute(ireaderFilteredAttribute, true)
-}
-
-abstract class ExtractFilteredIReaderAarTransform : TransformAction<TransformParameters.None> {
-    @get:InputArtifact
-    abstract val inputArtifact: Provider<FileSystemLocation>
-
-    override fun transform(outputs: TransformOutputs) {
-        val input = inputArtifact.get().asFile
-        val outputDir = outputs.dir("${input.nameWithoutExtension}-exploded")
-        ZipFile(input).use { archive ->
-            archive.entries().asSequence().forEach { entry ->
-                val output = outputDir.resolve(entry.name).canonicalFile
-                require(output.toPath().startsWith(outputDir.canonicalFile.toPath())) {
-                    "Invalid path in IReader AAR: ${entry.name}"
-                }
-                if (entry.isDirectory) {
-                    output.mkdirs()
-                } else {
-                    output.parentFile.mkdirs()
-                    archive.getInputStream(entry).use { source -> output.outputStream().use(source::copyTo) }
-                }
-            }
-        }
-    }
-}
-
-dependencies.registerTransform(ExtractFilteredIReaderAarTransform::class) {
-    from.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, IREADER_FILTERED_AAR)
-        .attribute(ireaderFilteredAttribute, true)
+dependencies.registerTransform(FilterIReaderAarToExplodedTransform::class) {
+    from.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, ireaderFilteredAarType)
     to.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, "android-exploded-aar")
-        .attribute(ireaderFilteredAttribute, true)
 }
 
 plugins {
@@ -375,7 +345,7 @@ dependencies {
         withModule("io.github.ireaderorg:source-api-android") {
             allVariants {
                 attributes {
-                    attribute(ireaderFilteredAttribute, true)
+                    attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, ireaderFilteredAarType)
                 }
             }
         }
@@ -465,13 +435,7 @@ dependencies {
             attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, "jar")
         }
     }
-    implementation("io.github.ireaderorg:source-api-android:1.5.3") {
-        attributes {
-            attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, IREADER_FILTERED_AAR)
-            attribute(ireaderFilteredAttribute, true)
-        }
-    }
-
+    implementation("io.github.ireaderorg:source-api-android:1.5.3")
     // HTML parser
     implementation(libs.jsoup)
     implementation(libs.lottie.compose)
