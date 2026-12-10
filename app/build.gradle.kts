@@ -58,7 +58,9 @@ abstract class FilterIReaderAarToExplodedTransform : TransformAction<TransformPa
             // which is included at runtime through data/domain/core-metadata.
             "eu/kanade/tachiyomi/source/CatalogueSource",
             "eu/kanade/tachiyomi/source/ConfigurableSource",
+            "eu/kanade/tachiyomi/source/ConfigurableSourceKt",
             "eu/kanade/tachiyomi/source/NovelSource",
+            "eu/kanade/tachiyomi/source/NovelSourceKt",
             "eu/kanade/tachiyomi/source/Source",
             "eu/kanade/tachiyomi/source/SourceFactory",
             "eu/kanade/tachiyomi/source/UnmeteredSource",
