@@ -27,7 +27,7 @@ abstract class StripIReaderDuplicateNetworkTransform : TransformAction<Transform
 
     override fun transform(outputs: TransformOutputs) {
         val input = inputArtifact.get().asFile
-        val output = outputs.file("${input.nameWithoutExtension}-filtered.aar")
+        val output = outputs.file("${input.nameWithoutExtension}-filtered.jar")
         val duplicatePrefixes = listOf(
             "eu/kanade/tachiyomi/network/AndroidCookieJar",
             "eu/kanade/tachiyomi/network/HttpException",
@@ -42,63 +42,34 @@ abstract class StripIReaderDuplicateNetworkTransform : TransformAction<Transform
             "eu/kanade/tachiyomi/network/interceptor/UserAgentInterceptor",
         )
 
-        ZipFile(input).use { source ->
-            ZipOutputStream(output.outputStream()).use { target ->
-                source.entries().asSequence().forEach { entry ->
-                    if (entry.name == "classes.jar") {
-                        val classesJar = File.createTempFile("ireader-classes-", ".jar")
-                        val filteredClasses = File.createTempFile("ireader-classes-filtered-", ".jar")
-                        source.getInputStream(entry).use { inputStream ->
-                            classesJar.outputStream().use { inputStream.copyTo(it) }
+        val classesJar = File.createTempFile("ireader-classes-", ".jar")
+        try {
+            ZipFile(input).use { source ->
+                val classesEntry = source.getEntry("classes.jar") ?: error("IReader AAR has no classes.jar")
+                source.getInputStream(classesEntry).use { inputStream ->
+                    classesJar.outputStream().use { inputStream.copyTo(it) }
+                }
+            }
+            ZipFile(classesJar).use { classes ->
+                ZipOutputStream(output.outputStream()).use { filteredClasses ->
+                    classes.entries().asSequence().forEach { entry ->
+                        if (duplicatePrefixes.none { entry.name.startsWith(it) }) {
+                            filteredClasses.putNextEntry(ZipEntry(entry.name))
+                            classes.getInputStream(entry).use { it.copyTo(filteredClasses) }
+                            filteredClasses.closeEntry()
                         }
-                        ZipFile(classesJar).use { classes ->
-                            filteredClasses.outputStream().use { stream ->
-                                ZipOutputStream(stream).use { classesOutput ->
-                                    classes.entries().asSequence().forEach { classEntry ->
-                                        if (duplicatePrefixes.none { classEntry.name.startsWith(it) }) {
-                                            classesOutput.putNextEntry(ZipEntry(classEntry.name))
-                                            classes.getInputStream(classEntry).use { it.copyTo(classesOutput) }
-                                            classesOutput.closeEntry()
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        target.putNextEntry(ZipEntry(entry.name))
-                        filteredClasses.inputStream().use { it.copyTo(target) }
-                        target.closeEntry()
-                        classesJar.delete()
-                        filteredClasses.delete()
-                    } else {
-                        target.putNextEntry(ZipEntry(entry.name))
-                        source.getInputStream(entry).use { it.copyTo(target) }
-                        target.closeEntry()
                     }
                 }
             }
+        } finally {
+            classesJar.delete()
         }
-    }
-}
-
-abstract class RestoreIReaderAarArtifactTypeTransform : TransformAction<TransformParameters.None> {
-    @get:InputArtifact
-    abstract val inputArtifact: Provider<FileSystemLocation>
-
-    override fun transform(outputs: TransformOutputs) {
-        val input = inputArtifact.get().asFile
-        val output = outputs.file("${input.nameWithoutExtension}.aar")
-        input.copyTo(output)
     }
 }
 
 dependencies.registerTransform(StripIReaderDuplicateNetworkTransform::class) {
     from.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, "aar")
-    to.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, "ireader-filtered-aar")
-}
-
-dependencies.registerTransform(RestoreIReaderAarArtifactTypeTransform::class) {
-    from.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, "ireader-filtered-aar")
-    to.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, "aar")
+    to.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, "jar")
 }
 
 plugins {
@@ -431,12 +402,12 @@ dependencies {
     implementation("io.github.ireaderorg:source-api:1.5.3") {
         exclude(group = "io.github.ireaderorg", module = "source-api-android")
         attributes {
-            attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, "ireader-filtered-aar")
+            attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, "jar")
         }
     }
     implementation("io.github.ireaderorg:source-api-android:1.5.3") {
         attributes {
-            attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, "ireader-filtered-aar")
+            attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, "jar")
         }
     }
 
