@@ -129,9 +129,8 @@ android {
             isPseudoLocalesEnabled = true
         }
         val release = getByName("release") {
-            // IReader source-api bundles a duplicate HttpException class that R8 rejects.
-            isMinifyEnabled = false
-            isShrinkResources = false
+            isMinifyEnabled = true
+            isShrinkResources = true
 
             if (releaseSigningConfigured) {
                 signingConfig = signingConfigs.getByName("release")
@@ -275,7 +274,8 @@ dependencies {
     implementation(projects.core.common)
     implementation(projects.core.metro)
     implementation(projects.coreMetadata)
-    implementation(projects.sourceApi)
+    // IReader source-api supplies the runtime classes; the local API is compile-only.
+    compileOnly(projects.sourceApi)
     implementation(projects.sourceLocal)
     // Manhwa Slime Novel runtime: LNReader-compatible JavaScript sources.
     implementation(libs.novelQuickjs)

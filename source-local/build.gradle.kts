@@ -16,7 +16,8 @@ kotlin {
 }
 
 dependencies {
-    implementation(projects.sourceApi)
+    // IReader's source-api supplies the runtime implementation of these APIs.
+    compileOnly(projects.sourceApi)
     implementation(projects.i18n)
 
     implementation(projects.core.archive)
