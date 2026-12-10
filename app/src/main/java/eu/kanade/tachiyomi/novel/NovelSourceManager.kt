@@ -83,6 +83,17 @@ class NovelSourceManager internal constructor(
         ),
         BundledNovelSource(
             NovelRepositoryEntry(
+                "freekolnovel",
+                "Free Kol Novel",
+                "https://kolnovel.com",
+                "ar",
+                "1.0.0",
+                "builtin://freekolnovel",
+            ),
+            "novel-plugins/freekolnovel.js",
+        ),
+        BundledNovelSource(
+            NovelRepositoryEntry(
                 "sunovels",
                 "شمس الروايات",
                 "https://sunovels.com",
@@ -754,7 +765,10 @@ class NovelSourceManager internal constructor(
                     val existingCode = runCatching {
                         store.pluginFile(current).takeIf { it.exists() }?.readText()
                     }.getOrNull()
-                    if (shouldRefreshBundledPlugin(current.pluginUrl, source.manifest.url, existingCode, code)) {
+                    val isLegacyFreeKol = current.metadata.id == "freekolnovel" &&
+                        current.pluginUrl != source.manifest.url &&
+                        Uri.parse(current.metadata.site.orEmpty()).host.equals("free.kolnovel.com", ignoreCase = true)
+                    if (shouldRefreshBundledPlugin(current.pluginUrl, source.manifest.url, existingCode, code) || isLegacyFreeKol) {
                         val info = host.loadPlugin(source.manifest, code)
                         val file = store.savePlugin(source.manifest.url, code)
                         installed[installedIndex] = NovelInstalledPlugin(
