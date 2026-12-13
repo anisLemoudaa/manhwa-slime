@@ -91,6 +91,7 @@ import eu.kanade.tachiyomi.ui.more.NewUpdateScreen
 import eu.kanade.tachiyomi.ui.more.OnboardingScreen
 import eu.kanade.tachiyomi.ui.setting.SettingsScreen
 import eu.kanade.tachiyomi.mslime.MslAds
+import eu.kanade.tachiyomi.mslime.MslRankRewardSyncWorker
 import eu.kanade.tachiyomi.util.system.activeNetworkState
 import eu.kanade.tachiyomi.util.system.dpToPx
 import eu.kanade.tachiyomi.util.system.isBenchmarkBuildType
@@ -297,6 +298,7 @@ class MainActivity : BaseActivity() {
 
     override fun onResume() {
         super.onResume()
+        MslRankRewardSyncWorker.enqueue(this)
         if (activeNetworkState().isOnline) {
             window.decorView.post {
                 if (!isFinishing && !isDestroyed && activeNetworkState().isOnline) {

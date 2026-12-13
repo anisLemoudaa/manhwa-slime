@@ -48,6 +48,10 @@ class StatsViewModel(
     private val loggedInTrackers by lazy { trackerManager.loggedInTrackers() }
 
     init {
+        refresh()
+    }
+
+    fun refresh() {
         viewModelScope.launchIO {
             val libraryManga = getLibraryManga.await()
 

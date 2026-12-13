@@ -480,12 +480,12 @@ private fun MslCoinStoreDialog(
                     }
                 }
                 Text(
-                    if (vipActive) "عضوية VIP نشطة؛ إعلانات المكافآت متوقفة أثناء الاشتراك."
+                    if (vipActive) "عضوية VIP نشطة؛ ويمكنك أيضًا مشاهدة إعلان مكافأة اختياري للحصول على 15 عملة."
                     else "الطريقة الوحيدة للحصول على العملات هي مشاهدة الإعلانات المكافأة. أكمل الإعلان لتحصل على 15 عملة بعد تأكيد الخادم.",
                     color = MslDesignTokens.textPrimary,
                 )
                 Button(
-                    enabled = !busy && activity != null && MslWallet.enabled && !vipActive,
+                    enabled = !busy && activity != null && MslWallet.enabled,
                     onClick = {
                         val host = activity ?: return@Button
                         scope.launch {
@@ -559,9 +559,7 @@ private fun MslCoinStoreDialog(
                 }
                 Text(message, style = MaterialTheme.typography.bodySmall, color = MslDesignTokens.textSecondary)
                 if (busy) CircularProgressIndicator(color = MslDesignTokens.accentBright, trackColor = MslDesignTokens.border)
-                if (!vipActive) {
-                    Text("يمكنك جمع العملات بمشاهدة الإعلانات المتاحة.", style = MaterialTheme.typography.labelSmall, color = MslDesignTokens.textMuted)
-                }
+                Text("مشاهدة الإعلان اختيارية ومتاحة حتى مع عضوية VIP.", style = MaterialTheme.typography.labelSmall, color = MslDesignTokens.textMuted)
             }
         },
         confirmButton = {

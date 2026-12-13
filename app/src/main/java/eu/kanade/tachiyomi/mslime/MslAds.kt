@@ -197,10 +197,7 @@ object MslAds {
         onAdClosed: () -> Unit,
         onAdUnavailable: () -> Unit,
     ): Boolean {
-        if (MslVip.cachedActive(activity)) {
-            onAdUnavailable()
-            return false
-        }
+        // VIP suppresses interstitials, but users may still opt in to rewarded ads for coins.
         if (!BuildConfig.COIN_WALLET_ENABLED || (!BuildConfig.DEBUG && !BuildConfig.UNITY_ADS_S2S_ENABLED) || !sdkInitialized.get()) {
             onAdUnavailable()
             return false

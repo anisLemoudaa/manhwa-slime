@@ -316,7 +316,7 @@ private fun MslNotificationsContent(
                 when (filter) {
                     1 -> items.filter { it.type.equals("chapter", true) || it.type.equals("update", true) || it.title.contains("فصل") }
                     2 -> items.filter { it.type.equals("follow", true) || it.title.contains("متابع") }
-                    3 -> items.filter { it.type.contains("reward", true) || it.title.contains("مكاف") || it.body.contains("مكاف") }
+                    3 -> items.filter { it.type.contains("reward", true) || it.title.contains("مكاف") || it.body.contains("مكاف") || it.title.contains("VIP", true) }
                     else -> items
                 }
             }
@@ -392,21 +392,26 @@ private fun MslNotificationCard(item: MslNotificationItem, onClick: () -> Unit) 
         ) {
             Surface(
                 modifier = Modifier.size(40.dp),
-                shape = CircleShape,
-                color = MslDesignTokens.accent.copy(alpha = 0.12f),
+                shape = if (item.type.equals("system", true) && item.title.contains("VIP", true)) RoundedCornerShape(12.dp) else CircleShape,
+                color = if (item.type.equals("system", true) && item.title.contains("VIP", true)) Color(0xFF3A2B13) else MslDesignTokens.accent.copy(alpha = 0.12f),
+                border = if (item.type.equals("system", true) && item.title.contains("VIP", true)) BorderStroke(1.dp, Color(0xFFD9B65D)) else null,
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    val icon = when {
-                        item.type.equals("chapter", true) || item.type.equals("update", true) -> MaterialSymbols.Rounded.CollectionsBookmark
-                        item.type.equals("follow", true) -> MaterialSymbols.Rounded.Person
-                        item.type.equals("like", true) || item.type.equals("comment", true) || item.type.equals("reply", true) -> MaterialSymbols.Rounded.Favorite
-                        item.type.contains("reward", true) || item.title.contains("مكاف") -> MaterialSymbols.Rounded.AttachMoney
-                        else -> null
-                    }
-                    if (icon != null) {
-                        Icon(icon, contentDescription = null, tint = MslDesignTokens.accentBright, modifier = Modifier.size(21.dp))
+                    if (item.type.equals("system", true) && item.title.contains("VIP", true)) {
+                        Text("VIP", color = Color(0xFFFFD978), fontWeight = FontWeight.Black, fontSize = 10.sp)
                     } else {
-                        Icon(painterResource(eu.kanade.tachiyomi.R.drawable.ic_notification_bell), contentDescription = null, tint = MslDesignTokens.accentBright, modifier = Modifier.size(21.dp))
+                        val icon = when {
+                            item.type.equals("chapter", true) || item.type.equals("update", true) -> MaterialSymbols.Rounded.CollectionsBookmark
+                            item.type.equals("follow", true) -> MaterialSymbols.Rounded.Person
+                            item.type.equals("like", true) || item.type.equals("comment", true) || item.type.equals("reply", true) -> MaterialSymbols.Rounded.Favorite
+                            item.type.contains("reward", true) || item.title.contains("مكاف", true) -> MaterialSymbols.Rounded.AttachMoney
+                            else -> null
+                        }
+                        if (icon != null) {
+                            Icon(icon, contentDescription = null, tint = MslDesignTokens.accentBright, modifier = Modifier.size(21.dp))
+                        } else {
+                            Icon(painterResource(eu.kanade.tachiyomi.R.drawable.ic_notification_bell), contentDescription = null, tint = MslDesignTokens.accentBright, modifier = Modifier.size(21.dp))
+                        }
                     }
                 }
             }

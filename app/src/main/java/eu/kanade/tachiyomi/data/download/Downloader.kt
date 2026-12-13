@@ -246,7 +246,7 @@ class Downloader(
                 if (!MslChapterAccess.hasAccess(context, chapterKey)) {
                     download.status = Download.State.ERROR
                     notifier.onError(
-                        "الفصل مقفل. افتحه مقابل عملة واحدة من قائمة الفصول أولًا.",
+                        "تنزيل الفصل يتطلب فتحه مقابل عملة واحدة من قائمة الفصول. القراءة متاحة مجانًا.",
                         download.chapter.name,
                         download.manga.title,
                         download.manga.id,

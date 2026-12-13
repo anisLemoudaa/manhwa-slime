@@ -108,6 +108,7 @@ object MslRank {
         val pending = prefs.getStringSet("chapter_keys", emptySet()).orEmpty().toMutableSet()
         pending += chapterKey
         prefs.edit().putStringSet("chapter_keys", pending).apply()
+        MslRankRewardSyncWorker.enqueue(context)
     }
 
     private fun postChapterReward(context: Context, chapterKey: String): Boolean = runCatching {
@@ -129,15 +130,16 @@ object MslRank {
         return awarded
     }
 
-    fun syncPendingChapterRewards(context: Context) {
+    fun syncPendingChapterRewards(context: Context): Boolean {
         val prefs = pendingRewards(context)
         val pending = prefs.getStringSet("chapter_keys", emptySet()).orEmpty().toSet()
         for (chapterKey in pending) {
-            if (!postChapterReward(context, chapterKey)) break
+            if (!postChapterReward(context, chapterKey)) return false
             val current = prefs.getStringSet("chapter_keys", emptySet()).orEmpty().toMutableSet()
             current.remove(chapterKey)
             prefs.edit().putStringSet("chapter_keys", current).apply()
         }
+        return true
     }
 }
 

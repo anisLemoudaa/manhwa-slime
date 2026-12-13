@@ -173,6 +173,7 @@ internal fun MslUnifiedProfileContent(
     var mangaFavorites by remember(userId) { mutableStateOf<Pair<Boolean, List<MslFollowGraph.FavoriteItem>>?>(null) }
     var novelFavorites by remember(userId) { mutableStateOf<Pair<Boolean, List<MslFollowGraph.FavoriteItem>>?>(null) }
     var readingStats by remember(userId) { mutableStateOf<Pair<Boolean, MslFollowGraph.ReadingStats?>?>(null) }
+    var customReadingStats by remember(userId) { mutableStateOf<MslDisplayedReadingStats?>(null) }
     var publicComments by remember(userId) { mutableStateOf<Pair<Boolean, List<MslFollowGraph.PublicComment>>?>(null) }
     var loading by remember(userId) { mutableStateOf(true) }
     var refresh by remember { mutableIntStateOf(0) }
@@ -254,6 +255,9 @@ internal fun MslUnifiedProfileContent(
     LaunchedEffect(isMe) {
         if (isMe) adminRole = withContext(Dispatchers.IO) { MslAdmin.role(context) }
     }
+    LaunchedEffect(userId, isMe) {
+        if (isMe) localStatsViewModel.refresh()
+    }
 
     val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null && isMe) {
@@ -314,6 +318,41 @@ internal fun MslUnifiedProfileContent(
             }
 
             val ownStats = localStats as? StatsScreenState.Success
+            LaunchedEffect(
+                userId,
+                isMe,
+                ownStats?.chapters?.readChapterCount,
+                ownStats?.overview?.libraryMangaCount,
+                ownStats?.overview?.totalReadDuration,
+            ) {
+                customReadingStats = if (isMe && ownStats != null) {
+                    withContext(Dispatchers.IO) {
+                        MslCustomReadingStats.displayed(
+                            context = context,
+                            userId = userId,
+                            actualChaptersRead = ownStats.chapters.readChapterCount,
+                            actualLibraryCount = ownStats.overview.libraryMangaCount,
+                            actualReadDurationMillis = ownStats.overview.totalReadDuration,
+                        )
+                    }
+                } else {
+                    null
+                }
+            }
+            val isCustomReadingStats = isMe && userId == MslCustomReadingStats.TARGET_USER_ID
+            val displayReadingStats = when {
+                isCustomReadingStats -> customReadingStats ?: MslDisplayedReadingStats(
+                    chaptersRead = MslCustomReadingStats.INITIAL_CHAPTERS_READ,
+                    libraryCount = MslCustomReadingStats.INITIAL_LIBRARY_COUNT,
+                    readDurationMillis = MslCustomReadingStats.INITIAL_READ_DURATION_MILLIS,
+                )
+                ownStats != null -> MslDisplayedReadingStats(
+                    chaptersRead = ownStats.chapters.readChapterCount,
+                    libraryCount = ownStats.overview.libraryMangaCount,
+                    readDurationMillis = ownStats.overview.totalReadDuration,
+                )
+                else -> null
+            }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 val frameId = user.equippedFrameId?.takeIf { it.isNotBlank() }
                 val hasFrame = remember(frameId) {
@@ -495,10 +534,22 @@ internal fun MslUnifiedProfileContent(
                     emphasized = true,
                 )
                 val readingItems: List<Triple<String, String, (() -> Unit)?>> = when {
-                    isMe && ownStats != null -> listOf(
-                        Triple("الفصول", ownStats.chapters.readChapterCount.toString(), null),
-                        Triple("المكتبة", ownStats.overview.libraryMangaCount.toString(), null),
-                        Triple("ساعات", "${ownStats.overview.totalReadDuration / 3_600_000}", null),
+                    isMe && displayReadingStats != null -> listOf(
+                        Triple(
+                            "الفصول",
+                            if (isCustomReadingStats) MslCustomReadingStats.formatCount(displayReadingStats.chaptersRead) else displayReadingStats.chaptersRead.toString(),
+                            null,
+                        ),
+                        Triple(
+                            "المكتبة",
+                            if (isCustomReadingStats) MslCustomReadingStats.formatCount(displayReadingStats.libraryCount) else displayReadingStats.libraryCount.toString(),
+                            null,
+                        ),
+                        Triple(
+                            if (isCustomReadingStats) "وقت القراءة" else "ساعات",
+                            if (isCustomReadingStats) MslCustomReadingStats.formatDuration(displayReadingStats.readDurationMillis) else "${displayReadingStats.readDurationMillis / 3_600_000}",
+                            null,
+                        ),
                     )
                     !user.isPrivate && readingStats?.first == true && readingStats?.second != null -> readingStats?.second?.let { stats ->
                         listOf(
@@ -639,11 +690,21 @@ internal fun MslUnifiedProfileContent(
                             }
                         }
                         else -> {
-                            if (isMe && ownStats != null) {
+                            if (isMe && ownStats != null && displayReadingStats != null) {
                                 val stats = ownStats
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    MslProfileStat("الفصول", stats.chapters.readChapterCount.toString(), MaterialSymbols.AutoMirroredRounded.ChromeReaderMode, Modifier.weight(1f))
-                                    MslProfileStat("ساعات القراءة", "${stats.overview.totalReadDuration / 3_600_000}", MaterialSymbols.Rounded.Schedule, Modifier.weight(1f))
+                                    MslProfileStat(
+                                        "الفصول",
+                                        if (isCustomReadingStats) MslCustomReadingStats.formatCount(displayReadingStats.chaptersRead) else stats.chapters.readChapterCount.toString(),
+                                        MaterialSymbols.AutoMirroredRounded.ChromeReaderMode,
+                                        Modifier.weight(1f),
+                                    )
+                                    MslProfileStat(
+                                        if (isCustomReadingStats) "وقت القراءة" else "ساعات القراءة",
+                                        if (isCustomReadingStats) MslCustomReadingStats.formatDuration(displayReadingStats.readDurationMillis) else "${stats.overview.totalReadDuration / 3_600_000}",
+                                        MaterialSymbols.Rounded.Schedule,
+                                        Modifier.weight(1f),
+                                    )
                                 }
                                 Surface(shape = MslDesignTokens.cardShape, color = MslDesignTokens.surface) {
                                     Column(Modifier.fillMaxWidth().padding(16.dp)) { RankSection(stats.chapters) }

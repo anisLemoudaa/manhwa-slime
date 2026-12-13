@@ -184,7 +184,7 @@ fun MangaChapterListItem(
                     IconButton(onClick = onUnlockClick) {
                         Icon(
                             painter = painterResource(R.drawable.ic_chapter_lock_24dp),
-                            contentDescription = "مقفل — فتح مقابل عملة واحدة",
+                            contentDescription = "التنزيل مقفل — القراءة مجانية؛ افتح التنزيل مقابل عملة واحدة",
                             tint = MaterialTheme.colorScheme.error,
                         )
                     }

@@ -613,7 +613,7 @@ class MangaViewModel(
         }
     }
 
-    /** Unlock selected chapters with the server-owned one-coin price; the server commits the batch atomically. */
+    /** Unlock selected chapters for download with the server-owned one-coin price; the server commits atomically. */
     fun unlockChapters(chapters: List<Chapter>) {
         val manga = successState?.manga ?: return
         val keys = chapters.mapNotNull { chapter ->
@@ -633,11 +633,11 @@ class MangaViewModel(
                     val charged = result.charged
                     val opened = keys.size
                     val noun = if (opened == 1) "فصل" else "فصول"
-                    "تم فتح $opened $noun مقابل $charged عملة."
+                    "تم فتح تنزيل $opened $noun مقابل $charged عملة. القراءة متاحة مجانًا."
                 }
                 result.status == "insufficient" ->
                     "الرصيد غير كافٍ. الرصيد: ${result.balance ?: 0}، المطلوب: ${result.required} عملة."
-                else -> "تعذر فتح الفصول. أعد المحاولة لاحقًا."
+                else -> "تعذر فتح التنزيل. أعد المحاولة لاحقًا."
             }
             if (result?.allowed == true) {
                 val unlockedKeys = MslChapterAccess.cachedKeys(context)

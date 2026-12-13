@@ -402,6 +402,7 @@ object MslCloudSync {
     }
 
     fun syncAfterLogin(ctx: Context) {
+        MslRankRewardSyncWorker.enqueue(ctx)
         Thread {
             runCatching {
                 MslRank.syncPendingChapterRewards(ctx)
