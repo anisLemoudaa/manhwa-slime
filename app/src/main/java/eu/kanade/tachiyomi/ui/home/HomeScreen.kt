@@ -444,6 +444,13 @@ object HomeScreen : Screen() {
                 favoriteCounts[MslFavoriteKind.COMMUNITY] ?: 0,
                 showCount = true,
             ) { navigate(FavoriteCommunityTab) }
+            DrawerItem(
+                MslFavoriteKind.COMMUNITY_MANHWA.label,
+                MaterialSymbols.Rounded.Explore,
+                current == FavoriteCommunityManhwaTab,
+                favoriteCounts[MslFavoriteKind.COMMUNITY_MANHWA] ?: 0,
+                showCount = true,
+            ) { navigate(FavoriteCommunityManhwaTab) }
 
             HorizontalDivider(color = MslDesignTokens.border, modifier = Modifier.padding(vertical = 8.dp, horizontal = 8.dp))
             DrawerItem("الملف الشخصي", MaterialSymbols.Rounded.Person, current == ProfileTab) { navigate(ProfileTab) }

@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.mslime
 
+import android.os.SystemClock
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -36,6 +37,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -351,6 +353,20 @@ private fun MslReaderHeading() {
 @Composable
 private fun MslReaderPodiumCard(snapshot: MslBestReaders.Snapshot, period: String, onOpenUser: (String) -> Unit) {
     val leaders = snapshot.entries.filter { it.position in 1..3 }.associateBy { it.position }
+    var secondsRemaining by remember(period, snapshot.periodKey, snapshot.secondsLeft) {
+        mutableLongStateOf(snapshot.secondsLeft.coerceAtLeast(0L))
+    }
+    LaunchedEffect(period, snapshot.periodKey, snapshot.secondsLeft) {
+        val initialSeconds = snapshot.secondsLeft.coerceAtLeast(0L)
+        val startedAt = SystemClock.elapsedRealtime()
+        secondsRemaining = initialSeconds
+        while (isActive && period != READER_PERIOD_ALL_TIME && initialSeconds > 0L) {
+            val elapsed = ((SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(0L) / 1_000L)
+            secondsRemaining = (initialSeconds - elapsed).coerceAtLeast(0L)
+            if (secondsRemaining == 0L) break
+            delay(250L)
+        }
+    }
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
@@ -381,7 +397,7 @@ private fun MslReaderPodiumCard(snapshot: MslBestReaders.Snapshot, period: Strin
                         Text(periodChampionTitle(period), color = Color(0xFFC1D1C4), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     }
                     Text(
-                        periodDisplayLabel(period, snapshot.periodKey),
+                        if (period == READER_PERIOD_ALL_TIME) "كل الوقت" else if (secondsRemaining > 0L) "ينتهي خلال ${formatReaderCountdown(secondsRemaining)}" else "انتهت الفترة",
                         modifier = Modifier
                             .clip(RoundedCornerShape(9.dp))
                             .background(Color.White.copy(alpha = 0.04f))
@@ -389,6 +405,7 @@ private fun MslReaderPodiumCard(snapshot: MslBestReaders.Snapshot, period: Strin
                         color = Color(0xFFAAB8AE),
                         fontSize = 10.sp,
                         maxLines = 1,
+                        softWrap = false,
                     )
                 }
                 if (leaders.isEmpty()) {
@@ -786,6 +803,19 @@ private fun periodDisplayLabel(period: String, periodKey: String): String {
         else -> SimpleDateFormat("MMMM · yyyy", Locale.forLanguageTag("ar")).apply { timeZone = TimeZone.getTimeZone("UTC") }
     }
     return formatter.format(date)
+}
+
+private fun formatReaderCountdown(totalSeconds: Long): String {
+    val safeSeconds = totalSeconds.coerceAtLeast(0L)
+    val days = safeSeconds / 86_400L
+    val hours = (safeSeconds % 86_400L) / 3_600L
+    val minutes = (safeSeconds % 3_600L) / 60L
+    val seconds = safeSeconds % 60L
+    return if (days > 0L) {
+        String.format(Locale.US, "%dي %02d:%02d:%02d", days, hours, minutes, seconds)
+    } else {
+        String.format(Locale.US, "%02d:%02d:%02d", hours, minutes, seconds)
+    }
 }
 
 private fun periodActivityLabel(period: String): String = when (period) {

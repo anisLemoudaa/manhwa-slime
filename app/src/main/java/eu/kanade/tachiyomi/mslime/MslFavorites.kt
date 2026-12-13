@@ -18,8 +18,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -72,6 +72,7 @@ enum class MslFavoriteKind(val label: String, val wireType: String) {
     MANGA("المانغا المفضلة", "manga"),
     NOVEL("الروايات المفضلة", "novel"),
     COMMUNITY("روايات المجتمع المفضلة", "community_novel"),
+    COMMUNITY_MANHWA("مانهوا المجتمع المفضلة", "community_manhwa"),
 }
 
 data class MslFavoriteItem(
@@ -154,6 +155,17 @@ object MslFavorites {
                     }.toMutableList()
                     val hideAdultContent = MslAdultContentFilter.isEnabled(context)
                     items += loadCommunityLibrary(token, uid, hideAdultContent)
+                    items += CommunityManhwaApi.list(context, scope = "favorites")
+                        .filterNot { hideAdultContent && it.ageRating == "mature" }
+                        .map { manhwa ->
+                            MslFavoriteItem(
+                                kind = MslFavoriteKind.COMMUNITY_MANHWA,
+                                itemKey = manhwa.id,
+                                title = manhwa.titleAr.ifBlank { manhwa.titleEn },
+                                cover = CommunityManhwaApi.coverUrl(manhwa.coverPath),
+                                sourceId = "community",
+                            )
+                        }
                     val safeItems = items.filterNot { item ->
                         if (!hideAdultContent) return@filterNot false
                         if (item.kind == MslFavoriteKind.COMMUNITY) return@filterNot hasAdultContentMarker(item.title)
@@ -201,18 +213,22 @@ object MslFavorites {
             try {
                 val token = MslSupabase.token(context) ?: error("انتهت جلسة الدخول. سجّل الدخول ثم أعد المحاولة.")
                 val uid = MslSupabase.uid(context).takeIf(String::isNotBlank) ?: error("تعذّر تحديد المستخدم الحالي.")
-                val rowSuccess = writeFavoriteRow(token, uid, item, item.kind.wireType, desired, optimistic.addedAt)
-                val success = if (!rowSuccess) {
-                    false
-                } else if (item.kind == MslFavoriteKind.COMMUNITY) {
-                    val librarySuccess = CommunityNovelApi.toggleLibrary(context, item.itemKey, desired)
-                    if (!librarySuccess) {
-                        // Keep the existing community library behavior in sync; compensate the new row on failure.
-                        runCatching { writeFavoriteRow(token, uid, item, item.kind.wireType, !desired, item.addedAt) }
-                    }
-                    librarySuccess
+                val success = if (item.kind == MslFavoriteKind.COMMUNITY_MANHWA) {
+                    CommunityManhwaApi.setFavorite(context, item.itemKey, desired)
                 } else {
-                    true
+                    val rowSuccess = writeFavoriteRow(token, uid, item, item.kind.wireType, desired, optimistic.addedAt)
+                    if (!rowSuccess) {
+                        false
+                    } else if (item.kind == MslFavoriteKind.COMMUNITY) {
+                        val librarySuccess = CommunityNovelApi.toggleLibrary(context, item.itemKey, desired)
+                        if (!librarySuccess) {
+                            // Keep the existing community library behavior in sync; compensate the new row on failure.
+                            runCatching { writeFavoriteRow(token, uid, item, item.kind.wireType, !desired, item.addedAt) }
+                        }
+                        librarySuccess
+                    } else {
+                        true
+                    }
                 }
                 if (!success) error("لم يتم حفظ التغيير في Supabase. حاول مجددًا.")
                 if (item.kind == MslFavoriteKind.MANGA && !desired) {
@@ -310,6 +326,7 @@ fun MslFavoriteListScreen(kind: MslFavoriteKind, onOpen: (MslFavoriteItem) -> Un
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
     val state by MslFavorites.snapshot.collectAsState()
+    val gridState = rememberLazyGridState()
     LaunchedEffect(Unit) {
         if (!state.loaded && !state.loading) MslFavorites.load(context)
     }
@@ -322,51 +339,68 @@ fun MslFavoriteListScreen(kind: MslFavoriteKind, onOpen: (MslFavoriteItem) -> Un
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
+    val items = state.items.filter { it.kind == kind }
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MslDesignTokens.background)
-            .padding(horizontal = 18.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = Modifier.fillMaxSize().background(MslDesignTokens.background),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text(kind.label, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, color = MslDesignTokens.textPrimary)
+        Text(
+            kind.label,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp),
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.ExtraBold,
+            color = MslDesignTokens.textPrimary,
+        )
         when {
-            state.loading && !state.loaded -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            state.loading && !state.loaded -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = MslDesignTokens.accentBright)
             }
             state.loginRequired -> FavoriteMessage(
                 message = "يلزم تسجيل الدخول لعرض المفضلة ومزامنتها مع حسابك.",
                 action = "تسجيل الدخول",
                 onAction = { MslAuth.startGoogle(context, link = false) },
+                modifier = Modifier.weight(1f).fillMaxWidth(),
             )
             state.error != null -> FavoriteMessage(
                 message = state.error ?: "تعذّر تحميل المفضلة.",
                 action = "إعادة المحاولة",
                 onAction = { scope.launch { MslFavorites.load(context, force = true) } },
+                modifier = Modifier.weight(1f).fillMaxWidth(),
             )
-            state.items.none { it.kind == kind } -> Text(
+            items.isEmpty() -> Text(
                 "لا توجد أعمال في هذه القائمة بعد",
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 54.dp)
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(MslDesignTokens.surface)
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 44.dp)
+                    .clip(RoundedCornerShape(20.dp)).background(MslDesignTokens.surface)
                     .padding(horizontal = 20.dp, vertical = 28.dp),
                 color = MslDesignTokens.textSecondary,
                 style = MaterialTheme.typography.bodyLarge,
             )
-            else -> LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                items(state.items.filter { it.kind == kind }, key = { "${it.kind.name}:${it.itemKey}" }) { item ->
-                    FavoriteRow(item = item, onOpen = { onOpen(item) }, onRemove = {
-                        scope.launch {
-                            val error = MslFavorites.toggle(context, item)
-                            if (error != null) Toast.makeText(context, error, Toast.LENGTH_LONG).show()
+            else -> MslWorkGrid(Modifier.weight(1f).fillMaxWidth(), gridState) {
+                items(items, key = { "${it.kind.name}:${it.itemKey}" }) { item ->
+                    Box {
+                        MslWorkCard(
+                            title = item.title,
+                            cover = item.cover,
+                            subtitle = when (kind) {
+                                MslFavoriteKind.COMMUNITY -> "رواية المجتمع"
+                                MslFavoriteKind.COMMUNITY_MANHWA -> "مانهوا المجتمع"
+                                else -> item.sourceId?.takeIf(String::isNotBlank) ?: kind.label.removeSuffix(" المفضلة")
+                            },
+                            onClick = { onOpen(item) },
+                        )
+                        IconButton(
+                            onClick = {
+                                scope.launch {
+                                    val error = MslFavorites.toggle(context, item)
+                                    if (error != null) Toast.makeText(context, error, Toast.LENGTH_LONG).show()
+                                }
+                            },
+                            modifier = Modifier.align(Alignment.TopEnd).padding(5.dp).size(32.dp)
+                                .clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.62f)),
+                        ) {
+                            MslSvgIcon(MslSvgIcons.Close, "إزالة من المفضلة", tint = Color.White, modifier = Modifier.size(17.dp))
                         }
-                    })
+                    }
                 }
             }
         }
@@ -374,9 +408,9 @@ fun MslFavoriteListScreen(kind: MslFavoriteKind, onOpen: (MslFavoriteItem) -> Un
 }
 
 @Composable
-private fun FavoriteMessage(message: String, action: String, onAction: () -> Unit) {
+private fun FavoriteMessage(message: String, action: String, onAction: () -> Unit, modifier: Modifier = Modifier) {
     Column(
-        modifier = Modifier.fillMaxSize().padding(24.dp),
+        modifier = modifier.fillMaxSize().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {

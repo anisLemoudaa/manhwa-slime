@@ -42,6 +42,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import eu.kanade.presentation.util.Screen
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Delete
 
@@ -236,8 +237,13 @@ internal fun mxCount(value: Long): String = when {
 
 internal enum class MxScreen { HOME, DETAILS, READER, MINE, FORM, UPLOAD, ADMIN }
 
+class CommunityManhwaOpenScreen(private val manhwaId: String) : Screen() {
+    @Composable
+    override fun Content() { CommunityManhwaScreen(initialId = manhwaId) }
+}
+
 @Composable
-fun CommunityManhwaScreen() {
+fun CommunityManhwaScreen(initialId: String? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val stack = remember { mutableStateListOf(MxScreen.HOME) }
@@ -279,6 +285,10 @@ fun CommunityManhwaScreen() {
             }
             opening = false
         }
+    }
+
+    LaunchedEffect(initialId) {
+        if (!initialId.isNullOrBlank()) open(initialId)
     }
 
     BackHandler(enabled = stack.size > 1) { back() }
@@ -499,6 +509,14 @@ private fun MxDetails(
     var newestFirst by remember { mutableStateOf(true) }
     var showReport by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var commentsChapter by remember { mutableStateOf<CommunityManhwaApi.Chapter?>(null) }
+    var downloadedChapters by remember(manhwa.id) { mutableStateOf<Set<String>>(emptySet()) }
+    var downloadProgress by remember(manhwa.id) { mutableStateOf<Map<String, Float>>(emptyMap()) }
+    LaunchedEffect(chapters) {
+        downloadedChapters = withContext(Dispatchers.IO) {
+            chapters.filter { CommunityManhwaApi.isChapterDownloaded(context, it) }.map { it.id }.toSet()
+        }
+    }
     val readable = remember(chapters) { chapters.sortedBy { it.number } }
     val resume = readable.firstOrNull { it.id == manhwa.progressChapterId }
     val start = resume ?: readable.firstOrNull { it.reviewStatus == "approved" } ?: readable.firstOrNull()
@@ -635,6 +653,34 @@ private fun MxDetails(
                     }
                     if (chapter.reviewStatus != "approved") MxStatusBadge(chapter.reviewStatus)
                     if (chapter.id == manhwa.progressChapterId) MslSvgIcon(MslSvgIcons.Visibility, "آخر قراءة", tint = MxAccent, modifier = Modifier.size(18.dp))
+                    IconButton(onClick = { commentsChapter = chapter }, modifier = Modifier.size(40.dp)) {
+                        MslSvgIcon(MslSvgIcons.Chapters, "تعليقات ${chapter.displayTitle}", tint = MxAccent, modifier = Modifier.size(19.dp))
+                    }
+                    val progress = downloadProgress[chapter.id]
+                    IconButton(
+                        onClick = {
+                            if (chapter.id !in downloadedChapters && chapter.id !in downloadProgress) {
+                                downloadProgress = downloadProgress + (chapter.id to 0f)
+                                scope.launch {
+                                    val result = withContext(Dispatchers.IO) {
+                                        CommunityManhwaApi.downloadChapterForOffline(context, chapter) { value ->
+                                            scope.launch { downloadProgress = downloadProgress + (chapter.id to value) }
+                                        }
+                                    }
+                                    downloadProgress = downloadProgress - chapter.id
+                                    result.fold(
+                                        onSuccess = { downloadedChapters = downloadedChapters + chapter.id; Toast.makeText(context, "تم تحميل ${chapter.displayTitle}", Toast.LENGTH_SHORT).show() },
+                                        onFailure = { Toast.makeText(context, it.message ?: "تعذّر تحميل الفصل", Toast.LENGTH_LONG).show() },
+                                    )
+                                }
+                            }
+                        },
+                        enabled = chapter.reviewStatus == "approved" || isOwner,
+                        modifier = Modifier.size(40.dp),
+                    ) {
+                        if (progress != null) CircularProgressIndicator(progress = { progress }, modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = MxAccent)
+                        else MslSvgIcon(if (chapter.id in downloadedChapters) MslSvgIcons.Downloaded else MslSvgIcons.Download, if (chapter.id in downloadedChapters) "تم التنزيل" else "تنزيل ${chapter.displayTitle}", tint = MxAccent, modifier = Modifier.size(20.dp))
+                    }
                 }
                 HorizontalDivider(color = MxLine, modifier = Modifier.padding(horizontal = 16.dp))
             }
@@ -648,6 +694,14 @@ private fun MxDetails(
                 }
             }
         }
+    }
+
+    commentsChapter?.let { chapter ->
+        MslCommentsDialog(
+            title = "${manhwa.titleAr} · ${chapter.displayTitle}",
+            discussionKey = "community-manhwa:${manhwa.id}:${chapter.id}",
+            onDismiss = { commentsChapter = null },
+        )
     }
 
     if (showReport) {

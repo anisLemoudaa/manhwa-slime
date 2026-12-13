@@ -73,6 +73,7 @@ import eu.kanade.presentation.manga.components.LibraryBottomActionMenu
 import eu.kanade.presentation.more.onboarding.GETTING_STARTED_URL
 import eu.kanade.presentation.util.Tab
 import eu.kanade.tachiyomi.mslime.CommunityNovelOpenScreen
+import eu.kanade.tachiyomi.mslime.CommunityManhwaOpenScreen
 import eu.kanade.tachiyomi.mslime.MslDesignTokens
 import eu.kanade.tachiyomi.mslime.MslMetric
 import eu.kanade.tachiyomi.mslime.MslMetricRow
@@ -300,6 +301,7 @@ data object LibraryTab : Tab {
                                     onOpenManga = { navigator.push(MangaScreen(it)) },
                                     onOpenNovel = { sourceId, path, title -> navigator.push(NovelDetailsScreen(sourceId, path, title)) },
                                     onOpenCommunityNovel = { navigator.push(CommunityNovelOpenScreen(it)) },
+                                    onOpenCommunityManhwa = { navigator.push(CommunityManhwaOpenScreen(it)) },
                                 )
                             }
                         }
@@ -427,6 +429,7 @@ private fun UnifiedLibraryContent(
     onOpenManga: (Long) -> Unit,
     onOpenNovel: (String, String, String) -> Unit,
     onOpenCommunityNovel: (String) -> Unit,
+    onOpenCommunityManhwa: (String) -> Unit,
 ) {
     val localEntries = remember(mangaItems) {
         mangaItems.mapNotNull { item ->
@@ -461,6 +464,9 @@ private fun UnifiedLibraryContent(
                 }
                 MslFavoriteKind.COMMUNITY -> item.itemKey.takeIf(String::isNotBlank)?.let { id ->
                     UnifiedLibraryEntry("community:$id", item.kind, item.title, item.cover, novelPath = id)
+                }
+                MslFavoriteKind.COMMUNITY_MANHWA -> item.itemKey.takeIf(String::isNotBlank)?.let { id ->
+                    UnifiedLibraryEntry("community-manhwa:$id", item.kind, item.title, item.cover, novelPath = id)
                 }
             }
         }
@@ -540,6 +546,7 @@ private fun UnifiedLibraryContent(
                                     if (sourceId != null && path != null) onOpenNovel(sourceId, path, entry.title)
                                 }
                                 MslFavoriteKind.COMMUNITY -> entry.novelPath?.let(onOpenCommunityNovel)
+                                MslFavoriteKind.COMMUNITY_MANHWA -> entry.novelPath?.let(onOpenCommunityManhwa)
                             }
                         },
                         horizontalAlignment = Alignment.CenterHorizontally,

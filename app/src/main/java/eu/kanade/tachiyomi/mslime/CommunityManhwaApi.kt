@@ -396,10 +396,40 @@ object CommunityManhwaApi {
 
     private fun cacheDir(ctx: Context) = File(ctx.cacheDir, "manhwa_cbz").apply { mkdirs() }
 
-    /** Downloads (or reuses) the chapter file. Access is enforced by storage policy, not by the client. */
-    fun downloadChapter(ctx: Context, chapter: Chapter, onProgress: (Float) -> Unit = {}): Result<File> = runCatching {
-        val target = File(cacheDir(ctx), "${chapter.id}.cbz")
-        if (target.exists() && target.length() > 0 && CbzBook.open(target)?.also { it.close() } != null) return@runCatching target
+    private fun offlineDir(ctx: Context) = File(ctx.filesDir, "community_manhwa_chapters").apply { mkdirs() }
+
+    private fun validCbz(file: File): Boolean {
+        if (!file.exists() || file.length() <= 0) return false
+        val book = CbzBook.open(file) ?: return false
+        book.close()
+        return true
+    }
+
+    /** True when a persistent offline copy exists (not just a disposable reader cache). */
+    fun isChapterDownloaded(ctx: Context, chapter: Chapter): Boolean =
+        validCbz(File(offlineDir(ctx), "${chapter.id}.cbz"))
+
+    /** Explicit user download: persist the chapter under filesDir so Android cache cleanup cannot remove it. */
+    fun downloadChapterForOffline(ctx: Context, chapter: Chapter, onProgress: (Float) -> Unit = {}): Result<File> =
+        downloadTo(ctx, chapter, File(offlineDir(ctx), "${chapter.id}.cbz"), onProgress, persistent = true)
+
+    /** Opens a persistent download first, otherwise downloads/reuses the short-lived reader cache. */
+    fun downloadChapter(ctx: Context, chapter: Chapter, onProgress: (Float) -> Unit = {}): Result<File> {
+        val offline = File(offlineDir(ctx), "${chapter.id}.cbz")
+        if (validCbz(offline)) return Result.success(offline)
+        val cached = File(cacheDir(ctx), "${chapter.id}.cbz")
+        if (validCbz(cached)) return Result.success(cached)
+        return downloadTo(ctx, chapter, cached, onProgress, persistent = false)
+    }
+
+    private fun downloadTo(
+        ctx: Context,
+        chapter: Chapter,
+        target: File,
+        onProgress: (Float) -> Unit,
+        persistent: Boolean,
+    ): Result<File> = runCatching {
+        if (validCbz(target)) return@runCatching target
         val token = MslSupabase.token(ctx) ?: error("يلزم تسجيل الدخول")
         val connection = URL("${COMMUNITY_SUPABASE_BASE}/storage/v1/object/authenticated/$CBZ/${chapter.cbzPath}").openConnection() as HttpURLConnection
         connection.connectTimeout = 15000
@@ -409,6 +439,7 @@ object CommunityManhwaApi {
         val code = connection.responseCode
         if (code !in 200..299) error(friendlyError(code, connection.errorStream?.bufferedReader()?.readText().orEmpty()))
         val total = connection.contentLengthLong.takeIf { it > 0 } ?: chapter.sizeBytes
+        if (target.exists()) target.delete()
         val temp = File(target.parentFile, "${chapter.id}.part")
         connection.inputStream.use { input ->
             temp.outputStream().use { output ->
@@ -423,8 +454,12 @@ object CommunityManhwaApi {
                 }
             }
         }
-        if (!temp.renameTo(target)) error("تعذّر حفظ الملف مؤقتاً")
-        trimCache(ctx, keep = target)
+        if (!temp.renameTo(target)) error("تعذّر حفظ الملف محلياً")
+        if (!validCbz(target)) {
+            target.delete()
+            error("ملف الفصل تالف أو غير صالح")
+        }
+        if (!persistent) trimCache(ctx, keep = target)
         target
     }
 

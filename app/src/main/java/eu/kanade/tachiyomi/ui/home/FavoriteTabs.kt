@@ -9,6 +9,7 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import cafe.adriel.voyager.navigator.tab.TabOptions
 import eu.kanade.presentation.util.Tab
 import eu.kanade.tachiyomi.mslime.CommunityNovelOpenScreen
+import eu.kanade.tachiyomi.mslime.CommunityManhwaOpenScreen
 import eu.kanade.tachiyomi.mslime.MslFavoriteItem
 import eu.kanade.tachiyomi.mslime.MslFavoriteKind
 import eu.kanade.tachiyomi.mslime.MslFavoriteListScreen
@@ -38,7 +39,7 @@ private abstract class FavoritesDestination(
             icon = rememberVectorPainter(
                 when (kind) {
                     MslFavoriteKind.NOVEL -> MaterialSymbols.AutoMirroredRounded.ChromeReaderMode
-                    MslFavoriteKind.MANGA, MslFavoriteKind.COMMUNITY -> MaterialSymbols.Rounded.CollectionsBookmark
+                    MslFavoriteKind.MANGA, MslFavoriteKind.COMMUNITY, MslFavoriteKind.COMMUNITY_MANHWA -> MaterialSymbols.Rounded.CollectionsBookmark
                 },
             ),
         )
@@ -64,6 +65,7 @@ private abstract class FavoritesDestination(
                     if (parts.size == 2) navigator.push(NovelDetailsScreen(parts[0], parts[1], item.title))
                 }
                 MslFavoriteKind.COMMUNITY -> navigator.push(CommunityNovelOpenScreen(item.itemKey))
+                MslFavoriteKind.COMMUNITY_MANHWA -> navigator.push(CommunityManhwaOpenScreen(item.itemKey))
             }
         }
     }
@@ -72,7 +74,9 @@ private abstract class FavoritesDestination(
 private object FavoriteMangaDestination : FavoritesDestination(6, MslFavoriteKind.MANGA)
 private object FavoriteNovelDestination : FavoritesDestination(7, MslFavoriteKind.NOVEL)
 private object FavoriteCommunityDestination : FavoritesDestination(8, MslFavoriteKind.COMMUNITY)
+private object FavoriteCommunityManhwaDestination : FavoritesDestination(12, MslFavoriteKind.COMMUNITY_MANHWA)
 
 val FavoriteMangaTab: Tab = FavoriteMangaDestination
 val FavoriteNovelTab: Tab = FavoriteNovelDestination
 val FavoriteCommunityTab: Tab = FavoriteCommunityDestination
+val FavoriteCommunityManhwaTab: Tab = FavoriteCommunityManhwaDestination
