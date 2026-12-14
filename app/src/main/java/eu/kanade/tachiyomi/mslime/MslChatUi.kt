@@ -32,12 +32,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -259,15 +261,79 @@ internal fun ChatUserAvatar(userId: String?, size: Dp, online: Boolean = false, 
 @Composable
 internal fun ChatGroupAvatar(conversationId: String, size: Dp) {
     val version by MslChatDirectory.version.collectAsState()
-    val data = remember(conversationId, version) { MslChatDirectory.groupAvatar(conversationId) }
+    val avatar = remember(conversationId, version) { MslChatDirectory.groupAvatar(conversationId) }
+    val inset = if (avatar?.frameId != null) 4.dp else 0.dp
     Box(
-        Modifier.size(size).clip(CircleShape).background(MslDesignTokens.accent.copy(alpha = 0.16f)),
+        Modifier.size(size),
         contentAlignment = Alignment.Center,
     ) {
-        if (data != null) {
-            MslSocialImage(data, Modifier.fillMaxSize())
+        if (avatar?.data != null) {
+            MslSocialImage(avatar.data, Modifier.fillMaxSize().padding(inset).clip(CircleShape))
         } else {
-            Icon(MaterialSymbols.Rounded.PeopleAlt, null, Modifier.size(size * 0.5f), tint = MslDesignTokens.accentBright)
+            Box(
+                Modifier.fillMaxSize().padding(inset).clip(CircleShape).background(MslDesignTokens.accent.copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(MaterialSymbols.Rounded.PeopleAlt, null, Modifier.size(size * 0.5f), tint = MslDesignTokens.accentBright)
+            }
+        }
+        avatar?.frameId?.let { CommunityAvatarFrameRing(it, Modifier.fillMaxSize()) }
+    }
+}
+
+internal data class CommunityAvatarFrameChoice(val id: String?, val label: String, val colors: List<Color>)
+
+internal val CommunityAvatarFrameChoices = listOf(
+    CommunityAvatarFrameChoice(null, "بدون", listOf(Color.Transparent, Color.Transparent)),
+    CommunityAvatarFrameChoice("gold", "ذهبي", listOf(Color(0xFFFFD76A), Color(0xFFFF9F43), Color(0xFFFFE7A1))),
+    CommunityAvatarFrameChoice("flame", "ناري", listOf(Color(0xFFFF5C35), Color(0xFFFFC247), Color(0xFFD91E41))),
+    CommunityAvatarFrameChoice("ice", "جليدي", listOf(Color(0xFF8DE9FF), Color(0xFF4387FF), Color(0xFFD9FBFF))),
+    CommunityAvatarFrameChoice("violet", "بنفسجي", listOf(Color(0xFFD36BFF), Color(0xFF764BFF), Color(0xFFFFA4EA))),
+    CommunityAvatarFrameChoice("emerald", "زمردي", listOf(Color(0xFF79F2B1), Color(0xFF14A878), Color(0xFFC4FFE0))),
+)
+
+@Composable
+internal fun CommunityAvatarFrameRing(frameId: String, modifier: Modifier = Modifier) {
+    val choice = remember(frameId) { CommunityAvatarFrameChoices.firstOrNull { it.id == frameId } }
+        ?: return
+    Box(
+        modifier
+            .border(3.dp, androidx.compose.ui.graphics.Brush.sweepGradient(choice.colors), CircleShape)
+            .padding(3.dp)
+            .border(1.dp, choice.colors.first().copy(alpha = 0.95f), CircleShape),
+    )
+}
+
+@Composable
+internal fun CommunityAvatarFramePicker(selected: String?, onSelect: (String?) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CommunityAvatarFrameChoices.forEach { choice ->
+            val isSelected = selected == choice.id
+            Column(
+                Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (isSelected) MslDesignTokens.accent.copy(alpha = 0.16f) else MslDesignTokens.surface)
+                    .then(if (isSelected) Modifier.border(1.dp, MslDesignTokens.accentBright, RoundedCornerShape(12.dp)) else Modifier)
+                    .clickable { onSelect(choice.id) }
+                    .padding(horizontal = 8.dp, vertical = 7.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                    Box(
+                        Modifier.size(32.dp).clip(CircleShape).background(MslDesignTokens.surfaceHighest),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(MaterialSymbols.Rounded.PeopleAlt, null, Modifier.size(19.dp), tint = MslDesignTokens.accentBright)
+                    }
+                    choice.id?.let { CommunityAvatarFrameRing(it, Modifier.fillMaxSize()) }
+                }
+                Text(choice.label, color = MslDesignTokens.textSecondary, fontSize = 10.sp, maxLines = 1)
+            }
         }
     }
 }

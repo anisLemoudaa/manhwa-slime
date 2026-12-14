@@ -479,75 +479,84 @@ private fun MslChatContentInner(conversationId: String, navigator: Navigator) {
 
     ChatScreenFrame(transparent = true) {
         // Header
-        Row(
+        Column(
             Modifier
                 .fillMaxWidth()
                 .then(
                     if (hasWallpaper) Modifier.background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent))) else Modifier,
                 )
-                .padding(horizontal = 4.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .padding(horizontal = 4.dp, vertical = 3.dp),
         ) {
-            IconButton(onClick = navigator::pop) { MslSvgIcon(MslSvgIcons.Back, "رجوع", tint = MslDesignTokens.textPrimary) }
-            Row(Modifier.weight(1f).clickable(onClick = ::openHeader), verticalAlignment = Alignment.CenterVertically) {
-                if (d?.isGroup == true) ChatGroupAvatar(conversationId, 42.dp) else ChatUserAvatar(other, 42.dp, online = other != null && room.containsKey(other))
-                Spacer(Modifier.width(10.dp))
-                Column {
-                    Text(title, color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (MslWallet.enabled) {
-                        TextButton(
-                            onClick = { showCoinTransfer = true },
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                        ) {
-                            Text("إرسال عملات", color = MslDesignTokens.accentBright, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = navigator::pop) { MslSvgIcon(MslSvgIcons.Back, "رجوع", tint = MslDesignTokens.textPrimary) }
+                Row(
+                    Modifier.weight(1f).clickable(onClick = ::openHeader),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (d?.isGroup == true) ChatGroupAvatar(conversationId, 42.dp) else ChatUserAvatar(other, 42.dp, online = other != null && room.containsKey(other))
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(title, color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (typingNames.isNotEmpty()) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                ChatTypingDots(MslDesignTokens.success, dotSize = 4.dp)
+                                Spacer(Modifier.width(6.dp))
+                                Text(subtitle, color = MslDesignTokens.success, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        } else if (subtitle.isNotBlank()) {
+                            Text(subtitle, color = if (subtitleLive) MslDesignTokens.success else MslDesignTokens.textMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                    }
-                    if (typingNames.isNotEmpty()) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            ChatTypingDots(MslDesignTokens.success, dotSize = 4.dp)
-                            Spacer(Modifier.width(6.dp))
-                            Text(subtitle, color = MslDesignTokens.success, fontSize = 12.sp, maxLines = 1)
-                        }
-                    } else if (subtitle.isNotBlank()) {
-                        Text(subtitle, color = if (subtitleLive) MslDesignTokens.success else MslDesignTokens.textMuted, fontSize = 12.sp, maxLines = 1)
                     }
                 }
-            }
-            Box {
-                IconButton(onClick = { menuOpen = true }) { Icon(MaterialSymbols.Rounded.MoreVert, "المزيد", tint = MslDesignTokens.textSecondary) }
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    DropdownMenuItem(
-                        text = { Text("الخلفية والثيم") },
-                        onClick = { menuOpen = false; showAppearance = true },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(if (d?.isGroup == true) "معلومات المجتمع" else "الملف الشخصي") },
-                        onClick = { menuOpen = false; openHeader() },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(if (d?.muted == true) "إلغاء الكتم" else "كتم الإشعارات") },
-                        onClick = {
-                            menuOpen = false
-                            scope.launch {
-                                withContext(Dispatchers.IO) { runCatching { MslChatApi.setMuted(context, conversationId, d?.muted != true) } }
-                                refreshMeta()
-                            }
-                        },
-                    )
-                    if (d?.isGroup == true) {
-                        DropdownMenuItem(text = { Text("مغادرة المجتمع", color = MslDesignTokens.danger) }, onClick = { menuOpen = false; confirmLeave = true })
-                    } else {
-                        DropdownMenuItem(text = { Text("حظر المستخدم", color = MslDesignTokens.danger) }, onClick = { menuOpen = false; confirmBlock = true })
+                Box {
+                    IconButton(onClick = { menuOpen = true }) { Icon(MaterialSymbols.Rounded.MoreVert, "المزيد", tint = MslDesignTokens.textSecondary) }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(
-                            text = { Text("حذف المحادثة") },
+                            text = { Text("الخلفية والثيم") },
+                            onClick = { menuOpen = false; showAppearance = true },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(if (d?.isGroup == true) "معلومات المجتمع" else "الملف الشخصي") },
+                            onClick = { menuOpen = false; openHeader() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(if (d?.muted == true) "إلغاء الكتم" else "كتم الإشعارات") },
                             onClick = {
                                 menuOpen = false
                                 scope.launch {
-                                    withContext(Dispatchers.IO) { runCatching { MslChatApi.hide(context, conversationId) } }
-                                    navigator.pop()
+                                    withContext(Dispatchers.IO) { runCatching { MslChatApi.setMuted(context, conversationId, d?.muted != true) } }
+                                    refreshMeta()
                                 }
                             },
                         )
+                        if (d?.isGroup == true) {
+                            DropdownMenuItem(text = { Text("مغادرة المجتمع", color = MslDesignTokens.danger) }, onClick = { menuOpen = false; confirmLeave = true })
+                        } else {
+                            DropdownMenuItem(text = { Text("حظر المستخدم", color = MslDesignTokens.danger) }, onClick = { menuOpen = false; confirmBlock = true })
+                            DropdownMenuItem(
+                                text = { Text("حذف المحادثة") },
+                                onClick = {
+                                    menuOpen = false
+                                    scope.launch {
+                                        withContext(Dispatchers.IO) { runCatching { MslChatApi.hide(context, conversationId) } }
+                                        navigator.pop()
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+            if (MslWallet.enabled && d?.isGroup != true) {
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 56.dp, end = 8.dp, bottom = 1.dp),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    TextButton(
+                        onClick = { showCoinTransfer = true },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    ) {
+                        Text("إرسال عملات", color = MslDesignTokens.accentBright, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                 }
             }

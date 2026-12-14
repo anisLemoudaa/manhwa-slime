@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -87,6 +88,8 @@ object MslFollowGraph {
         val isPrivate: Boolean,
         val joinedAt: String?,
         val equippedFrameId: String?,
+        val profileMediaPath: String? = null,
+        val profileMediaType: String? = null,
     )
 
     data class User(
@@ -137,6 +140,13 @@ object MslFollowGraph {
             )
             if (result.first !in 200..299) return null
             val row = JSONArray(result.second).optJSONObject(0) ?: return null
+            val mediaResult = MslSupabase.call(
+                "POST",
+                "/rest/v1/rpc/get_public_profile_media",
+                JSONObject().put("p_user_id", userId).toString(),
+                accessToken,
+            )
+            val media = if (mediaResult.first in 200..299) JSONArray(mediaResult.second).optJSONObject(0) else null
             Profile(
                 userId = row.optString("user_id", userId),
                 displayName = row.optString("display_name").takeIf { it.isNotBlank() && it != "null" },
@@ -164,6 +174,8 @@ object MslFollowGraph {
                 isPrivate = row.optBoolean("is_private", false),
                 joinedAt = row.optString("joined_at").takeUnless { it.isBlank() || it == "null" },
                 equippedFrameId = row.optString("equipped_frame_id").takeUnless { it.isBlank() || it == "null" },
+                profileMediaPath = media?.optString("media_path")?.takeUnless { it.isBlank() || it == "null" },
+                profileMediaType = media?.optString("media_type")?.takeUnless { it.isBlank() || it == "null" },
             )
         }.getOrNull()
     }
@@ -496,6 +508,9 @@ private fun MslSocialProfileContent(
             user.displayName.orEmpty(),
             100.dp,
             user.equippedFrameId,
+            mediaContent = if (user.profileMediaPath != null && user.profileMediaType != null) {
+                { MslProfileMediaContent(user.profileMediaPath, user.profileMediaType, user.avatarData) }
+            } else null,
         )
         Spacer(Modifier.height(12.dp))
         user.displayName?.takeIf(String::isNotBlank)?.let {
@@ -821,6 +836,7 @@ internal fun MslSocialAvatar(
     size: androidx.compose.ui.unit.Dp,
     frameId: String? = null,
     avatarShape: Shape = CircleShape,
+    mediaContent: (@Composable BoxScope.() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val frameResource = remember(frameId) {
@@ -844,25 +860,29 @@ internal fun MslSocialAvatar(
                 .background(color),
             contentAlignment = Alignment.Center,
         ) {
-            var bitmap by remember(data) { mutableStateOf<Bitmap?>(null) }
-            LaunchedEffect(data) {
-                bitmap = withContext(Dispatchers.IO) { decodeSocialImage(data) }
-            }
-            val image = bitmap
-            if (image != null) {
-                Image(
-                    image.asImageBitmap(),
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop,
-                )
+            if (mediaContent != null) {
+                Box(Modifier.fillMaxSize()) { mediaContent() }
             } else {
-                Icon(
-                    imageVector = MaterialSymbols.Rounded.Person,
-                    contentDescription = null,
-                    modifier = Modifier.size(size * 0.48f),
-                    tint = MslDesignTokens.accentBright,
-                )
+                var bitmap by remember(data) { mutableStateOf<Bitmap?>(null) }
+                LaunchedEffect(data) {
+                    bitmap = withContext(Dispatchers.IO) { decodeSocialImage(data) }
+                }
+                val image = bitmap
+                if (image != null) {
+                    Image(
+                        image.asImageBitmap(),
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                    )
+                } else {
+                    Icon(
+                        imageVector = MaterialSymbols.Rounded.Person,
+                        contentDescription = null,
+                        modifier = Modifier.size(size * 0.48f),
+                        tint = MslDesignTokens.accentBright,
+                    )
+                }
             }
         }
         when {

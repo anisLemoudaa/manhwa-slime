@@ -15,6 +15,28 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLDecoder
 import java.net.URLEncoder
+import android.content.ContextWrapper
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
+import eu.kanade.tachiyomi.BuildConfig
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.security.MessageDigest
+import java.security.SecureRandom
 
 object MslAuth {
     private const val BASE = "https://fqzdvcjekjgpdvomobre.supabase.co"
@@ -23,11 +45,26 @@ object MslAuth {
 
     private fun sp(ctx: Context) = ctx.getSharedPreferences("msl_auth", Context.MODE_PRIVATE)
 
+    /** حالة واجهة تسجيل الدخول المباشر (داخل التطبيق). */
+    var signingIn by mutableStateOf(false)
+        private set
+    var lastError by mutableStateOf<String?>(null)
+        private set
+
+    /** يزداد عند تغيّر الجلسة (دخول/خروج) لتحديث الواجهات التي تعرض الحساب. */
+    var sessionRevision by mutableIntStateOf(0)
+        private set
+
+    fun clearError() {
+        lastError = null
+    }
+
     fun email(ctx: Context): String = sp(ctx).getString("email", "") ?: ""
 
     fun signOut(ctx: Context) {
         MslChatRealtime.reset()
         sp(ctx).edit().clear().apply()
+        sessionRevision++
     }
 
     private fun payload(token: String): JSONObject? {
@@ -42,6 +79,8 @@ object MslAuth {
     private fun friendlyAuthError(raw: String): String {
         val normalized = raw.lowercase()
         return when {
+            normalized.contains("unacceptable audience") || normalized.contains("audience in id_token") ->
+                "يرفض Supabase معرّف Google الحالي. أضف معرّف Web التالي إلى Authentication > Providers > Google > Authorized Client IDs: ${BuildConfig.GOOGLE_WEB_CLIENT_ID}."
             normalized.contains("identity is already linked to another user") ||
                 normalized.contains("identity_already_exists") ->
                 "حساب Google هذا مرتبط بالفعل بحسابك السابق. اختر «تسجيل الدخول بحساب موجود» بدلاً من «ربط حساب ضيف». لم يتم دمج الحسابات أو نقل بياناتها."
@@ -66,11 +105,16 @@ object MslAuth {
         val error = map["error_description"] ?: map["error"]
         if (error != null) return friendlyAuthError(error)
         val access = map["access_token"] ?: return "لم يصل رمز الدخول"
+        storeSession(ctx, access, map["refresh_token"].orEmpty(), map["expires_in"]?.toLongOrNull() ?: 3600L)
+        return null
+    }
+
+    private fun storeSession(ctx: Context, access: String, refresh: String, expiresIn: Long) {
         val p = payload(access)
-        val exp = System.currentTimeMillis() / 1000 + (map["expires_in"]?.toLongOrNull() ?: 3600L)
+        val exp = System.currentTimeMillis() / 1000 + expiresIn
         sp(ctx).edit()
             .putString("access", access)
-            .putString("refresh", map["refresh_token"] ?: "")
+            .putString("refresh", refresh)
             .putLong("exp", exp)
             .putString("uid", p?.optString("sub") ?: "")
             .putString("email", p?.optString("email") ?: "")
@@ -88,11 +132,112 @@ object MslAuth {
                 },
             )
             .apply()
+        sessionRevision++
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // تسجيل الدخول المباشر داخل التطبيق (Credential Manager) بلا متصفح ولا رابط Supabase.
+    // ---------------------------------------------------------------------------------------
+    private val authScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    fun nativeSignInAvailable(): Boolean = BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotBlank()
+
+    private fun Context.authActivity(): Activity? {
+        var c: Context = this
+        while (c is ContextWrapper) {
+            if (c is Activity) return c
+            c = c.baseContext
+        }
         return null
     }
 
-    /** link=true: يربط حسابك المجهول بـ Google (تبقى تعليقاتك). link=false: دخول بحساب Google موجود. */
+    private fun randomHex(bytes: Int): String =
+        ByteArray(bytes).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
+
+    private fun sha256Hex(value: String): String =
+        MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+
+    /** نقطة الدخول الوحيدة: دخول مباشر عند التوفر، وإلا المتصفح (الربط بحساب ضيف يبقى عبر المتصفح). */
     fun startGoogle(ctx: Context, link: Boolean) {
+        if (!link && nativeSignInAvailable()) {
+            val activity = ctx.authActivity()
+            if (activity != null) {
+                signInNative(activity)
+                return
+            }
+        }
+        startGoogleBrowser(ctx, link)
+    }
+
+    private fun signInNative(activity: Activity) {
+        if (signingIn) return
+        signingIn = true
+        lastError = null
+        authScope.launch {
+            try {
+                val rawNonce = randomHex(32)
+                val option = GetSignInWithGoogleOption.Builder(BuildConfig.GOOGLE_WEB_CLIENT_ID)
+                    .setNonce(sha256Hex(rawNonce))
+                    .build()
+                val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
+                val credential = CredentialManager.create(activity).getCredential(activity, request).credential
+                if (credential !is CustomCredential ||
+                    credential.type != GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+                ) {
+                    lastError = "نوع بيانات الدخول غير مدعوم"
+                    return@launch
+                }
+                val idToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
+                val body = JSONObject()
+                    .put("provider", "google")
+                    .put("id_token", idToken)
+                    .put("nonce", rawNonce)
+                    .toString()
+                val (code, response) = withContext(Dispatchers.IO) {
+                    MslSupabase.call("POST", "/auth/v1/token?grant_type=id_token", body, null)
+                }
+                if (code !in 200..299) {
+                    val audienceRejected = response.contains("unacceptable audience", ignoreCase = true) ||
+                        response.contains("audience in id_token", ignoreCase = true)
+                    if (audienceRejected) {
+                        lastError = "إعداد Authorized Client IDs في Supabase لا يقبل رمز Google الحالي. سأفتح تسجيل الدخول عبر المتصفح لمحاولة دخول حسابك القديم. ${friendlyAuthError(response)}"
+                        startGoogleBrowser(activity, false)
+                    } else {
+                        lastError = if (code == 0) "لا يوجد اتصال بالإنترنت" else friendlyAuthError(response)
+                    }
+                    return@launch
+                }
+                val json = JSONObject(response)
+                val access = json.optString("access_token")
+                if (access.isEmpty()) {
+                    lastError = "لم يصل رمز الدخول"
+                    return@launch
+                }
+                val app = activity.applicationContext
+                storeSession(app, access, json.optString("refresh_token"), json.optLong("expires_in", 3600L))
+                MslCloudSync.syncAfterLogin(app)
+                Toast.makeText(activity, "تم تسجيل الدخول بنجاح", Toast.LENGTH_LONG).show()
+                activity.recreate()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: GetCredentialCancellationException) {
+                // المستخدم أغلق النافذة: لا رسالة.
+            } catch (e: GetCredentialException) {
+                // لا حساب Google على الجهاز أو الإعداد غير مكتمل: نعود للمتصفح حتى لا يتعطل الدخول.
+                startGoogleBrowser(activity, false)
+            } catch (e: GoogleIdTokenParsingException) {
+                lastError = "تعذّر قراءة بيانات حساب Google"
+            } catch (e: Exception) {
+                lastError = "تعذّر تسجيل الدخول. تحقق من الإنترنت وأعد المحاولة."
+            } finally {
+                signingIn = false
+            }
+        }
+    }
+
+    /** link=true: يربط حسابك المجهول بـ Google (تبقى تعليقاتك). link=false: دخول بحساب Google موجود. */
+    private fun startGoogleBrowser(ctx: Context, link: Boolean) {
         Thread {
             var url: String? = null
             var err: String? = null

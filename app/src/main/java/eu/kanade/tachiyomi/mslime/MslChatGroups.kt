@@ -234,7 +234,15 @@ private fun MslGroupInfoContent(conversationId: String, navigator: Navigator) {
             }
         }
 
-        if (showEdit) GroupEditDialog(d, onDismiss = { showEdit = false }, onSaved = { showEdit = false; reload++; scope.launch { MslChatDirectory.ensureGroupAvatars(context, emptyList()) } })
+        if (showEdit) GroupEditDialog(
+            d,
+            onDismiss = { showEdit = false },
+            onSaved = {
+                showEdit = false
+                MslChatDirectory.invalidateGroupAvatar(conversationId)
+                reload++
+            },
+        )
         if (showAdd) {
             FriendPickerDialog(
                 title = "دعوة الأصدقاء",
@@ -306,6 +314,7 @@ private fun GroupEditDialog(detail: ChatDetail, onDismiss: () -> Unit, onSaved: 
     var membersInvite by remember { mutableStateOf(detail.membersCanInvite) }
     var membersImages by remember { mutableStateOf(detail.membersCanSendImages) }
     var avatar by remember { mutableStateOf<String?>(null) }
+    var avatarFrameId by remember(detail.id) { mutableStateOf(MslChatDirectory.groupAvatar(detail.id)?.frameId) }
     var clearAvatar by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -326,6 +335,8 @@ private fun GroupEditDialog(detail: ChatDetail, onDismiss: () -> Unit, onSaved: 
                     OutlinedButton(onClick = { picker.launch("image/*") }) { Text(if (avatar != null) "تم اختيار صورة" else "تغيير الصورة") }
                     TextButton(onClick = { avatar = null; clearAvatar = true }) { Text("إزالة", color = MslDesignTokens.danger) }
                 }
+                Text("إطار صورة المجتمع", color = MslDesignTokens.textMuted, fontSize = 12.sp)
+                CommunityAvatarFramePicker(avatarFrameId) { avatarFrameId = it }
                 OutlinedTextField(title, { title = it.take(60) }, label = { Text("اسم المجتمع") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(description, { description = it.take(500) }, label = { Text("الوصف") }, modifier = Modifier.fillMaxWidth(), maxLines = 4)
                 Text("التصنيف", color = MslDesignTokens.textMuted, fontSize = 12.sp)
@@ -357,6 +368,7 @@ private fun GroupEditDialog(detail: ChatDetail, onDismiss: () -> Unit, onSaved: 
                                     membersCanInvite = membersInvite,
                                     membersCanSendImages = membersImages,
                                 )
+                                MslChatApi.setGroupAvatarFrame(context, detail.id, avatarFrameId)
                             }.exceptionOrNull()?.message
                         }
                         busy = false
@@ -460,6 +472,7 @@ private fun MslCreateGroupContent(navigator: Navigator) {
     var category by remember { mutableStateOf("") }
     var isPublic by remember { mutableStateOf(false) }
     var avatar by remember { mutableStateOf<String?>(null) }
+    var avatarFrameId by remember { mutableStateOf<String?>(null) }
     var friends by remember { mutableStateOf<List<ChatFriend>>(emptyList()) }
     val selected = remember { mutableStateListOf<String>() }
     var busy by remember { mutableStateOf(false) }
@@ -492,6 +505,8 @@ private fun MslCreateGroupContent(navigator: Navigator) {
                 }
                 Text("اختر صورة للمجتمع (اختياري)", color = MslDesignTokens.textMuted, fontSize = 12.sp)
             }
+            Text("إطار صورة المجتمع", color = MslDesignTokens.textMuted, fontSize = 12.sp)
+            CommunityAvatarFramePicker(avatarFrameId) { avatarFrameId = it }
             OutlinedTextField(title, { title = it.take(60) }, label = { Text("اسم المجتمع") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(description, { description = it.take(500) }, label = { Text("وصف المجتمع") }, modifier = Modifier.fillMaxWidth(), maxLines = 4)
             Text("التصنيف", color = MslDesignTokens.textMuted, fontSize = 12.sp)
@@ -527,7 +542,10 @@ private fun MslCreateGroupContent(navigator: Navigator) {
                 scope.launch {
                     val result = withContext(Dispatchers.IO) {
                         runCatching {
-                            MslChatApi.createGroup(context, title.trim(), description, avatar, if (isPublic) "public" else "private", category, selected.toList())
+                            val id = MslChatApi.createGroup(context, title.trim(), description, avatar, if (isPublic) "public" else "private", category, selected.toList())
+                            if (avatarFrameId != null) MslChatApi.setGroupAvatarFrame(context, id, avatarFrameId)
+                            MslChatDirectory.invalidateGroupAvatar(id)
+                            id
                         }
                     }
                     busy = false

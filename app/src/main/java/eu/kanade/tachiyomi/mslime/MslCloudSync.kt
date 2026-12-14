@@ -29,6 +29,8 @@ object MslCloudSync {
         val level: Int,
         val rank: String,
         val rankXp: Int,
+        val profileMediaPath: String? = null,
+        val profileMediaType: String? = null,
     )
 
     private fun profilePrefs(ctx: Context) =
@@ -49,7 +51,7 @@ object MslCloudSync {
         return runCatching {
             val result = MslSupabase.call(
                 "GET",
-                "/rest/v1/user_profiles?select=display_name,avatar_data,cover_data,level,rank,rank_xp&user_id=eq.$uid&limit=1",
+                "/rest/v1/user_profiles?select=display_name,avatar_data,cover_data,level,rank,rank_xp,profile_media_path,profile_media_type&user_id=eq.$uid&limit=1",
                 null,
                 token,
             )
@@ -64,6 +66,8 @@ object MslCloudSync {
                 level = row.optInt("level", 1).coerceAtLeast(1),
                 rank = row.optString("rank", "F"),
                 rankXp = row.optInt("rank_xp", 0).coerceAtLeast(0),
+                profileMediaPath = row.optString("profile_media_path").takeUnless { it.isBlank() || it == "null" },
+                profileMediaType = row.optString("profile_media_type").takeUnless { it.isBlank() || it == "null" },
             )
         }.getOrNull()
     }
@@ -80,6 +84,9 @@ object MslCloudSync {
         name: String,
         avatar: String?,
         cover: String?,
+        profileMediaPath: String? = null,
+        profileMediaType: String? = null,
+        clearProfileMedia: Boolean = false,
     ): ProfileSaveResult {
         if (name.isBlank()) return ProfileSaveResult(false, "اكتب اسمًا ظاهرًا صالحًا قبل الحفظ.")
         if (!ctx.activeNetworkState().isOnline) return ProfileSaveResult(false, "لا يوجد اتصال بالإنترنت الآن؛ أعد المحاولة عند عودة الاتصال.")
@@ -100,6 +107,13 @@ object MslCloudSync {
             .put("display_name", name.trim())
             .put("avatar_data", avatar ?: JSONObject.NULL)
             .put("cover_data", cover ?: JSONObject.NULL)
+        if (clearProfileMedia) {
+            editable.put("profile_media_path", JSONObject.NULL)
+            editable.put("profile_media_type", JSONObject.NULL)
+        } else if (profileMediaPath != null && profileMediaType != null) {
+            editable.put("profile_media_path", profileMediaPath)
+            editable.put("profile_media_type", profileMediaType)
+        }
         return try {
             var result = MslSupabase.call(
                 "PATCH",

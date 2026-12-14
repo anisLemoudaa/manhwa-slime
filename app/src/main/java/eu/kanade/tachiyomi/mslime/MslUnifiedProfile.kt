@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -221,6 +222,8 @@ internal fun MslUnifiedProfileContent(
                     ?: cloud?.name?.takeIf { it.isNotBlank() && it != "قارئ السلايم" },
                 avatarData = base.avatarData ?: cloud?.avatar,
                 coverData = base.coverData ?: cloud?.cover,
+                profileMediaPath = base.profileMediaPath ?: cloud?.profileMediaPath,
+                profileMediaType = base.profileMediaType ?: cloud?.profileMediaType,
                 level = base.level ?: cloud?.level,
                 rank = base.rank ?: cloud?.rank,
             )
@@ -259,11 +262,17 @@ internal fun MslUnifiedProfileContent(
         if (isMe) localStatsViewModel.refresh()
     }
 
-    val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+    val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null && isMe) {
             scope.launch {
                 saving = true
-                val result = withContext(Dispatchers.IO) { updateProfileImage(context, uri, "msl_avatar.img", true, profile) }
+                val result = withContext(Dispatchers.IO) {
+                    when (MslProfileMedia.mediaTypeFor(context, uri)) {
+                        "gif", "video/mp4" -> MslProfileMedia.save(context, uri)
+                        "unsupported-video" -> MslCloudSync.ProfileSaveResult(false, "صيغة الفيديو غير مدعومة. استخدم MP4 بترميز متوافق مع Android.")
+                        else -> updateProfileImage(context, uri, "msl_avatar.img", true, profile)
+                    }
+                }
                 saving = false
                 if (result.saved) refresh++ else Toast.makeText(context, result.message ?: "تعذّر حفظ الصورة الشخصية.", Toast.LENGTH_LONG).show()
             }
@@ -355,6 +364,8 @@ internal fun MslUnifiedProfileContent(
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 val frameId = user.equippedFrameId?.takeIf { it.isNotBlank() }
+                val profileMediaPath = user.profileMediaPath?.takeIf { it.isNotBlank() }
+                val profileMediaType = user.profileMediaType?.takeIf { it.isNotBlank() }
                 val hasFrame = remember(frameId) {
                     frameId != null && (
                         context.resources.getIdentifier(MslShop.frameAssetName(frameId).orEmpty(), "drawable", context.packageName) != 0 ||
@@ -437,11 +448,20 @@ internal fun MslUnifiedProfileContent(
                     // the avatar and extends beyond it, so the avatar is never clipped to a square.
                     Box(
                         modifier = Modifier.align(Alignment.BottomCenter).size(avatarBox)
-                            .then(if (isMe) Modifier.clickable { avatarPicker.launch("image/*") } else Modifier),
+                            .then(if (isMe) Modifier.clickable { avatarPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) } else Modifier),
                         contentAlignment = Alignment.Center,
                     ) {
                         if (hasFrame) {
-                            MslSocialAvatar(user.avatarData, user.displayName.orEmpty(), avatarBox, frameId, CircleShape)
+                            MslSocialAvatar(
+                                user.avatarData,
+                                user.displayName.orEmpty(),
+                                avatarBox,
+                                frameId,
+                                CircleShape,
+                                mediaContent = if (profileMediaPath != null && profileMediaType != null) {
+                                    { MslProfileMediaContent(profileMediaPath, profileMediaType, user.avatarData) }
+                                } else null,
+                            )
                         } else {
                             Box(
                                 Modifier.size(avatarBox).clip(CircleShape)
@@ -449,7 +469,16 @@ internal fun MslUnifiedProfileContent(
                                     .border(3.dp, MslDesignTokens.accentBright, CircleShape)
                                     .padding(5.dp),
                             ) {
-                                MslSocialAvatar(user.avatarData, user.displayName.orEmpty(), avatarBox - 16.dp, null, CircleShape)
+                                MslSocialAvatar(
+                                    user.avatarData,
+                                    user.displayName.orEmpty(),
+                                    avatarBox - 16.dp,
+                                    null,
+                                    CircleShape,
+                                    mediaContent = if (profileMediaPath != null && profileMediaType != null) {
+                                        { MslProfileMediaContent(profileMediaPath, profileMediaType, user.avatarData) }
+                                    } else null,
+                                )
                             }
                         }
                     }
@@ -461,10 +490,10 @@ internal fun MslUnifiedProfileContent(
                             color = MslDesignTokens.accentBright,
                             border = BorderStroke(2.dp, MslDesignTokens.background),
                         ) {
-                            IconButton(onClick = { avatarPicker.launch("image/*") }, modifier = Modifier.size(30.dp)) {
+                            IconButton(onClick = { avatarPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }, modifier = Modifier.size(30.dp)) {
                                 Icon(
                                     MaterialSymbols.Rounded.Edit,
-                                    contentDescription = "تغيير الصورة الشخصية",
+                                    contentDescription = "تغيير الصورة أو فيديو/GIF البروفايل (الفيديو حتى 7 ثوانٍ)",
                                     tint = MslDesignTokens.background,
                                     modifier = Modifier.size(16.dp),
                                 )
@@ -764,7 +793,7 @@ internal fun MslUnifiedProfileContent(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(value = editName, onValueChange = { editName = it.take(80) }, singleLine = true, label = { Text("الاسم الظاهر") })
-                    TextButton(onClick = { avatarPicker.launch("image/*") }) { Text("تغيير الصورة الشخصية") }
+                    TextButton(onClick = { avatarPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text("تغيير الصورة الشخصية") }
                     TextButton(onClick = { coverPicker.launch("image/*") }) { Text("تغيير الغلاف") }
                 }
             },
@@ -1186,8 +1215,6 @@ private fun updateProfileImage(
 ): MslCloudSync.ProfileSaveResult {
     val pendingFileName = "$fileName.pending"
     val pendingFile = File(context.filesDir, pendingFileName)
-    pendingFile.delete()
-
     // Stage the chosen image separately. Do not replace the currently displayed local image
     // until Supabase confirms that the new profile payload has been saved.
     try {
@@ -1209,7 +1236,6 @@ private fun updateProfileImage(
             }
         }
     } catch (failure: Exception) {
-        pendingFile.delete()
         val message = if (failure.message == "PROFILE_IMAGE_TOO_LARGE") {
             "حجم الصورة يتجاوز 12 ميغابايت. اختر صورة أصغر."
         } else {
@@ -1220,7 +1246,6 @@ private fun updateProfileImage(
 
     val imageData = MslCloudSync.imageData(context, pendingFileName)
     if (imageData.isNullOrBlank()) {
-        pendingFile.delete()
         return MslCloudSync.ProfileSaveResult(false, "تعذّر قراءة الصورة أو ضغطها. جرّب صورة بصيغة JPG أو PNG.")
     }
 
@@ -1241,6 +1266,7 @@ private fun updateProfileImage(
         name,
         avatar,
         cover,
+        clearProfileMedia = isAvatar,
     )
     if (result.saved) {
         MslCloudSync.applyProfile(
@@ -1255,6 +1281,5 @@ private fun updateProfileImage(
             ),
         )
     }
-    pendingFile.delete()
     return result
 }

@@ -140,6 +140,8 @@ data class ChatSettings(val whoCanMessage: String, val showOnline: Boolean)
 
 data class ChatBlocked(val userId: String, val name: String)
 
+data class ChatCommunityAvatar(val data: String?, val frameId: String?)
+
 data class ChatUploaded(val path: String, val width: Int, val height: Int, val size: Int, val bitmap: Bitmap)
 
 internal fun chatTime(value: String?): Long? =
@@ -398,14 +400,14 @@ object MslChatApi {
         }
     }
 
-    fun groupAvatars(ctx: Context, ids: List<String>): Map<String, String> {
+    fun groupAvatars(ctx: Context, ids: List<String>): Map<String, ChatCommunityAvatar> {
         if (ids.isEmpty()) return emptyMap()
-        val arr = rows(rpc(ctx, "get_group_avatars", JSONObject().put("p_ids", JSONArray(ids.take(40)))))
-        val out = HashMap<String, String>()
+        val arr = rows(rpc(ctx, "get_group_avatar_details", JSONObject().put("p_ids", JSONArray(ids.take(40)))))
+        val out = HashMap<String, ChatCommunityAvatar>()
         for (i in 0 until arr.length()) {
             val o = arr.getJSONObject(i)
-            val avatar = o.str("avatar_data") ?: continue
-            out[o.getString("conversation_id")] = avatar
+            val avatar = ChatCommunityAvatar(o.str("avatar_data"), o.str("avatar_frame_id"))
+            if (avatar.data != null || avatar.frameId != null) out[o.getString("conversation_id")] = avatar
         }
         return out
     }
@@ -538,6 +540,14 @@ object MslChatApi {
         rpc(ctx, "update_group", args)
     }
 
+    fun setGroupAvatarFrame(ctx: Context, conversationId: String, frameId: String?) {
+        rpc(
+            ctx,
+            "set_group_avatar_frame",
+            JSONObject().put("p_conversation_id", conversationId).put("p_frame_id", frameId ?: JSONObject.NULL),
+        )
+    }
+
     fun leave(ctx: Context, conversationId: String) {
         rpc(ctx, "leave_conversation", JSONObject().put("p_conversation_id", conversationId))
     }
@@ -666,12 +676,17 @@ object MslChatApi {
 /** In-memory cache of public user details + community avatars used by every chat screen. */
 object MslChatDirectory {
     private val users = ConcurrentHashMap<String, ChatBrief>()
-    private val groupAvatars = ConcurrentHashMap<String, String>()
+    private val groupAvatars = ConcurrentHashMap<String, ChatCommunityAvatar>()
     val version = MutableStateFlow(0)
 
     fun user(id: String?): ChatBrief? = if (id == null) null else users[id]
     fun name(id: String?): String = user(id)?.name ?: "مستخدم"
-    fun groupAvatar(id: String): String? = groupAvatars[id]
+    fun groupAvatar(id: String): ChatCommunityAvatar? = groupAvatars[id]
+
+    fun invalidateGroupAvatar(id: String) {
+        groupAvatars.remove(id)
+        version.value = version.value + 1
+    }
 
     suspend fun ensureUsers(ctx: Context, ids: Collection<String?>, force: Boolean = false) {
         val missing = ids.filterNotNull().distinct().filter { force || !users.containsKey(it) }

@@ -167,6 +167,11 @@ val unityInterstitialAdUnitId = providers.gradleProperty("unityInterstitialAdUni
     .getOrElse("Chapter_Interstitial_Android")
     .trim()
 val unityAdsS2sEnabled = providers.gradleProperty("unityAdsS2sEnabled").getOrElse("false").toBoolean()
+// Web OAuth client ID (Google Cloud) used for native in-app Google sign-in. Empty = browser fallback.
+val googleWebClientId = providers.gradleProperty("googleWebClientId")
+    .orElse(providers.environmentVariable("GOOGLE_WEB_CLIENT_ID"))
+    .getOrElse("")
+    .trim()
 val coinWalletEnabled = providers.gradleProperty("coinWalletEnabled").getOrElse("true").toBoolean()
 val interstitialChapterInterval = providers.gradleProperty("interstitialChapterInterval")
     .getOrElse("4")
@@ -200,6 +205,7 @@ android {
         buildConfigField("String", "UNITY_ADS_REWARDED_AD_UNIT_ID", "\"$unityRewardedAdUnitId\"")
         buildConfigField("String", "UNITY_ADS_INTERSTITIAL_AD_UNIT_ID", "\"$unityInterstitialAdUnitId\"")
         buildConfigField("boolean", "UNITY_ADS_S2S_ENABLED", "$unityAdsS2sEnabled")
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
         buildConfigField("boolean", "COIN_WALLET_ENABLED", "$coinWalletEnabled")
         buildConfigField("int", "INTERSTITIAL_CHAPTER_INTERVAL", "$interstitialChapterInterval")
 
@@ -398,6 +404,9 @@ dependencies {
     implementation("com.google.mlkit:text-recognition-korean:16.0.1")
     implementation("com.google.mlkit:translate:17.0.3")
     implementation("com.unity3d.ads:unity-ads:4.21.0")
+    implementation("androidx.credentials:credentials:1.5.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
     baselineProfile(projects.baselineProfile)
 
     implementation(projects.i18n)
