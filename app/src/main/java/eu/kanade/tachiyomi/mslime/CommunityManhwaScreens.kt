@@ -663,9 +663,14 @@ private fun MxDetails(
                                 downloadProgress = downloadProgress + (chapter.id to 0f)
                                 scope.launch {
                                     val result = withContext(Dispatchers.IO) {
-                                        CommunityManhwaApi.downloadChapterForOffline(context, chapter) { value ->
+                                        CommunityManhwaApi.downloadChapterForOffline(
+                                            context,
+                                            chapter,
+                                            onProgress = { value ->
                                             scope.launch { downloadProgress = downloadProgress + (chapter.id to value) }
-                                        }
+                                            },
+                                            manhwa = manhwa,
+                                        )
                                     }
                                     downloadProgress = downloadProgress - chapter.id
                                     result.fold(

@@ -43,6 +43,7 @@ internal fun MxReader(
     chapter: CommunityManhwaApi.Chapter,
     onChapter: (CommunityManhwaApi.Chapter) -> Unit,
     onBack: () -> Unit,
+    offlineOnly: Boolean = false,
 ) {
     val context = LocalContext.current
     DisposableEffect(Unit) {
@@ -64,11 +65,10 @@ internal fun MxReader(
             onSuccess = { file ->
                 val opened = withContext(Dispatchers.IO) { CbzBook.open(file) }
                 if (opened == null) {
-                    file.delete()
                     error = "ملف الفصل تالف أو غير صالح"
                 } else {
                     book = opened
-                    if (!isOwner) withContext(Dispatchers.IO) { CommunityManhwaApi.incrementView(context, manhwa.id) }
+                    if (!offlineOnly && !isOwner) withContext(Dispatchers.IO) { CommunityManhwaApi.incrementView(context, manhwa.id) }
                 }
             },
             onFailure = { error = it.message ?: "تعذّر تحميل الفصل" },
@@ -80,14 +80,14 @@ internal fun MxReader(
 
     // Save reading position shortly after the reader settles, and once more when leaving.
     LaunchedEffect(chapter.id, page, openedBook) {
-        if (openedBook == null) return@LaunchedEffect
+        if (openedBook == null || offlineOnly) return@LaunchedEffect
         delay(1200)
         withContext(Dispatchers.IO) { CommunityManhwaApi.saveProgress(context, manhwa.id, chapter.id, page) }
     }
     val latestPage by rememberUpdatedState(page)
     DisposableEffect(chapter.id, openedBook) {
         onDispose {
-            if (openedBook != null) {
+            if (openedBook != null && !offlineOnly) {
                 val pageToSave = latestPage
                 CoroutineScope(Dispatchers.IO).launch { CommunityManhwaApi.saveProgress(context, manhwa.id, chapter.id, pageToSave) }
             }

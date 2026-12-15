@@ -91,6 +91,9 @@ import eu.kanade.tachiyomi.mslime.MslShopScreen
 import eu.kanade.tachiyomi.mslime.MslWalletScreen
 import eu.kanade.tachiyomi.mslime.CommunityReaderChromeState
 import eu.kanade.tachiyomi.ui.home.DownloadedNovelsTab
+import eu.kanade.tachiyomi.ui.home.DownloadedMangaTab
+import eu.kanade.tachiyomi.ui.home.DownloadedCommunityNovelsTab
+import eu.kanade.tachiyomi.ui.home.DownloadedCommunityManhwaTab
 import eu.kanade.tachiyomi.ui.browse.BrowseTab
 import eu.kanade.tachiyomi.ui.download.DownloadQueueScreen
 import eu.kanade.tachiyomi.ui.history.HistoryTab
@@ -179,7 +182,9 @@ object HomeScreen : Screen() {
                                     navigate = { destination ->
                                         sourceManagementVisible = false
                                         tabNavigator.current = destination
-                                        if (destination == DownloadedNovelsTab) downloadedRefreshEvents.tryEmit(Unit)
+                                        if (destination == DownloadedNovelsTab || destination == DownloadedMangaTab ||
+                                            destination == DownloadedCommunityNovelsTab || destination == DownloadedCommunityManhwaTab
+                                        ) downloadedRefreshEvents.tryEmit(Unit)
                                         scope.launch { drawerState.close() }
                                     },
                                     openShop = {
@@ -393,6 +398,9 @@ object HomeScreen : Screen() {
         unreadMessages: Int,
         openSourceManagement: () -> Unit,
     ) {
+        var downloadsExpanded by rememberSaveable { mutableStateOf(true) }
+        val inDownloads = current == DownloadedMangaTab || current == DownloadedNovelsTab ||
+            current == DownloadedCommunityNovelsTab || current == DownloadedCommunityManhwaTab
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 18.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
@@ -410,7 +418,13 @@ object HomeScreen : Screen() {
             DrawerItem("المكتبة", MaterialSymbols.Rounded.CollectionsBookmark, current == LibraryTab) { navigate(LibraryTab) }
             DrawerItem("المانهوا والمانغا", MaterialSymbols.Rounded.Explore, current == BrowseTab) { navigate(BrowseTab) }
             DrawerItem("الروايات", MaterialSymbols.AutoMirroredRounded.ChromeReaderMode, current == NovelTab) { navigate(NovelTab) }
-            DrawerItem("الروايات المحملة", MaterialSymbols.Rounded.Download, current == DownloadedNovelsTab) { navigate(DownloadedNovelsTab) }
+            DrawerItem("التنزيلات", MaterialSymbols.Rounded.Download, inDownloads) { downloadsExpanded = !downloadsExpanded }
+            if (downloadsExpanded) {
+                DrawerSubItem("المانهوا المنزلة", current == DownloadedMangaTab) { navigate(DownloadedMangaTab) }
+                DrawerSubItem("الروايات المنزلة", current == DownloadedNovelsTab) { navigate(DownloadedNovelsTab) }
+                DrawerSubItem("روايات المجتمع المنزلة", current == DownloadedCommunityNovelsTab) { navigate(DownloadedCommunityNovelsTab) }
+                DrawerSubItem("مانهوا المجتمع المنزلة", current == DownloadedCommunityManhwaTab) { navigate(DownloadedCommunityManhwaTab) }
+            }
             DrawerItem("روايات المجتمع", MaterialSymbols.Rounded.CollectionsBookmark, current == CommunityNovelTab) { navigate(CommunityNovelTab) }
             DrawerItem("مانهوا المجتمع", MaterialSymbols.Rounded.Explore, current == CommunityManhwaTab) { navigate(CommunityManhwaTab) }
             DrawerItem("إدارة المصادر", MaterialSymbols.Rounded.Settings, sourceManagementSelected, onClick = openSourceManagement)
@@ -454,6 +468,47 @@ object HomeScreen : Screen() {
 
             HorizontalDivider(color = MslDesignTokens.border, modifier = Modifier.padding(vertical = 8.dp, horizontal = 8.dp))
             DrawerItem("الملف الشخصي", MaterialSymbols.Rounded.Person, current == ProfileTab) { navigate(ProfileTab) }
+        }
+    }
+
+    @Composable
+    private fun DrawerSubItem(
+        title: String,
+        selected: Boolean,
+        onClick: () -> Unit,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 28.dp)
+                .heightIn(min = 44.dp)
+                .clip(RoundedCornerShape(13.dp))
+                .background(if (selected) MslDesignTokens.accent.copy(alpha = 0.82f) else Color.Transparent)
+                .clickable(onClick = onClick)
+                .semantics {
+                    this.selected = selected
+                    role = Role.Button
+                    contentDescription = title
+                }
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(11.dp),
+        ) {
+            Icon(
+                MaterialSymbols.Rounded.Download,
+                contentDescription = null,
+                modifier = Modifier.size(19.dp),
+                tint = if (selected) Color.White else MslDesignTokens.accentBright,
+            )
+            Text(
+                title,
+                modifier = Modifier.weight(1f),
+                color = if (selected) Color.White else MslDesignTokens.textSecondary,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                fontSize = 13.sp,
+            )
         }
     }
 

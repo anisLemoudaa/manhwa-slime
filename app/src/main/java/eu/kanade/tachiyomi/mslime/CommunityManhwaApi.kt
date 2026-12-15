@@ -85,6 +85,12 @@ object CommunityManhwaApi {
         val displayTitle: String get() = if (title.isBlank()) "الفصل $numberLabel" else "الفصل $numberLabel: $title"
     }
 
+    data class OfflineWork(
+        val manhwa: Manhwa,
+        val chapters: List<Chapter>,
+        val localCoverPath: String? = null,
+    )
+
     data class QueueChapter(val chapter: Chapter, val manhwaTitle: String, val publisherName: String)
     data class QueueReport(val id: String, val manhwaId: String, val manhwaTitle: String, val reason: String, val description: String)
 
@@ -410,8 +416,177 @@ object CommunityManhwaApi {
         validCbz(File(offlineDir(ctx), "${chapter.id}.cbz"))
 
     /** Explicit user download: persist the chapter under filesDir so Android cache cleanup cannot remove it. */
-    fun downloadChapterForOffline(ctx: Context, chapter: Chapter, onProgress: (Float) -> Unit = {}): Result<File> =
-        downloadTo(ctx, chapter, File(offlineDir(ctx), "${chapter.id}.cbz"), onProgress, persistent = true)
+    fun downloadChapterForOffline(
+        ctx: Context,
+        chapter: Chapter,
+        onProgress: (Float) -> Unit = {},
+        manhwa: Manhwa? = null,
+    ): Result<File> {
+        val result = downloadTo(ctx, chapter, File(offlineDir(ctx), "${chapter.id}.cbz"), onProgress, persistent = true)
+        if (result.isSuccess && manhwa != null) {
+            runCatching { rememberOfflineDownload(ctx, manhwa, chapter) }
+        }
+        return result
+    }
+
+    /** Returns only community works whose saved CBZ files still exist locally. */
+    fun downloadedWorks(ctx: Context): List<OfflineWork> = runCatching {
+        val index = File(ctx.filesDir, "community_manhwa_downloads/index.json")
+        if (!index.isFile) return emptyList()
+        val rows = JSONArray(index.readText(Charsets.UTF_8))
+        buildList {
+            repeat(rows.length()) { indexInRows ->
+                val row = rows.optJSONObject(indexInRows) ?: return@repeat
+                val manhwaObject = row.optJSONObject("manhwa") ?: return@repeat
+                val work = parseManhwa(manhwaObject)
+                val chapterRows = row.optJSONArray("chapters") ?: JSONArray()
+                val chapters = buildList {
+                    repeat(chapterRows.length()) { chapterIndex ->
+                        val chapterObject = chapterRows.optJSONObject(chapterIndex) ?: return@repeat
+                        val chapter = runCatching { parseChapter(chapterObject) }.getOrNull() ?: return@repeat
+                        if (validCbz(File(offlineDir(ctx), "${chapter.id}.cbz"))) add(chapter)
+                    }
+                }.sortedBy { it.number }
+                if (chapters.isNotEmpty()) {
+                    add(OfflineWork(work.copy(chapterCount = chapters.size), chapters, row.optString("local_cover_path").takeIf(String::isNotBlank)))
+                }
+            }
+        }.sortedBy { it.manhwa.titleAr.lowercase() }
+    }.getOrDefault(emptyList())
+
+    /** Rebuilds missing local metadata for CBZ files downloaded by app versions before the offline index existed. */
+    fun backfillDownloadedWorks(ctx: Context) {
+        val token = MslSupabase.token(ctx) ?: return
+        val localFiles = offlineDir(ctx).listFiles { file -> file.isFile && file.extension.equals("cbz", ignoreCase = true) }
+            ?.filter(::validCbz) ?: return
+        if (localFiles.isEmpty()) return
+
+        val index = File(ctx.filesDir, "community_manhwa_downloads/index.json")
+        val indexedIds = runCatching {
+            val rows = JSONArray(index.readText(Charsets.UTF_8))
+            buildSet {
+                repeat(rows.length()) { rowIndex ->
+                    val chapters = rows.optJSONObject(rowIndex)?.optJSONArray("chapters") ?: return@repeat
+                    repeat(chapters.length()) { chapterIndex ->
+                        chapters.optJSONObject(chapterIndex)?.optString("id")?.takeIf(String::isNotBlank)?.let { add(it) }
+                    }
+                }
+            }
+        }.getOrDefault(emptySet())
+        val missing = localFiles.filter { it.nameWithoutExtension !in indexedIds &&
+            runCatching { UUID.fromString(it.nameWithoutExtension) }.isSuccess }
+        if (missing.isEmpty()) return
+
+        missing.map { it.nameWithoutExtension }.chunked(80).forEach batchLoop@{ ids ->
+            val path = "/rest/v1/community_manhwa_chapters?select=id,manhwa_id,chapter_number,title,page_count,size_bytes,cbz_path,review_status,rejection_reason&id=in.(${ids.joinToString(",")})"
+            val response = MslSupabase.call("GET", path, null, token)
+            if (response.first !in 200..299) return@batchLoop
+            val chapters = runCatching {
+                val rows = JSONArray(response.second)
+                List(rows.length()) { parseChapter(rows.getJSONObject(it)) }
+            }.getOrDefault(emptyList())
+            chapters.groupBy { it.manhwaId }.forEach workLoop@{ (manhwaId, workChapters) ->
+                val work = details(ctx, manhwaId) ?: return@workLoop
+                workChapters.filter { chapter -> File(offlineDir(ctx), "${chapter.id}.cbz").let(::validCbz) }
+                    .forEach { chapter -> runCatching { rememberOfflineDownload(ctx, work, chapter) } }
+            }
+        }
+    }
+
+    @Synchronized
+    private fun rememberOfflineDownload(ctx: Context, manhwa: Manhwa, chapter: Chapter) {
+        val directory = File(ctx.filesDir, "community_manhwa_downloads").apply { mkdirs() }
+        val index = File(directory, "index.json")
+        val existing = if (index.isFile) runCatching { JSONArray(index.readText(Charsets.UTF_8)) }.getOrNull() else null
+        val rows = mutableListOf<JSONObject>()
+        if (existing != null) repeat(existing.length()) { rows += existing.optJSONObject(it) ?: JSONObject() }
+        val old = rows.firstOrNull { it.optJSONObject("manhwa")?.optString("id") == manhwa.id }
+        val chapters = old?.optJSONArray("chapters") ?: JSONArray()
+        val updated = JSONArray()
+        var alreadySaved = false
+        repeat(chapters.length()) { idx ->
+            val item = chapters.optJSONObject(idx) ?: return@repeat
+            if (item.optString("id") == chapter.id) alreadySaved = true
+            updated.put(item)
+        }
+        if (!alreadySaved) updated.put(chapterJson(chapter))
+        val localCover = old?.optString("local_cover_path")?.takeIf(String::isNotBlank)
+            ?: cacheCoverForOffline(ctx, manhwa.id, coverUrl(manhwa.coverPath))
+        val row = JSONObject()
+            .put("manhwa", manhwaJson(manhwa))
+            .put("chapters", updated)
+            .put("local_cover_path", localCover ?: JSONObject.NULL)
+        rows.removeAll { it.optJSONObject("manhwa")?.optString("id") == manhwa.id }
+        rows.add(0, row)
+        val output = JSONArray().apply { rows.forEach(::put) }
+        index.writeText(output.toString(), Charsets.UTF_8)
+    }
+
+    private fun manhwaJson(work: Manhwa) = JSONObject()
+        .put("id", work.id)
+        .put("publisher_id", work.publisherId)
+        .put("publisher_name", work.publisherName)
+        .put("title_ar", work.titleAr)
+        .put("title_en", work.titleEn)
+        .put("alt_titles", JSONArray(work.altTitles))
+        .put("description", work.description)
+        .put("cover_path", work.coverPath ?: JSONObject.NULL)
+        .put("work_type", work.workType)
+        .put("completion_status", work.completionStatus)
+        .put("author_name", work.authorName)
+        .put("artist_name", work.artistName)
+        .put("release_year", work.releaseYear ?: JSONObject.NULL)
+        .put("age_rating", work.ageRating)
+        .put("genres", JSONArray(work.genres))
+        .put("language", work.language)
+        .put("review_status", work.reviewStatus)
+        .put("rejection_reason", work.rejectionReason ?: JSONObject.NULL)
+        .put("view_count", work.viewCount)
+        .put("chapter_count", work.chapterCount)
+        .put("pending_chapters", work.pendingChapters)
+        .put("total_pages", work.totalPages)
+        .put("latest_chapter", work.latestChapter ?: JSONObject.NULL)
+        .put("favorite_count", work.favoriteCount)
+        .put("is_favorite", work.isFavorite)
+        .put("progress_chapter_id", work.progressChapterId ?: JSONObject.NULL)
+        .put("progress_page", work.progressPage)
+
+    private fun chapterJson(chapter: Chapter) = JSONObject()
+        .put("id", chapter.id)
+        .put("manhwa_id", chapter.manhwaId)
+        .put("chapter_number", chapter.number)
+        .put("title", chapter.title)
+        .put("page_count", chapter.pageCount)
+        .put("size_bytes", chapter.sizeBytes)
+        .put("cbz_path", chapter.cbzPath)
+        .put("review_status", chapter.reviewStatus)
+        .put("rejection_reason", chapter.rejectionReason ?: JSONObject.NULL)
+
+    private fun cacheCoverForOffline(ctx: Context, id: String, url: String?): String? = runCatching {
+        if (url.isNullOrBlank()) return null
+        val directory = File(ctx.filesDir, "community_manhwa_covers").apply { mkdirs() }
+        val safeId = id.replace(Regex("[^A-Za-z0-9_-]"), "_")
+        val target = File(directory, "$safeId.cover")
+        if (target.isFile && target.length() > 0) return target.absolutePath
+        val connection = URL(url).openConnection() as HttpURLConnection
+        connection.connectTimeout = 8_000
+        connection.readTimeout = 12_000
+        connection.inputStream.use { input ->
+            val temp = File(directory, "$safeId.cover.part")
+            temp.outputStream().use { output ->
+                val buffer = ByteArray(8192)
+                var total = 0
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    if (total > 3 * 1024 * 1024) return null
+                    output.write(buffer, 0, count)
+                }
+            }
+            if (temp.isFile && temp.length() > 0 && temp.renameTo(target)) target.absolutePath else null
+        }.also { connection.disconnect() }
+    }.getOrNull()
 
     /** Opens a persistent download first, otherwise downloads/reuses the short-lived reader cache. */
     fun downloadChapter(ctx: Context, chapter: Chapter, onProgress: (Float) -> Unit = {}): Result<File> {
