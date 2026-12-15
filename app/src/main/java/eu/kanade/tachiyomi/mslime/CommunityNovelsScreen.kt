@@ -710,6 +710,10 @@ private suspend fun downloadCommunityNovelChapter(context: android.content.Conte
         }
     }
     PdfPage("عنوان الرواية", onBack) {
+        val visibleChapters = chapters.filter { if (isOwner) it.status != "hidden" else it.status == "published" }
+        // الصفحة كلها قائمة واحدة تتحرك معًا: الرأس أول عنصر ثم الفصول (كانت الفصول في نافذة صغيرة منفصلة).
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+        item(key = "novel-header") { Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             CommunityCoverImage(novel.coverPath, novel.title, Modifier.width(118.dp).aspectRatio(2f / 3f))
             Column(Modifier.weight(1f)) {
@@ -846,8 +850,8 @@ private suspend fun downloadCommunityNovelChapter(context: android.content.Conte
         }
         if (novel.authorId == MslSupabase.uid(context)) { Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.End) { PdfButton("تعديل", onEdit, compact = true); Spacer(Modifier.width(6.dp)); PdfButton("＋ فصل", onNewChapter, compact = true); Spacer(Modifier.width(6.dp)); PdfButton("استيراد", onImport, compact = true); if (novel.status != "published") { Spacer(Modifier.width(6.dp)); PdfButton("نشر", { scope.launch { withContext(Dispatchers.IO) { CommunityNovelApi.setNovelStatus(context, novel.id, "published") }; onRefresh() } }, true, compact = true) } } }
         Text("الفصول المنشورة (${chapters.count { it.status == "published" }})", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.padding(vertical = 8.dp))
-        val visibleChapters = chapters.filter { if (isOwner) it.status != "hidden" else it.status == "published" }
-        LazyColumn { itemsIndexed(visibleChapters, key = { _, c -> c.id }) { index, chapter ->
+        } }
+        itemsIndexed(visibleChapters, key = { _, c -> c.id }) { index, chapter ->
             val accessKey = MslChapterAccess.communityKey(novel.id, chapter.id)
             val chapterUnlocked = remember(chapterAccessRevision, chapter.id) {
                 isOwner || MslChapterAccess.isUnlocked(context, accessKey.orEmpty())
