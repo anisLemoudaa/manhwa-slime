@@ -109,3 +109,7 @@
 -keep interface ireader.core.prefs.** { *; }
 -keep class com.fleeksoft.ksoup.** { *; }
 -keep class io.ktor.** { *; }
+# PDF import (PdfBox-Android)
+-dontwarn com.gemalto.jp2.**
+-dontwarn com.tom_roush.pdfbox.**
+-keep class com.tom_roush.pdfbox.** { *; }

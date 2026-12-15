@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.mslime
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.SurfaceTexture
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
@@ -10,8 +11,9 @@ import android.media.MediaMetadataRetriever
 import android.media.MediaMuxer
 import android.media.MediaPlayer
 import android.net.Uri
+import android.view.Surface
+import android.view.TextureView
 import android.view.ViewGroup
-import android.widget.VideoView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -385,7 +387,8 @@ internal fun MslProfileMediaContent(
 private fun ProfileVideoView(path: String, token: String?, bucket: String) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val viewState = remember(path, bucket) { mutableStateOf<VideoView?>(null) }
+    val playerState = remember(path, bucket) { mutableStateOf<MediaPlayer?>(null) }
+    val surfaceState = remember(path, bucket) { mutableStateOf<Surface?>(null) }
     val preparedState = remember(path, bucket) { mutableStateOf(false) }
     var localVideo by remember(path, bucket) { mutableStateOf(profileVideoCacheFile(context, path, bucket)?.takeIf { it.isFile && it.length() > 0L }) }
 
@@ -395,63 +398,91 @@ private fun ProfileVideoView(path: String, token: String?, bucket: String) {
         }
     }
 
-    // The former effect was keyed on videoView itself; assigning AndroidView during factory
-    // changed that key and could stop the newly created player while it was being prepared.
+    fun attachPlayer(texture: SurfaceTexture) {
+        val surface = Surface(texture)
+        surfaceState.value = surface
+        val existingPlayer = playerState.value
+        if (existingPlayer != null) {
+            runCatching { existingPlayer.setSurface(surface) }
+            if (preparedState.value && lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                runCatching { existingPlayer.start() }
+            }
+            return
+        }
+        val player = MediaPlayer()
+        playerState.value = player
+        try {
+            player.setSurface(surface)
+            player.isLooping = true
+            player.setVolume(0f, 0f)
+            player.setOnPreparedListener { preparedPlayer ->
+                preparedState.value = true
+                if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) preparedPlayer.start()
+            }
+            player.setOnErrorListener { _, what, extra ->
+                android.util.Log.e("MslProfileMedia", "Video playback failed for $bucket/$path (what=$what, extra=$extra)")
+                preparedState.value = false
+                true
+            }
+            player.setDataSource(localVideo!!.absolutePath)
+            player.prepareAsync()
+        } catch (failure: Exception) {
+            android.util.Log.e("MslProfileMedia", "Unable to initialize video player for $bucket/$path", failure)
+            playerState.value = null
+            player.release()
+        }
+    }
+
+    // Keep the player attached across Compose recompositions; only screen lifecycle and the
+    // media identity should control pause, resume, and release.
     DisposableEffect(lifecycleOwner, path, bucket) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_PAUSE -> viewState.value?.pause()
-                Lifecycle.Event.ON_RESUME -> if (preparedState.value) viewState.value?.start()
+                Lifecycle.Event.ON_PAUSE -> playerState.value?.pause()
+                Lifecycle.Event.ON_RESUME -> if (preparedState.value) playerState.value?.start()
                 else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            viewState.value?.stopPlayback()
-            viewState.value = null
+            playerState.value?.release()
+            playerState.value = null
+            surfaceState.value?.release()
+            surfaceState.value = null
             preparedState.value = false
         }
     }
 
     val videoFile = localVideo ?: return
-    AndroidView(
-        factory = { viewContext ->
-            VideoView(viewContext).apply {
-                layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-                setBackgroundColor(android.graphics.Color.BLACK)
-                tag = videoFile.absolutePath
-                visibility = android.view.View.INVISIBLE
-                viewState.value = this
-                setOnPreparedListener { player: MediaPlayer ->
-                    player.isLooping = true
-                    player.setVolume(0f, 0f)
-                    preparedState.value = true
-                    visibility = android.view.View.VISIBLE
-                    start()
+    androidx.compose.runtime.key(videoFile.absolutePath) {
+        AndroidView(
+            factory = { viewContext ->
+                TextureView(viewContext).apply {
+                    layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                    surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                        override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
+                            attachPlayer(surface)
+                        }
+
+                        override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) = Unit
+
+                        override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
+                            playerState.value?.pause()
+                            playerState.value?.setSurface(null)
+                            surfaceState.value?.release()
+                            surfaceState.value = null
+                            return true
+                        }
+
+                        override fun onSurfaceTextureUpdated(surface: SurfaceTexture) = Unit
+                    }
+                    if (isAvailable) surfaceTexture?.let(::attachPlayer)
                 }
-                setOnErrorListener { _, _, _ ->
-                    android.util.Log.e("MslProfileMedia", "VideoView playback failed for $bucket/$path")
-                    preparedState.value = false
-                    visibility = android.view.View.INVISIBLE
-                    true
-                }
-                setOnCompletionListener { if (preparedState.value) start() }
-                setVideoPath(videoFile.absolutePath)
-            }
-        },
-        modifier = Modifier.fillMaxSize(),
-        update = { view ->
-            if (view.tag != videoFile.absolutePath) {
-                view.tag = videoFile.absolutePath
-                view.visibility = android.view.View.INVISIBLE
-                preparedState.value = false
-                view.setVideoPath(videoFile.absolutePath)
-            } else if (preparedState.value && !view.isPlaying) {
-                view.start()
-            }
-        },
-    )
+            },
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
 }
 
 private fun profileVideoCacheFile(context: Context, path: String, bucket: String): File? = runCatching {

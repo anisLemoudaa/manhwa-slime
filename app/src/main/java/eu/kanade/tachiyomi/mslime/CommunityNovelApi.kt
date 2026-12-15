@@ -161,7 +161,7 @@ object CommunityNovelApi {
 
     fun chapters(ctx: Context, novelId: String, includeDrafts: Boolean = false): List<Chapter> {
         val rows = if (includeDrafts) {
-            get(ctx, "/rest/v1/community_novel_chapters?select=*&novel_id=eq.$novelId&order=chapter_number.asc&limit=200")
+            get(ctx, "/rest/v1/community_novel_chapters?select=*&novel_id=eq.$novelId&order=chapter_number.asc&limit=1000")
         } else {
             runCatching {
                 val tok = token(ctx) ?: return emptyList()

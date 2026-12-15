@@ -71,21 +71,21 @@ import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.util.UUID
 
-private val PdfBg: Color
+internal val PdfBg: Color
     @Composable get() = MslDesignTokens.background
-private val PdfSurface: Color
+internal val PdfSurface: Color
     @Composable get() = MslDesignTokens.surface
-private val PdfSurface2: Color
+internal val PdfSurface2: Color
     @Composable get() = MslDesignTokens.surfaceRaised
-private val PdfAccent: Color
+internal val PdfAccent: Color
     @Composable get() = MslDesignTokens.accent
-private val PdfAccentSoft: Color
+internal val PdfAccentSoft: Color
     @Composable get() = MslDesignTokens.accentBright
-private val PdfMuted: Color
+internal val PdfMuted: Color
     @Composable get() = MslDesignTokens.textMuted
-private val PdfLine: Color
+internal val PdfLine: Color
     @Composable get() = MslDesignTokens.border
-private enum class CommunityPage { HOME, DETAILS, READER, EDIT_NOVEL, EDIT_CHAPTER }
+private enum class CommunityPage { HOME, DETAILS, READER, EDIT_NOVEL, EDIT_CHAPTER, IMPORT }
 
 object CommunityReaderChromeState {
     var readerVisible by mutableStateOf(false)
@@ -160,6 +160,11 @@ class CommunityNovelOpenScreen(private val novelId: String) : Screen() {
                     page = CommunityPage.DETAILS
                 }
             }
+            page == CommunityPage.IMPORT -> NovelImportScreen(
+                novel = current,
+                onBack = { page = CommunityPage.DETAILS },
+                onDone = { scope.launch { reloadNovel(); page = CommunityPage.DETAILS } },
+            )
             page == CommunityPage.READER -> CommunityReader(current, selectedChapter) { page = CommunityPage.DETAILS }
             else -> CommunityDetails(
                 novel = current,
@@ -167,6 +172,7 @@ class CommunityNovelOpenScreen(private val novelId: String) : Screen() {
                 onRead = { chapter -> selectedChapter = chapter; page = CommunityPage.READER },
                 onEdit = { page = CommunityPage.EDIT_NOVEL },
                 onNewChapter = { selectedChapter = null; page = CommunityPage.EDIT_CHAPTER },
+                onImport = { page = CommunityPage.IMPORT },
                 onRefresh = { scope.launch { reloadNovel(current.id) } },
                 onEditChapter = { chapter -> selectedChapter = chapter; page = CommunityPage.EDIT_CHAPTER },
             )
@@ -250,6 +256,7 @@ fun CommunityNovelsScreen() {
                     onRead = { chapter -> selectedChapter = chapter; page = CommunityPage.READER },
                     onEdit = { page = CommunityPage.EDIT_NOVEL },
                     onNewChapter = { selectedChapter = null; page = CommunityPage.EDIT_CHAPTER },
+                    onImport = { page = CommunityPage.IMPORT },
                     onRefresh = { reload() },
                     onEditChapter = { chapter -> selectedChapter = chapter; page = CommunityPage.EDIT_CHAPTER },
                 )
@@ -257,11 +264,12 @@ fun CommunityNovelsScreen() {
             CommunityPage.READER -> selected?.let { CommunityReader(it, selectedChapter, { page = CommunityPage.DETAILS }) } ?: run { page = CommunityPage.HOME }
             CommunityPage.EDIT_NOVEL -> CommunityNovelEditor(selected, { page = if (selected == null) CommunityPage.HOME else CommunityPage.DETAILS }) { id, addChapter -> scope.launch { selected = withContext(Dispatchers.IO) { CommunityNovelApi.details(context, id) }; reload(); page = if (addChapter) CommunityPage.EDIT_CHAPTER else CommunityPage.DETAILS } }
             CommunityPage.EDIT_CHAPTER -> selected?.let { CommunityChapterEditor(it, selectedChapter, { page = CommunityPage.DETAILS }) { reload(); page = CommunityPage.DETAILS } } ?: run { page = CommunityPage.HOME }
+            CommunityPage.IMPORT -> selected?.let { NovelImportScreen(it, { page = CommunityPage.DETAILS }) { reload(); page = CommunityPage.DETAILS } } ?: run { page = CommunityPage.HOME }
         }
     }
 }
 
-@Composable private fun PdfPage(title: String, back: (() -> Unit)? = null, onSearch: (() -> Unit)? = null, onNotifications: (() -> Unit)? = null, onLibrary: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+@Composable internal fun PdfPage(title: String, back: (() -> Unit)? = null, onSearch: (() -> Unit)? = null, onNotifications: (() -> Unit)? = null, onLibrary: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxSize().background(PdfBg).padding(horizontal = 12.dp)) {
         Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
             if (back != null) IconButton(onClick = back, modifier = Modifier.size(42.dp)) { MslSvgIcon(MslSvgIcons.Back, "رجوع", tint = MslDesignTokens.textPrimary) }
@@ -277,7 +285,7 @@ fun CommunityNovelsScreen() {
     }
 }
 
-@Composable private fun PdfButton(text: String, onClick: () -> Unit, primary: Boolean = false, modifier: Modifier = Modifier, compact: Boolean = false, enabled: Boolean = true) {
+@Composable internal fun PdfButton(text: String, onClick: () -> Unit, primary: Boolean = false, modifier: Modifier = Modifier, compact: Boolean = false, enabled: Boolean = true) {
     val colors = if (primary) ButtonDefaults.buttonColors(containerColor = PdfAccent, contentColor = Color.White) else ButtonDefaults.outlinedButtonColors(contentColor = PdfAccentSoft)
     val border = if (primary) null else BorderStroke(1.dp, PdfAccentSoft.copy(alpha = .7f))
     if (primary) Button(onClick, modifier.height(if (compact) 34.dp else 42.dp), enabled = enabled, shape = RoundedCornerShape(11.dp), colors = colors, contentPadding = PaddingValues(horizontal = 14.dp)) { Text(text, fontSize = if (compact) 11.sp else 14.sp, fontWeight = FontWeight.Bold) }
@@ -285,7 +293,7 @@ fun CommunityNovelsScreen() {
 }
 
 @Composable
-private fun CommunityCoverImage(
+internal fun CommunityCoverImage(
     data: String?,
     title: String,
     modifier: Modifier = Modifier,
@@ -630,6 +638,7 @@ private suspend fun downloadCommunityNovelChapter(context: android.content.Conte
     onRead: (CommunityNovelApi.Chapter) -> Unit,
     onEdit: () -> Unit,
     onNewChapter: () -> Unit,
+    onImport: () -> Unit = {},
     onRefresh: () -> Unit,
     onEditChapter: (CommunityNovelApi.Chapter) -> Unit,
 ) {
@@ -838,7 +847,7 @@ private suspend fun downloadCommunityNovelChapter(context: android.content.Conte
             Text("آخر تحديث: ${novel.updatedAt.take(10)}", color = PdfMuted, fontSize = 10.sp)
             Row(Modifier.clickable { showReportDialog = true }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) { MslSvgIcon(MslSvgIcons.Flag, null, tint = PdfAccentSoft, modifier = Modifier.size(13.dp)); Text("إبلاغ عن العمل", color = PdfAccentSoft, fontSize = 10.sp) }
         }
-        if (novel.authorId == MslSupabase.uid(context)) { Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.End) { PdfButton("تعديل", onEdit, compact = true); Spacer(Modifier.width(6.dp)); PdfButton("＋ فصل", onNewChapter, compact = true); if (novel.status != "published") { Spacer(Modifier.width(6.dp)); PdfButton("نشر", { scope.launch { withContext(Dispatchers.IO) { CommunityNovelApi.setNovelStatus(context, novel.id, "published") }; onRefresh() } }, true, compact = true) } } }
+        if (novel.authorId == MslSupabase.uid(context)) { Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.End) { PdfButton("تعديل", onEdit, compact = true); Spacer(Modifier.width(6.dp)); PdfButton("＋ فصل", onNewChapter, compact = true); Spacer(Modifier.width(6.dp)); PdfButton("استيراد", onImport, compact = true); if (novel.status != "published") { Spacer(Modifier.width(6.dp)); PdfButton("نشر", { scope.launch { withContext(Dispatchers.IO) { CommunityNovelApi.setNovelStatus(context, novel.id, "published") }; onRefresh() } }, true, compact = true) } } }
         Text("الفصول المنشورة (${chapters.count { it.status == "published" }})", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.padding(vertical = 8.dp))
         val visibleChapters = chapters.filter { if (isOwner) it.status != "hidden" else it.status == "published" }
         LazyColumn { itemsIndexed(visibleChapters, key = { _, c -> c.id }) { index, chapter ->
@@ -1215,7 +1224,7 @@ private suspend fun downloadCommunityNovelChapter(context: android.content.Conte
     }
 }
 
-@Composable private fun PdfInput(value: String, onValueChange: (String) -> Unit, label: String, placeholder: String, height: Int = 52) { OutlinedTextField(value, onValueChange, modifier = Modifier.fillMaxWidth().heightIn(min = height.dp).padding(top = 6.dp), minLines = if (height >= 100) 4 else 1, maxLines = if (height >= 100) 8 else 1, label = if (label.isBlank()) null else ({ Text(label, fontSize = 10.sp) }), placeholder = { Text(placeholder, color = PdfMuted, fontSize = 11.sp) }, textStyle = LocalTextStyle.current.copy(color = MslDesignTokens.textPrimary, fontSize = 12.sp), colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = PdfLine, focusedBorderColor = PdfAccent, unfocusedContainerColor = PdfSurface, focusedContainerColor = PdfSurface)) }
+@Composable internal fun PdfInput(value: String, onValueChange: (String) -> Unit, label: String, placeholder: String, height: Int = 52) { OutlinedTextField(value, onValueChange, modifier = Modifier.fillMaxWidth().heightIn(min = height.dp).padding(top = 6.dp), minLines = if (height >= 100) 4 else 1, maxLines = if (height >= 100) 8 else 1, label = if (label.isBlank()) null else ({ Text(label, fontSize = 10.sp) }), placeholder = { Text(placeholder, color = PdfMuted, fontSize = 11.sp) }, textStyle = LocalTextStyle.current.copy(color = MslDesignTokens.textPrimary, fontSize = 12.sp), colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = PdfLine, focusedBorderColor = PdfAccent, unfocusedContainerColor = PdfSurface, focusedContainerColor = PdfSurface)) }
 
 @Composable private fun CommunityChapterEditor(novel: CommunityNovelApi.Novel, initial: CommunityNovelApi.Chapter?, onBack: () -> Unit, onSaved: () -> Unit) {
     val context = LocalContext.current
