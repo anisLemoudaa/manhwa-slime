@@ -1531,13 +1531,18 @@ class NovelDetailsScreen(
                     manager.details(sourceId, path)
                 }
             }
-            val fetched = r.getOrNull()
+            val live = r.getOrNull()
+            // دون اتصال: تفاصيل الرواية المحفوظة وقت التنزيل كما كانت، بلا أي تبديل.
+            val fetched = live ?: withContext(Dispatchers.IO) { offlineStore.loadDetails(sourceId, path) }
+            if (live != null) {
+                withContext(Dispatchers.IO) { if (offlineStore.hasNovel(sourceId, path)) offlineStore.saveDetails(sourceId, live) }
+            }
             if (MslAdultContentFilter.isEnabled(context) && fetched?.isAdultContent() == true) {
                 details = null
                 error = "تم حجب هذا العمل لأنه مصنّف أو موسوم بمحتوى +18."
             } else {
                 details = fetched
-                error = r.exceptionOrNull()?.message
+                error = if (fetched != null) null else r.exceptionOrNull()?.message
             }
         }
         LaunchedEffect(readStore) { readKeys = withContext(Dispatchers.IO) { readStore.all() } }
@@ -2268,6 +2273,7 @@ private suspend fun saveNovelOfflineChapter(
                 chapterNumber = chapter.chapterNumber,
                 order = index,
             )
+            store.saveDetails(sourceId, details)
         }
         Result.success(Unit)
     } catch (cancelled: CancellationException) {

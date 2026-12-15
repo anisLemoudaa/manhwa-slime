@@ -373,8 +373,9 @@ private fun MxHome(
     var tab by remember { mutableStateOf(0) }
     var items by remember { mutableStateOf(emptyList<CommunityManhwaApi.Manhwa>()) }
     var loading by remember { mutableStateOf(true) }
+    var pullKey by remember { mutableStateOf(0) }
 
-    LaunchedEffect(query, genre, tab, refreshKey) {
+    LaunchedEffect(query, genre, tab, refreshKey, pullKey) {
         loading = true
         if (query.isNotEmpty()) delay(350)
         items = withContext(Dispatchers.IO) {
@@ -396,6 +397,7 @@ private fun MxHome(
                 }
             },
         ) {
+            MslPullRefresh(Modifier.fillMaxSize(), onRefresh = { pullKey++ }) {
             Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
                 Spacer(Modifier.height(10.dp))
                 OutlinedTextField(
@@ -439,6 +441,7 @@ private fun MxHome(
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) { items(items, key = { it.id }) { MxCard(it) { onOpen(it.id) } } }
                 }
+            }
             }
         }
         ExtendedFloatingActionButton(

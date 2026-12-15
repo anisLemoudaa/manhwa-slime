@@ -140,7 +140,7 @@ internal fun MslBestReadersRedesignedContent(initialPeriod: String) {
             ) {
                 MslReaderTopBar(
                     onBack = { navigator.pop() },
-                    onRefresh = { refreshVersion++ },
+                    onRefresh = { MslCache.invalidateAll(); refreshVersion++ },
                 )
                 val visibleSnapshot = snapshot.takeIf { snapshotPeriod == selectedPeriod }
                 if (visibleSnapshot == null) {

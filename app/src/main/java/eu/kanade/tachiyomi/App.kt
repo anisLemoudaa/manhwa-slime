@@ -103,6 +103,7 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
     @SuppressLint("LaunchActivityFromNotification")
     override fun onCreate() {
         super<Application>.onCreate()
+        eu.kanade.tachiyomi.mslime.MslCache.init(this)
 
         applyArabicDefaultLocale()
 

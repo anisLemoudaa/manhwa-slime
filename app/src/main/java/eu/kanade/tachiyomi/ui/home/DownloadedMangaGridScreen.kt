@@ -92,7 +92,13 @@ class DownloadedMangaGridViewModel(
 
 class DownloadedMangaGridScreen : Screen() {
     @Composable
-    override fun Content() {
+    override fun Content() = DownloadedMangaGridContent()
+}
+
+/** محتوى شاشة المانهوا المنزلة. يُستدعى من التبويب مباشرة (كان التبويب ينشئ كائن Screen دون عرضه فتظهر شاشة سوداء). */
+@Composable
+fun DownloadedMangaGridContent() {
+    run {
         val navigator = LocalNavigator.currentOrThrow
         val viewModel = metroViewModel<DownloadedMangaGridViewModel>()
         val items = viewModel.items.collectAsStateWithLifecycle().value

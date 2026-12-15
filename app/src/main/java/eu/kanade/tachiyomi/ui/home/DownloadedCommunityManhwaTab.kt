@@ -4,7 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import cafe.adriel.voyager.navigator.tab.TabOptions
 import eu.kanade.presentation.util.Tab
-import eu.kanade.tachiyomi.mslime.DownloadedCommunityManhwaScreen
+import eu.kanade.tachiyomi.mslime.DownloadedCommunityManhwaContent
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Download
 
@@ -18,6 +18,6 @@ data object DownloadedCommunityManhwaTab : Tab {
 
     @Composable
     override fun Content() {
-        DownloadedCommunityManhwaScreen()
+        DownloadedCommunityManhwaContent()
     }
 }

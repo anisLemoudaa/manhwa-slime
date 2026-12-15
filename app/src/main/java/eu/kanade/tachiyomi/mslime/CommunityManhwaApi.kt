@@ -9,6 +9,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
@@ -207,16 +208,28 @@ object CommunityManhwaApi {
         return if (scope == "public" && MslAdultContentFilter.isEnabled(ctx)) all.filterNot { it.ageRating == "mature" } else all
     }
 
-    fun details(ctx: Context, id: String): Manhwa? = runCatching {
-        val r = rpc(ctx, "community_manhwa_details", JSONObject().put("p_id", id)) ?: return null
-        if (r.first !in 200..299 || r.second.isBlank() || r.second.trim() == "null") return null
-        parseManhwa(JSONObject(r.second))
-    }.getOrNull()
+    fun details(ctx: Context, id: String): Manhwa? {
+        val online = runCatching {
+            val r = rpc(ctx, "community_manhwa_details", JSONObject().put("p_id", id))
+            if (r != null && r.first in 200..299 && r.second.isNotBlank() && r.second.trim() != "null") {
+                parseManhwa(JSONObject(r.second))
+            } else {
+                null
+            }
+        }.getOrNull()
+        // دون اتصال: تفاصيل العمل كما حُفظت وقت التنزيل، بلا أي تبديل.
+        return online ?: offlineSnapshot(ctx, id)?.manhwa
+    }
 
     fun chapters(ctx: Context, manhwaId: String): List<Chapter> {
-        val rows = rpcArray(ctx, "community_manhwa_chapter_list", JSONObject().put("p_id", manhwaId)) ?: return emptyList()
-        return List(rows.length()) { parseChapter(rows.getJSONObject(it)) }
+        val rows = rpcArray(ctx, "community_manhwa_chapter_list", JSONObject().put("p_id", manhwaId))
+        if (rows != null) return List(rows.length()) { parseChapter(rows.getJSONObject(it)) }
+        return offlineSnapshot(ctx, manhwaId)?.chapters.orEmpty()
     }
+
+    /** نسخة العمل المحفوظة وقت التنزيل (التفاصيل الكاملة + الفصول المنزلة) دون أي تعديل على بياناته. */
+    fun offlineSnapshot(ctx: Context, manhwaId: String): OfflineWork? =
+        downloadedWorks(ctx).firstOrNull { it.manhwa.id == manhwaId }
 
     fun incrementView(ctx: Context, id: String) {
         runCatching { rpc(ctx, "community_manhwa_increment_view", JSONObject().put("p_id", id)) }
@@ -425,6 +438,7 @@ object CommunityManhwaApi {
         val result = downloadTo(ctx, chapter, File(offlineDir(ctx), "${chapter.id}.cbz"), onProgress, persistent = true)
         if (result.isSuccess && manhwa != null) {
             runCatching { rememberOfflineDownload(ctx, manhwa, chapter) }
+            MslCache.pinContaining(manhwa.id)
         }
         return result
     }
@@ -448,11 +462,25 @@ object CommunityManhwaApi {
                     }
                 }.sortedBy { it.number }
                 if (chapters.isNotEmpty()) {
-                    add(OfflineWork(work.copy(chapterCount = chapters.size), chapters, row.optString("local_cover_path").takeIf(String::isNotBlank)))
+                    add(OfflineWork(work, chapters, row.optString("local_cover_path").takeIf(String::isNotBlank)))
                 }
             }
         }.sortedBy { it.manhwa.titleAr.lowercase() }
     }.getOrDefault(emptyList())
+
+    /** يجلب ويثبّت تفاصيل وفصول كل عمل منزَّل (عند توفر الإنترنت) ليفتح دون اتصال بصفحته الأصلية كاملة. */
+    fun warmDownloadedWorks(ctx: Context) {
+        runCatching {
+            downloadedWorks(ctx).forEach { work ->
+                val id = work.manhwa.id
+                if (!MslCache.hasPinned(id)) {
+                    runCatching { rpc(ctx, "community_manhwa_details", JSONObject().put("p_id", id)) }
+                    runCatching { rpcArray(ctx, "community_manhwa_chapter_list", JSONObject().put("p_id", id)) }
+                }
+                MslCache.pinContaining(id)
+            }
+        }
+    }
 
     /** Rebuilds missing local metadata for CBZ files downloaded by app versions before the offline index existed. */
     fun backfillDownloadedWorks(ctx: Context) {
@@ -611,7 +639,11 @@ object CommunityManhwaApi {
         connection.readTimeout = 30000
         connection.setRequestProperty("apikey", COMMUNITY_SUPABASE_KEY)
         connection.setRequestProperty("Authorization", "Bearer $token")
-        val code = connection.responseCode
+        val code = try {
+            connection.responseCode
+        } catch (offline: IOException) {
+            error("لا يوجد اتصال بالإنترنت، وهذا الفصل غير محمّل على جهازك.")
+        }
         if (code !in 200..299) error(friendlyError(code, connection.errorStream?.bufferedReader()?.readText().orEmpty()))
         val total = connection.contentLengthLong.takeIf { it > 0 } ?: chapter.sizeBytes
         if (target.exists()) target.delete()

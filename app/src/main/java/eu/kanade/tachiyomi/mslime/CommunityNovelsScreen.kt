@@ -112,13 +112,12 @@ class CommunityNovelOpenScreen(private val novelId: String) : Screen() {
             loaded = false
             loadError = null
             try {
-                if (!runCatching { context.activeNetworkState().isOnline }.getOrDefault(false)) {
-                    loadError = "لا يوجد اتصال بالإنترنت. تحقق من الشبكة ثم أعد المحاولة."
-                    novel = null
-                    return
-                }
+                val online = runCatching { context.activeNetworkState().isOnline }.getOrDefault(false)
+                // الأعمال المنزلة تُفتح دون اتصال بكامل تفاصيلها المحفوظة؛ غيرها يحتاج إنترنت.
                 novel = withContext(Dispatchers.IO) { CommunityNovelApi.details(context, targetId) }
-                if (novel == null) loadError = "تعذّر فتح الرواية. قد تكون غير متاحة أو محجوبة بإعدادات المحتوى. تحقق من الاتصال ثم أعد المحاولة."
+                if (novel == null && !online) {
+                    loadError = "لا يوجد اتصال بالإنترنت. تحقق من الشبكة ثم أعد المحاولة."
+                } else if (novel == null) loadError = "تعذّر فتح الرواية. قد تكون غير متاحة أو محجوبة بإعدادات المحتوى. تحقق من الاتصال ثم أعد المحاولة."
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -173,7 +172,7 @@ class CommunityNovelOpenScreen(private val novelId: String) : Screen() {
                 onEdit = { page = CommunityPage.EDIT_NOVEL },
                 onNewChapter = { selectedChapter = null; page = CommunityPage.EDIT_CHAPTER },
                 onImport = { page = CommunityPage.IMPORT },
-                onRefresh = { scope.launch { reloadNovel(current.id) } },
+                onRefresh = { MslCache.invalidateAll(); scope.launch { reloadNovel(current.id) } },
                 onEditChapter = { chapter -> selectedChapter = chapter; page = CommunityPage.EDIT_CHAPTER },
             )
         }
@@ -200,10 +199,7 @@ fun CommunityNovelsScreen() {
         loading = true
         loadError = null
         try {
-            if (!runCatching { context.activeNetworkState().isOnline }.getOrDefault(false)) {
-                loadError = "لا يوجد اتصال بالإنترنت. تحقق من الشبكة ثم أعد المحاولة."
-                return
-            }
+            // لا نمنع التحميل دون إنترنت: الكاش يعرض آخر نسخة محفوظة، ولا تظهر رسالة إلا إذا لم يتوفر شيء.
             val result = withContext(Dispatchers.IO) {
                 CommunityNovelApi.list(context, filter, query, category) to CommunityNovelApi.mine(context)
             }
@@ -233,7 +229,7 @@ fun CommunityNovelsScreen() {
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         when (page) {
-            CommunityPage.HOME -> CommunityHome(
+            CommunityPage.HOME -> MslPullRefresh(Modifier.fillMaxSize(), onRefresh = { reload() }) { CommunityHome(
                 novels = novels,
                 mine = mine,
                 filter = filter,
@@ -248,7 +244,7 @@ fun CommunityNovelsScreen() {
                 onCategory = { category = it },
                 onOpen = { selected = it; page = CommunityPage.DETAILS },
                 onCreate = { selected = null; page = CommunityPage.EDIT_NOVEL },
-            )
+            ) }
             CommunityPage.DETAILS -> selected?.let { novel ->
                 CommunityDetails(
                     novel = novel,
@@ -257,7 +253,7 @@ fun CommunityNovelsScreen() {
                     onEdit = { page = CommunityPage.EDIT_NOVEL },
                     onNewChapter = { selectedChapter = null; page = CommunityPage.EDIT_CHAPTER },
                     onImport = { page = CommunityPage.IMPORT },
-                    onRefresh = { reload() },
+                    onRefresh = { MslCache.invalidateAll(); reload() },
                     onEditChapter = { chapter -> selectedChapter = chapter; page = CommunityPage.EDIT_CHAPTER },
                 )
             } ?: run { page = CommunityPage.HOME }
@@ -629,6 +625,7 @@ private suspend fun downloadCommunityNovelChapter(context: android.content.Conte
         }
     }
     if (saved.isFailure) return saved.exceptionOrNull()?.message ?: "تعذّر حفظ الفصل على الجهاز."
+    withContext(Dispatchers.IO) { CommunityNovelApi.warmDownloaded(context, novel.id) }
     return null
 }
 

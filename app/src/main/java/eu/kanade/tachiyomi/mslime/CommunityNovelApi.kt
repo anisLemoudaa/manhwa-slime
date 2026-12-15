@@ -1,6 +1,8 @@
 package eu.kanade.tachiyomi.mslime
 
 import android.content.Context
+import eu.kanade.tachiyomi.novel.NovelOfflineStore
+import eu.kanade.tachiyomi.novel.OfflineNovelBook
 import eu.kanade.tachiyomi.novel.hasAdultContentMarker
 import org.json.JSONArray
 import org.json.JSONObject
@@ -89,8 +91,44 @@ object CommunityNovelApi {
         return parseNovels(rows).filterNot { MslAdultContentFilter.isEnabled(ctx) && isAdult(it) }
     }
 
+    private fun offlineBook(ctx: Context, id: String): OfflineNovelBook? =
+        runCatching { NovelOfflineStore(ctx).downloadedNovels().firstOrNull { it.isCommunity && it.novelPath == id } }.getOrNull()
+
+    /** آخر ملاذ دون اتصال: بيانات العمل المحفوظة مع الفصول المنزلة (تُستعمل فقط إن لم يتوفر شيء أكمل في الكاش). */
+    private fun offlineNovel(ctx: Context, id: String): Novel? = offlineBook(ctx, id)?.let { book ->
+        Novel(
+            id = id,
+            authorId = "",
+            contentNotice = book.contentNotice,
+            title = book.title,
+            description = book.description.orEmpty(),
+            coverPath = book.cover,
+            category = "",
+            language = "ar",
+            completionStatus = "ongoing",
+            status = "published",
+            chapterCount = book.chapters.size,
+        )
+    }
+
+    private fun offlineChapters(ctx: Context, novelId: String): List<Chapter> =
+        offlineBook(ctx, novelId)?.chapters.orEmpty().sortedBy { it.order }.mapIndexed { i, c ->
+            Chapter(c.path, novelId, c.number?.toInt() ?: (i + 1), c.title, "", "published")
+        }
+
+    /** يجلب ويثبّت تفاصيل وفصول رواية منزَّلة (عند توفر الإنترنت) لتبقى صفحتها كاملة دون اتصال. */
+    fun warmDownloaded(ctx: Context, id: String) {
+        runCatching {
+            if (!MslCache.hasPinned(id)) {
+                details(ctx, id)
+                chapters(ctx, id)
+            }
+            MslCache.pinContaining(id)
+        }
+    }
+
     fun details(ctx: Context, id: String): Novel? {
-        val rows = get(ctx, "/rest/v1/community_novels?select=*&id=eq.$id&limit=1") ?: return null
+        val rows = get(ctx, "/rest/v1/community_novels?select=*&id=eq.$id&limit=1") ?: return offlineNovel(ctx, id)
         val novel = parseNovels(rows).firstOrNull()?.takeUnless { MslAdultContentFilter.isEnabled(ctx) && isAdult(it) } ?: return null
         val saved = get(ctx, "/rest/v1/community_novel_library?select=novel_id&user_id=eq.${uid(ctx)}&novel_id=eq.$id&limit=1")?.length() == 1
         val likes = likeSummary(ctx, id)
@@ -173,7 +211,7 @@ object CommunityNovelApi {
                 )
                 if (response.first in 200..299) JSONArray(response.second) else null
             }.getOrNull()
-        } ?: return emptyList()
+        } ?: return offlineChapters(ctx, novelId)
         return List(rows.length()) { i ->
             val o = rows.getJSONObject(i)
             Chapter(o.getString("id"), o.getString("novel_id"), o.optInt("chapter_number"), o.optString("title"), o.optString("content"), o.optString("status"))

@@ -370,7 +370,8 @@ internal fun MslUnifiedProfileContent(
                 )
                 else -> null
             }
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            MslPullRefresh(Modifier.weight(1f), onRefresh = { refresh++ }) {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                 val frameId = user.equippedFrameId?.takeIf { it.isNotBlank() }
                 val profileMediaPath = user.profileMediaPath?.takeIf { it.isNotBlank() }
                 val profileMediaType = user.profileMediaType?.takeIf { it.isNotBlank() }
@@ -800,6 +801,7 @@ internal fun MslUnifiedProfileContent(
                         }
                     }
                 }
+            }
             }
         }
     }

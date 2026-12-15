@@ -17,6 +17,6 @@ data object DownloadedMangaTab : Tab {
 
     @Composable
     override fun Content() {
-        DownloadedMangaGridScreen()
+        DownloadedMangaGridContent()
     }
 }

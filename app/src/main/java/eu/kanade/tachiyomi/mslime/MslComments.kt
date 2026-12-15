@@ -164,6 +164,34 @@ object MslSupabase {
         prefer: String? = null,
         readTimeoutMillis: Int = 15_000,
     ): Pair<Int, String> {
+        val policy = MslCache.readPolicy(method, path, body)
+        if (policy == null) {
+            val result = network(method, path, body, token, prefer, readTimeoutMillis)
+            if (result.first in 200..299) MslCache.onWrite(method, path)
+            return result
+        }
+        // قراءة قابلة للتخزين: من الكاش أولًا، ثم الشبكة، وعند انقطاع الإنترنت آخر نسخة محفوظة.
+        val key = MslCache.keyOf(token, method, path, body)
+        MslCache.getFresh(key, policy.ttlMs)?.let { return 200 to it }
+        val result = network(method, path, body, token, prefer, readTimeoutMillis)
+        if (result.first in 200..299) {
+            MslCache.put(key, MslCache.sourceOf(method, path, body), policy.tags, result.second)
+            return result
+        }
+        if (result.first == 0 || result.first in 500..599) {
+            MslCache.getStale(key)?.let { return 200 to it }
+        }
+        return result
+    }
+
+    private fun network(
+        method: String,
+        path: String,
+        body: String?,
+        token: String?,
+        prefer: String?,
+        readTimeoutMillis: Int,
+    ): Pair<Int, String> {
         var connection: HttpURLConnection? = null
         return try {
             val request = URL(BASE + path).openConnection() as HttpURLConnection
@@ -243,6 +271,8 @@ object MslSupabase {
             if (r.first in 200..299) {
                 return runCatching { saveSession(ctx, JSONObject(r.second)) }.getOrNull()
             }
+            // لا اتصال بالإنترنت: نُبقي الرمز المنتهي ليعمل الكاش/الوضع دون اتصال (الخادم لن يُستدعى فعليًا).
+            if (r.first == 0 && !access.isNullOrEmpty()) return access
             // Never replace an existing identity with a new anonymous user after refresh failure.
             // Preserve the stored credentials so the owner can explicitly restore the old account.
             android.util.Log.w("MslSupabase", "Session refresh failed (HTTP ${r.first}); preserving identity")

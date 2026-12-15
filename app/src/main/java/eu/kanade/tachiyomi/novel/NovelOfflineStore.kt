@@ -90,6 +90,33 @@ class NovelOfflineStore(context: Context) {
     fun contains(sourceId: String, novelPath: String, chapterPath: String): Boolean =
         chapterFile(sourceId, novelPath, chapterPath).isFile
 
+    private fun detailsFile(sourceId: String, novelPath: String): File {
+        val digest = MessageDigest.getInstance("SHA-256").digest("$sourceId\u0000$novelPath".toByteArray(Charsets.UTF_8))
+        val dir = File(directory, "details").apply { mkdirs() }
+        return File(dir, digest.joinToString("") { "%02x".format(it) }.take(40) + ".json")
+    }
+
+    /** يحفظ تفاصيل الرواية كاملة (المؤلف، التصنيفات، الحالة، الوصف، كل الفصول...) لتُعرض دون اتصال كما هي. */
+    @Synchronized
+    fun saveDetails(sourceId: String, details: NovelDetails) {
+        runCatching {
+            val file = detailsFile(sourceId, details.path)
+            val tmp = File(file.parentFile, file.name + ".tmp")
+            tmp.writeText(json.encodeToString(details), Charsets.UTF_8)
+            if (file.exists()) file.delete()
+            tmp.renameTo(file)
+        }
+    }
+
+    @Synchronized
+    fun loadDetails(sourceId: String, novelPath: String): NovelDetails? = runCatching {
+        detailsFile(sourceId, novelPath).takeIf(File::isFile)?.let { json.decodeFromString<NovelDetails>(it.readText(Charsets.UTF_8)) }
+    }.getOrNull()
+
+    @Synchronized
+    fun hasNovel(sourceId: String, novelPath: String): Boolean =
+        readBooks().any { it.sourceId == sourceId && it.novelPath == novelPath && it.chapters.isNotEmpty() }
+
     @Synchronized
     fun downloadedNovels(): List<OfflineNovelBook> = readBooks().mapNotNull { book ->
         val available = book.chapters.filter { contains(book.sourceId, book.novelPath, it.path) }

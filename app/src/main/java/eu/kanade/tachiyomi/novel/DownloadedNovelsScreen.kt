@@ -47,7 +47,8 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import coil3.compose.AsyncImage
 import eu.kanade.presentation.util.Screen
-import eu.kanade.tachiyomi.mslime.CommunityOfflineReaderScreen
+import eu.kanade.tachiyomi.mslime.CommunityNovelApi
+import eu.kanade.tachiyomi.mslime.CommunityNovelOpenScreen
 import eu.kanade.tachiyomi.mslime.MslAdultContentFilter
 import eu.kanade.tachiyomi.mslime.MslDesignTokens
 import eu.kanade.tachiyomi.mslime.MslMetric
@@ -91,6 +92,12 @@ fun DownloadedNovelsContent(communityOnly: Boolean = false) {
         }
     }
 
+    LaunchedEffect(books) {
+        withContext(Dispatchers.IO) {
+            books.filter { it.isCommunity }.forEach { CommunityNovelApi.warmDownloaded(context, it.novelPath) }
+        }
+    }
+
     LaunchedEffect(communityOnly) {
         reload()
         HomeScreen.downloadedRefreshEvents.collect {
@@ -120,73 +127,7 @@ fun DownloadedNovelsContent(communityOnly: Boolean = false) {
             )
         }
 
-        selected?.let { book ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Spacer(Modifier.weight(1f))
-                Text("رجوع إلى التنزيلات", Modifier.clickable { selected = null }.padding(12.dp), color = MslDesignTokens.accentBright)
-            }
-            LazyColumn(
-                Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(bottom = 24.dp),
-            ) {
-                item {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-                        if (!book.cover.isNullOrBlank()) {
-                            AsyncImage(
-                                book.cover,
-                                book.title,
-                                Modifier.size(width = 92.dp, height = 128.dp).clip(RoundedCornerShape(12.dp)),
-                                contentScale = ContentScale.Crop,
-                            )
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            book.description?.takeIf(String::isNotBlank) ?: "لا يتوفر وصف محفوظ لهذه الرواية.",
-                            Modifier.weight(1f),
-                            color = MslDesignTokens.textSecondary,
-                        )
-                    }
-                    Text(
-                        "الفصول المحملة فقط",
-                        color = MslDesignTokens.textPrimary,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(top = 16.dp, bottom = 4.dp),
-                    )
-                }
-                items(book.chapters, key = { it.path }) { chapter ->
-                    Card(
-                        modifier = Modifier.fillMaxWidth().clickable {
-                            val chapters = book.chapters.map { NovelChapter(name = it.title, path = it.path, chapterNumber = it.number) }
-                            if (book.isCommunity) {
-                                navigator.push(CommunityOfflineReaderScreen(book, chapter))
-                            } else {
-                                navigator.push(
-                                    NovelReaderScreen(
-                                        sourceId = book.sourceId,
-                                        novelPath = book.novelPath,
-                                        novelName = book.title,
-                                        novelCover = book.cover,
-                                        chapters = chapters,
-                                        chapterIndex = book.chapters.indexOf(chapter),
-                                        offlineOnly = true,
-                                        novelDescription = book.description,
-                                        sourceChapterIndices = book.chapters.map { it.order },
-                                    ),
-                                )
-                            }
-                        },
-                        colors = CardDefaults.cardColors(containerColor = MslDesignTokens.surface),
-                        shape = MslDesignTokens.compactCardShape,
-                    ) {
-                        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(chapter.title, Modifier.weight(1f), color = MslDesignTokens.textPrimary, fontWeight = FontWeight.SemiBold)
-                            Text("قراءة بلا إنترنت", color = MslDesignTokens.accentBright, fontSize = 12.sp)
-                        }
-                    }
-                }
-            }
-        } ?: run {
+        run {
             if (books.isEmpty()) {
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Text(
@@ -204,7 +145,14 @@ fun DownloadedNovelsContent(communityOnly: Boolean = false) {
                 ) {
                     items(books, key = { "${it.sourceId}:${it.novelPath}" }) { book ->
                         Column(
-                            Modifier.fillMaxWidth().clickable { selected = book },
+                            Modifier.fillMaxWidth().clickable {
+                                // تُفتح صفحة العمل الأصلية نفسها بكل تفاصيلها (كأنك دخلت له من القائمة الرئيسية).
+                                if (book.isCommunity) {
+                                    navigator.push(CommunityNovelOpenScreen(book.novelPath))
+                                } else {
+                                    navigator.push(NovelDetailsScreen(book.sourceId, book.novelPath, book.title))
+                                }
+                            },
                             verticalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
                             Box(
