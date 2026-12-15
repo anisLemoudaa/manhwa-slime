@@ -20,6 +20,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -338,7 +339,14 @@ internal fun MslProfileMediaContent(
     bucket: String = MslProfileMedia.PROFILE_MEDIA_BUCKET,
 ) {
     val context = LocalContext.current
-    val token = remember(path) { MslSupabase.token(context) }
+    // Token refresh performs a synchronous HTTP request; doing this during composition
+    // on the main thread fails with NetworkOnMainThreadException and leaves only the poster.
+    val token by produceState<String?>(initialValue = null, path, bucket) {
+        value = withContext(Dispatchers.IO) { MslSupabase.token(context) }
+        if (value == null) {
+            android.util.Log.w("MslProfileMedia", "No valid Supabase session token for animated profile media")
+        }
+    }
     Box(Modifier.fillMaxSize()) {
         if (!posterData.isNullOrBlank()) {
             MslSocialImage(posterData, Modifier.fillMaxSize())
@@ -363,6 +371,9 @@ internal fun MslProfileMediaContent(
                     contentDescription = "صورة GIF للملف الشخصي",
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop,
+                    onError = { state ->
+                        android.util.Log.e("MslProfileMedia", "GIF request/decode failed for $bucket/$path", state.result.throwable)
+                    },
                 )
             }
             type == "video/mp4" -> ProfileVideoView(path, token, bucket)
@@ -420,6 +431,7 @@ private fun ProfileVideoView(path: String, token: String?, bucket: String) {
                     start()
                 }
                 setOnErrorListener { _, _, _ ->
+                    android.util.Log.e("MslProfileMedia", "VideoView playback failed for $bucket/$path")
                     preparedState.value = false
                     visibility = android.view.View.INVISIBLE
                     true
@@ -459,7 +471,11 @@ private fun cacheProfileVideo(context: Context, path: String, token: String, buc
         connection.readTimeout = 60_000
         connection.setRequestProperty("apikey", MslSupabase.KEY)
         connection.setRequestProperty("Authorization", "Bearer $token")
-        if (connection.responseCode !in 200..299) return null
+        val responseCode = connection.responseCode
+        if (responseCode !in 200..299) {
+            android.util.Log.e("MslProfileMedia", "Video download failed for $bucket/$path (HTTP $responseCode)")
+            return null
+        }
         connection.inputStream.use { input ->
             temp.outputStream().use { output ->
                 val buffer = ByteArray(32 * 1024)
