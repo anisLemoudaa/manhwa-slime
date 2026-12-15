@@ -224,6 +224,8 @@ internal fun MslUnifiedProfileContent(
                 coverData = base.coverData ?: cloud?.cover,
                 profileMediaPath = base.profileMediaPath ?: cloud?.profileMediaPath,
                 profileMediaType = base.profileMediaType ?: cloud?.profileMediaType,
+                coverMediaPath = base.coverMediaPath ?: cloud?.coverMediaPath,
+                coverMediaType = base.coverMediaType ?: cloud?.coverMediaType,
                 level = base.level ?: cloud?.level,
                 rank = base.rank ?: cloud?.rank,
             )
@@ -278,11 +280,17 @@ internal fun MslUnifiedProfileContent(
             }
         }
     }
-    val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+    val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null && isMe) {
             scope.launch {
                 saving = true
-                val result = withContext(Dispatchers.IO) { updateProfileImage(context, uri, "msl_cover.img", false, profile) }
+                val result = withContext(Dispatchers.IO) {
+                    when (MslProfileMedia.mediaTypeFor(context, uri)) {
+                        "gif", "video/mp4" -> MslProfileMedia.saveCover(context, uri)
+                        "unsupported-video" -> MslCloudSync.ProfileSaveResult(false, "صيغة الفيديو غير مدعومة. استخدم MP4 بترميز متوافق مع Android.")
+                        else -> updateProfileImage(context, uri, "msl_cover.img", false, profile)
+                    }
+                }
                 saving = false
                 if (result.saved) refresh++ else Toast.makeText(context, result.message ?: "تعذّر حفظ الغلاف.", Toast.LENGTH_LONG).show()
             }
@@ -384,6 +392,16 @@ internal fun MslUnifiedProfileContent(
                         user.coverData?.takeIf(String::isNotBlank)?.let { cover ->
                             MslSocialImage(cover, Modifier.fillMaxSize())
                         }
+                        val coverMediaPath = user.coverMediaPath?.takeIf(String::isNotBlank)
+                        val coverMediaType = user.coverMediaType?.takeIf(String::isNotBlank)
+                        if (coverMediaPath != null && coverMediaType != null) {
+                            MslProfileMediaContent(
+                                coverMediaPath,
+                                coverMediaType,
+                                user.coverData,
+                                bucket = MslProfileMedia.PROFILE_COVER_BUCKET,
+                            )
+                        }
                         Box(
                             Modifier.fillMaxSize().background(
                                 Brush.verticalGradient(
@@ -407,8 +425,8 @@ internal fun MslUnifiedProfileContent(
                                         Icon(MaterialSymbols.Rounded.MoreVert, contentDescription = "المزيد", tint = Color.White)
                                     }
                                     if (isMe) {
-                                        IconButton(onClick = { coverPicker.launch("image/*") }, modifier = Modifier.size(40.dp)) {
-                                            Icon(MaterialSymbols.Rounded.Edit, contentDescription = "تغيير الغلاف", tint = Color.White)
+                                        IconButton(onClick = { coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }, modifier = Modifier.size(40.dp)) {
+                                            Icon(MaterialSymbols.Rounded.Edit, contentDescription = "تغيير صورة أو فيديو الغلاف", tint = Color.White)
                                         }
                                     }
                                 }
@@ -493,7 +511,7 @@ internal fun MslUnifiedProfileContent(
                             IconButton(onClick = { avatarPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }, modifier = Modifier.size(30.dp)) {
                                 Icon(
                                     MaterialSymbols.Rounded.Edit,
-                                    contentDescription = "تغيير الصورة أو فيديو/GIF البروفايل (الفيديو حتى 7 ثوانٍ)",
+                                    contentDescription = "تغيير الصورة أو فيديو/GIF البروفايل (تُقص المقاطع تلقائيًا إلى أول 12 ثانية)",
                                     tint = MslDesignTokens.background,
                                     modifier = Modifier.size(16.dp),
                                 )
@@ -794,7 +812,7 @@ internal fun MslUnifiedProfileContent(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(value = editName, onValueChange = { editName = it.take(80) }, singleLine = true, label = { Text("الاسم الظاهر") })
                     TextButton(onClick = { avatarPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text("تغيير الصورة الشخصية") }
-                    TextButton(onClick = { coverPicker.launch("image/*") }) { Text("تغيير الغلاف") }
+                    TextButton(onClick = { coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }) { Text("تغيير صورة أو فيديو الغلاف") }
                 }
             },
             confirmButton = {
@@ -1267,6 +1285,7 @@ private fun updateProfileImage(
         avatar,
         cover,
         clearProfileMedia = isAvatar,
+        clearCoverMedia = !isAvatar,
     )
     if (result.saved) {
         MslCloudSync.applyProfile(
@@ -1278,6 +1297,10 @@ private fun updateProfileImage(
                 level = level.coerceAtLeast(1),
                 rank = rank,
                 rankXp = rankXp,
+                profileMediaPath = if (isAvatar) null else remote?.profileMediaPath ?: fallback?.profileMediaPath,
+                profileMediaType = if (isAvatar) null else remote?.profileMediaType ?: fallback?.profileMediaType,
+                coverMediaPath = if (isAvatar) remote?.coverMediaPath ?: fallback?.coverMediaPath else null,
+                coverMediaType = if (isAvatar) remote?.coverMediaType ?: fallback?.coverMediaType else null,
             ),
         )
     }

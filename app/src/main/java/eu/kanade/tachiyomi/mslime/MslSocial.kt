@@ -90,6 +90,8 @@ object MslFollowGraph {
         val equippedFrameId: String?,
         val profileMediaPath: String? = null,
         val profileMediaType: String? = null,
+        val coverMediaPath: String? = null,
+        val coverMediaType: String? = null,
     )
 
     data class User(
@@ -147,6 +149,13 @@ object MslFollowGraph {
                 accessToken,
             )
             val media = if (mediaResult.first in 200..299) JSONArray(mediaResult.second).optJSONObject(0) else null
+            val coverMediaResult = MslSupabase.call(
+                "POST",
+                "/rest/v1/rpc/get_public_profile_cover_media",
+                JSONObject().put("p_user_id", userId).toString(),
+                accessToken,
+            )
+            val coverMedia = if (coverMediaResult.first in 200..299) JSONArray(coverMediaResult.second).optJSONObject(0) else null
             Profile(
                 userId = row.optString("user_id", userId),
                 displayName = row.optString("display_name").takeIf { it.isNotBlank() && it != "null" },
@@ -176,6 +185,8 @@ object MslFollowGraph {
                 equippedFrameId = row.optString("equipped_frame_id").takeUnless { it.isBlank() || it == "null" },
                 profileMediaPath = media?.optString("media_path")?.takeUnless { it.isBlank() || it == "null" },
                 profileMediaType = media?.optString("media_type")?.takeUnless { it.isBlank() || it == "null" },
+                coverMediaPath = coverMedia?.optString("media_path")?.takeUnless { it.isBlank() || it == "null" },
+                coverMediaType = coverMedia?.optString("media_type")?.takeUnless { it.isBlank() || it == "null" },
             )
         }.getOrNull()
     }

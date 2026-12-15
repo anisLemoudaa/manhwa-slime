@@ -31,6 +31,8 @@ object MslCloudSync {
         val rankXp: Int,
         val profileMediaPath: String? = null,
         val profileMediaType: String? = null,
+        val coverMediaPath: String? = null,
+        val coverMediaType: String? = null,
     )
 
     private fun profilePrefs(ctx: Context) =
@@ -51,7 +53,7 @@ object MslCloudSync {
         return runCatching {
             val result = MslSupabase.call(
                 "GET",
-                "/rest/v1/user_profiles?select=display_name,avatar_data,cover_data,level,rank,rank_xp,profile_media_path,profile_media_type&user_id=eq.$uid&limit=1",
+                "/rest/v1/user_profiles?select=display_name,avatar_data,cover_data,level,rank,rank_xp,profile_media_path,profile_media_type,cover_media_path,cover_media_type&user_id=eq.$uid&limit=1",
                 null,
                 token,
             )
@@ -68,6 +70,8 @@ object MslCloudSync {
                 rankXp = row.optInt("rank_xp", 0).coerceAtLeast(0),
                 profileMediaPath = row.optString("profile_media_path").takeUnless { it.isBlank() || it == "null" },
                 profileMediaType = row.optString("profile_media_type").takeUnless { it.isBlank() || it == "null" },
+                coverMediaPath = row.optString("cover_media_path").takeUnless { it.isBlank() || it == "null" },
+                coverMediaType = row.optString("cover_media_type").takeUnless { it.isBlank() || it == "null" },
             )
         }.getOrNull()
     }
@@ -87,6 +91,9 @@ object MslCloudSync {
         profileMediaPath: String? = null,
         profileMediaType: String? = null,
         clearProfileMedia: Boolean = false,
+        coverMediaPath: String? = null,
+        coverMediaType: String? = null,
+        clearCoverMedia: Boolean = false,
     ): ProfileSaveResult {
         if (name.isBlank()) return ProfileSaveResult(false, "اكتب اسمًا ظاهرًا صالحًا قبل الحفظ.")
         if (!ctx.activeNetworkState().isOnline) return ProfileSaveResult(false, "لا يوجد اتصال بالإنترنت الآن؛ أعد المحاولة عند عودة الاتصال.")
@@ -113,6 +120,13 @@ object MslCloudSync {
         } else if (profileMediaPath != null && profileMediaType != null) {
             editable.put("profile_media_path", profileMediaPath)
             editable.put("profile_media_type", profileMediaType)
+        }
+        if (clearCoverMedia) {
+            editable.put("cover_media_path", JSONObject.NULL)
+            editable.put("cover_media_type", JSONObject.NULL)
+        } else if (coverMediaPath != null && coverMediaType != null) {
+            editable.put("cover_media_path", coverMediaPath)
+            editable.put("cover_media_type", coverMediaType)
         }
         return try {
             var result = MslSupabase.call(
