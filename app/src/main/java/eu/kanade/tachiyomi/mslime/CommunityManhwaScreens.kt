@@ -42,6 +42,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import eu.kanade.tachiyomi.R
 import eu.kanade.presentation.util.Screen
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Delete
@@ -580,36 +581,54 @@ private fun MxDetails(
                 }
             }
             item {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MxButton(
-                        text = when {
-                            start == null -> "لا توجد فصول بعد"
-                            resume != null -> "تابع القراءة · فصل ${resume.numberLabel}"
-                            else -> "ابدأ القراءة"
-                        },
-                        onClick = { start?.let(onRead) }, enabled = start != null, modifier = Modifier.weight(1f),
-                    )
-                    MxButton(
-                        text = if (favorite) "في المفضلة" else "أضف للمفضلة", primary = false, modifier = Modifier.weight(1f),
-                        onClick = {
-                            val target = !favorite
-                            favorite = target
-                            favoriteCount = (favoriteCount + if (target) 1 else -1).coerceAtLeast(0)
-                            scope.launch {
-                                val ok = withContext(Dispatchers.IO) { CommunityManhwaApi.setFavorite(context, manhwa.id, target) }
-                                if (!ok) {
-                                    favorite = !target
-                                    favoriteCount = (favoriteCount + if (target) -1 else 1).coerceAtLeast(0)
-                                    Toast.makeText(context, "تعذّر تحديث المفضلة", Toast.LENGTH_SHORT).show()
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ActionPrimary(
+                            text = when {
+                                start == null -> "لا توجد فصول بعد"
+                                resume != null -> "تابع القراءة · فصل ${resume.numberLabel}"
+                                else -> "ابدأ القراءة"
+                            },
+                            icon = R.drawable.ic_act_play,
+                            enabled = start != null,
+                            height = 62.dp,
+                            accent = MxAccent,
+                            modifier = Modifier.weight(2f),
+                            onClick = { start?.let(onRead) },
+                        )
+                        ActionTile(
+                            label = if (favorite) "في المفضلة" else "أضف للمفضلة",
+                            icon = R.drawable.ic_act_bookmark,
+                            active = favorite,
+                            activeColor = Color(0xFFFBBF24),
+                            height = 62.dp,
+                            surface = MxSurface2,
+                            line = MxLine,
+                            idle = MxMuted,
+                            textColor = MxText,
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                val target = !favorite
+                                favorite = target
+                                favoriteCount = (favoriteCount + if (target) 1 else -1).coerceAtLeast(0)
+                                scope.launch {
+                                    val ok = withContext(Dispatchers.IO) { CommunityManhwaApi.setFavorite(context, manhwa.id, target) }
+                                    if (!ok) {
+                                        favorite = !target
+                                        favoriteCount = (favoriteCount + if (target) -1 else 1).coerceAtLeast(0)
+                                        Toast.makeText(context, "تعذّر تحديث المفضلة", Toast.LENGTH_SHORT).show()
+                                    }
                                 }
+                            },
+                        )
+                    }
+                    if (isOwner) {
+                        OwnerToolsCard(surface = MxSurface2, line = MxLine, muted = MxMuted) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                ActionTile("تعديل البيانات", R.drawable.ic_act_edit, onEdit, Modifier.weight(1f), height = 58.dp, surface = MxSurface, line = MxLine, idle = MxMuted, textColor = MxText)
+                                ActionTile("إدارة الفصول", R.drawable.ic_act_add, onUpload, Modifier.weight(1f), height = 58.dp, surface = MxSurface, line = MxLine, idle = MxMuted, textColor = MxText)
                             }
-                        },
-                    )
-                }
-                if (isOwner) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MxButton("تعديل البيانات", onEdit, Modifier.weight(1f), primary = false, compact = true)
-                        MxButton("إدارة الفصول", onUpload, Modifier.weight(1f), primary = false, compact = true)
+                        }
                     }
                 }
             }

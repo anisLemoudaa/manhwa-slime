@@ -379,6 +379,39 @@ private fun CommunityFavoriteButton(novel: CommunityNovelApi.Novel, modifier: Mo
     }
 }
 
+@Composable
+private fun CommunityFavoriteTile(novel: CommunityNovelApi.Novel, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val favorites by MslFavorites.snapshot.collectAsState()
+    LaunchedEffect(favorites.loaded, favorites.loading) {
+        if (!favorites.loaded && !favorites.loading) MslFavorites.load(context)
+    }
+    val isFavorite = favorites.items.any { it.kind == MslFavoriteKind.COMMUNITY && it.itemKey == novel.id }
+    ActionTile(
+        label = if (isFavorite) "في المفضلة" else "المفضلة",
+        icon = R.drawable.ic_act_bookmark,
+        active = isFavorite,
+        activeColor = Color(0xFFFBBF24),
+        modifier = modifier,
+        onClick = {
+            scope.launch {
+                val failure = MslFavorites.toggle(
+                    context,
+                    MslFavoriteItem(
+                        kind = MslFavoriteKind.COMMUNITY,
+                        itemKey = novel.id,
+                        title = novel.title,
+                        cover = novel.coverPath,
+                        sourceId = "community",
+                    ),
+                )
+                if (failure != null) Toast.makeText(context, failure, Toast.LENGTH_LONG).show()
+            }
+        },
+    )
+}
+
 private val communityFilters = listOf(
     "all" to "الكل",
     "latest" to "الأحدث",
@@ -778,31 +811,46 @@ private suspend fun downloadCommunityNovelChapter(context: android.content.Conte
             PdfStat("إعجاب", "$likeCount")
             PdfStat("التقييم", if (ratingSummary.count == 0) "—" else "${ratingSummary.average}/10")
         }
-        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PdfButton(if (liked) "أعجبني · $likeCount" else "إعجاب · $likeCount", {
-                val target = !liked
-                likeBusy = true
-                scope.launch {
-                    try {
-                        val saved = withContext(Dispatchers.IO) { CommunityNovelApi.toggleLike(context, novel.id, target) }
-                        if (saved) {
-                            liked = target
-                            likeCount = (likeCount + if (target) 1 else -1).coerceAtLeast(0)
-                        } else Toast.makeText(context, "تعذّر حفظ الإعجاب. تحقق من الاتصال وتسجيل الدخول.", Toast.LENGTH_LONG).show()
-                    } finally {
-                        likeBusy = false
+        val firstPublishedChapter = chapters.firstOrNull { it.status == "published" }
+        Spacer(Modifier.height(12.dp))
+        ActionPrimary(
+            text = "ابدأ القراءة",
+            icon = R.drawable.ic_act_play,
+            enabled = firstPublishedChapter != null,
+            modifier = Modifier.fillMaxWidth(),
+            onClick = { firstPublishedChapter?.let(onRead) },
+        )
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ActionTile(
+                label = if (likeCount > 0) "إعجاب · $likeCount" else "إعجاب",
+                icon = R.drawable.ic_act_like,
+                active = liked,
+                activeColor = Color(0xFFFF6B81),
+                enabled = !likeBusy,
+                modifier = Modifier.weight(1f),
+                onClick = {
+                    val target = !liked
+                    likeBusy = true
+                    scope.launch {
+                        try {
+                            val saved = withContext(Dispatchers.IO) { CommunityNovelApi.toggleLike(context, novel.id, target) }
+                            if (saved) {
+                                liked = target
+                                likeCount = (likeCount + if (target) 1 else -1).coerceAtLeast(0)
+                            } else Toast.makeText(context, "تعذّر حفظ الإعجاب. تحقق من الاتصال وتسجيل الدخول.", Toast.LENGTH_LONG).show()
+                        } finally {
+                            likeBusy = false
+                        }
                     }
-                }
-            }, modifier = Modifier.defaultMinSize(minWidth = 56.dp), compact = true, enabled = !likeBusy)
-            CommunityFavoriteButton(novel)
-            PdfButton("التعليقات", { showNovelComments = true; loadNovelComments() }, compact = true)
-            val firstPublishedChapter = chapters.firstOrNull { it.status == "published" }
-            PdfButton(
-                "ابدأ القراءة",
-                { firstPublishedChapter?.let(onRead) },
-                true,
-                Modifier.weight(1f),
-                enabled = firstPublishedChapter != null,
+                },
+            )
+            CommunityFavoriteTile(novel, Modifier.weight(1f))
+            ActionTile(
+                label = if (novelComments.isNotEmpty()) "التعليقات · ${novelComments.size}" else "التعليقات",
+                icon = R.drawable.ic_act_comment,
+                modifier = Modifier.weight(1f),
+                onClick = { showNovelComments = true; loadNovelComments() },
             )
         }
         Column(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
@@ -848,7 +896,28 @@ private suspend fun downloadCommunityNovelChapter(context: android.content.Conte
             Text("آخر تحديث: ${novel.updatedAt.take(10)}", color = PdfMuted, fontSize = 10.sp)
             Row(Modifier.clickable { showReportDialog = true }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) { MslSvgIcon(MslSvgIcons.Flag, null, tint = PdfAccentSoft, modifier = Modifier.size(13.dp)); Text("إبلاغ عن العمل", color = PdfAccentSoft, fontSize = 10.sp) }
         }
-        if (novel.authorId == MslSupabase.uid(context)) { Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.End) { PdfButton("تعديل", onEdit, compact = true); Spacer(Modifier.width(6.dp)); PdfButton("＋ فصل", onNewChapter, compact = true); Spacer(Modifier.width(6.dp)); PdfButton("استيراد", onImport, compact = true); if (novel.status != "published") { Spacer(Modifier.width(6.dp)); PdfButton("نشر", { scope.launch { withContext(Dispatchers.IO) { CommunityNovelApi.setNovelStatus(context, novel.id, "published") }; onRefresh() } }, true, compact = true) } } }
+        if (isOwner) {
+            OwnerToolsCard(Modifier.padding(vertical = 10.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ActionTile("تعديل", R.drawable.ic_act_edit, onEdit, Modifier.weight(1f), activeColor = PdfAccent)
+                    ActionTile("فصل جديد", R.drawable.ic_act_add, onNewChapter, Modifier.weight(1f))
+                    ActionTile("استيراد من ملف", R.drawable.ic_act_import, onImport, Modifier.weight(1f))
+                }
+                if (novel.status != "published") {
+                    ActionPrimary(
+                        text = "نشر الرواية",
+                        modifier = Modifier.fillMaxWidth(),
+                        height = 48.dp,
+                        onClick = {
+                            scope.launch {
+                                withContext(Dispatchers.IO) { CommunityNovelApi.setNovelStatus(context, novel.id, "published") }
+                                onRefresh()
+                            }
+                        },
+                    )
+                }
+            }
+        }
         Text("الفصول المنشورة (${chapters.count { it.status == "published" }})", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.padding(vertical = 8.dp))
         } }
         itemsIndexed(visibleChapters, key = { _, c -> c.id }) { index, chapter ->
