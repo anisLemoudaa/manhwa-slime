@@ -90,6 +90,8 @@ import eu.kanade.tachiyomi.mslime.MslNotificationsScreen
 import eu.kanade.tachiyomi.mslime.MslShopScreen
 import eu.kanade.tachiyomi.mslime.MslWalletScreen
 import eu.kanade.tachiyomi.mslime.CommunityReaderChromeState
+import eu.kanade.tachiyomi.mslime.MslAdmin
+import eu.kanade.tachiyomi.mslime.MslAdminScreen
 import eu.kanade.tachiyomi.ui.home.DownloadedNovelsTab
 import eu.kanade.tachiyomi.ui.home.DownloadedMangaTab
 import eu.kanade.tachiyomi.ui.home.DownloadedCommunityNovelsTab
@@ -108,7 +110,9 @@ import eu.kanade.tachiyomi.util.system.networkStateFlow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.ChromeReaderMode
 import mihon.icons.materialsymbols.rounded.CollectionsBookmark
@@ -118,6 +122,7 @@ import mihon.icons.materialsymbols.rounded.Explore
 import mihon.icons.materialsymbols.rounded.LocalLibrary
 import mihon.icons.materialsymbols.rounded.Person
 import mihon.icons.materialsymbols.rounded.Settings
+import mihon.icons.materialsymbols.rounded.VerifiedUser
 import soup.compose.material.motion.animation.materialFadeThroughIn
 import soup.compose.material.motion.animation.materialFadeThroughOut
 import mihon.app.di.appGraph
@@ -141,6 +146,12 @@ object HomeScreen : Screen() {
         var networkState by remember(context) { mutableStateOf(context.activeNetworkState()) }
         val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
         var sourceManagementVisible by rememberSaveable { mutableStateOf(false) }
+        var adminRole by remember(context) { mutableStateOf<String?>(null) }
+
+        LaunchedEffect(context) {
+            adminRole = withContext(Dispatchers.IO) { MslAdmin.role(context) }
+        }
+        val showAdmin = adminRole != null && adminRole != "user"
 
         LaunchedEffect(context) {
             context.networkStateFlow().collect { networkState = it }
@@ -175,6 +186,13 @@ object HomeScreen : Screen() {
                                 DrawerContent(
                                     current = tabNavigator.current,
                                     sourceManagementSelected = sourceManagementVisible,
+                                    showAdmin = showAdmin,
+                                    openAdmin = {
+                                        scope.launch {
+                                            drawerState.close()
+                                            navigator.push(MslAdminScreen())
+                                        }
+                                    },
                                     favoriteCounts = MslFavoriteKind.entries.associateWith { kind ->
                                         favorites.items.count { it.kind == kind }
                                     },
@@ -240,6 +258,8 @@ object HomeScreen : Screen() {
                                         onOpenNotifications = { navigator.push(MslNotificationsScreen()) },
                                         onOpenMessages = { navigator.push(MslChatListScreen()) },
                                         unreadMessages = chatUnread.total,
+                                        showAdmin = showAdmin,
+                                        onOpenAdmin = { navigator.push(MslAdminScreen()) },
                                     )
                                 }
                             },
@@ -331,6 +351,8 @@ object HomeScreen : Screen() {
         onOpenNotifications: () -> Unit,
         onOpenMessages: () -> Unit,
         unreadMessages: Int,
+        showAdmin: Boolean,
+        onOpenAdmin: () -> Unit,
     ) {
         Surface(color = MslDesignTokens.background, shadowElevation = 2.dp) {
             Row(
@@ -339,14 +361,30 @@ object HomeScreen : Screen() {
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(0.dp)) {
-                        Text("Manhwa", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Black, fontSize = 18.sp, letterSpacing = 0.5.sp)
-                        Text(" Slime", color = MslDesignTokens.accentBright, fontWeight = FontWeight.Black, fontSize = 18.sp, letterSpacing = 0.5.sp)
+                        Text("Manhwa", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Black, fontSize = 16.sp, letterSpacing = 0.5.sp)
+                        Text(" Slime", color = MslDesignTokens.accentBright, fontWeight = FontWeight.Black, fontSize = 16.sp, letterSpacing = 0.5.sp)
                     }
                     androidx.compose.foundation.Image(
                         painter = painterResource(R.drawable.ic_msl_fg),
                         contentDescription = "شعار Manhwa Slime",
-                        modifier = Modifier.size(34.dp).clip(RoundedCornerShape(11.dp)),
+                        modifier = Modifier.size(30.dp).clip(RoundedCornerShape(10.dp)),
                     )
+                    if (showAdmin) {
+                        Surface(
+                            modifier = Modifier.clickable(onClick = onOpenAdmin),
+                            shape = RoundedCornerShape(10.dp),
+                            color = MslDesignTokens.accent.copy(alpha = 0.18f),
+                        ) {
+                            Text(
+                                "لوحة الإدارة",
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 7.dp),
+                                color = MslDesignTokens.accentBright,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                            )
+                        }
+                    }
                 }
                 Spacer(Modifier.weight(1f))
                 Box(Modifier.size(44.dp)) {
@@ -387,6 +425,8 @@ object HomeScreen : Screen() {
     private fun DrawerContent(
         current: cafe.adriel.voyager.navigator.tab.Tab,
         sourceManagementSelected: Boolean,
+        showAdmin: Boolean,
+        openAdmin: () -> Unit,
         favoriteCounts: Map<MslFavoriteKind, Int>,
         close: () -> Unit,
         navigate: (cafe.adriel.voyager.navigator.tab.Tab) -> Unit,
@@ -413,6 +453,9 @@ object HomeScreen : Screen() {
                 }
             }
 
+            if (showAdmin) {
+                DrawerItem("لوحة الإدارة", MaterialSymbols.Rounded.VerifiedUser, false, onClick = openAdmin)
+            }
             DrawerItem("الشاشة الرئيسية", MaterialSymbols.Rounded.LocalLibrary, current == HomeDashboardTab) { navigate(HomeDashboardTab) }
             DrawerItem("المراسلة", ImageVector.vectorResource(R.drawable.ic_msl_chat), false, count = unreadMessages, onClick = openMessages)
             DrawerItem("المكتبة", MaterialSymbols.Rounded.CollectionsBookmark, current == LibraryTab) { navigate(LibraryTab) }

@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Divider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -25,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -68,6 +70,11 @@ object MslAdmin {
         val canViewAudit: Boolean,
         val auditEntries: List<AuditEntry>?,
         val canManageReaderPrizes: Boolean,
+        val canMute: Boolean,
+        val canBan: Boolean,
+        val canNotify: Boolean,
+        val canSearch: Boolean,
+        val canReview: Boolean,
         val dailyPrizeRules: List<MslBestReaders.PrizeRule>,
         val monthlyPrizeRules: List<MslBestReaders.PrizeRule>,
     )
@@ -169,6 +176,37 @@ object MslAdmin {
         response.first in 200..299 && response.second.trim().removeSurrounding("\"").toBoolean()
     }.getOrDefault(false)
 
+    data class PublicUser(val id: String, val name: String, val email: String?)
+
+    fun searchUsers(context: android.content.Context, query: String): List<PublicUser>? = runCatching {
+        val token = MslSupabase.token(context) ?: return null
+        val response = MslSupabase.call("POST", "/rest/v1/rpc/search_public_users",
+            JSONObject().put("p_query", query.trim()).put("p_limit", 10).put("p_offset", 0).toString(), token)
+        if (response.first !in 200..299) return null
+        val rows = JSONArray(response.second)
+        List(rows.length()) { i -> rows.getJSONObject(i).let { PublicUser(it.optString("user_id"), it.optString("display_name"), it.optString("email").takeUnless(String::isBlank)) } }
+    }.getOrNull()
+
+    fun moderateUser(context: android.content.Context, id: String, action: String, reason: String, hours: Int?): Boolean {
+        val permission = if (action == "mute") "mute_users" else "ban_users"
+        if (!hasPermission(context, permission)) return false
+        return runCatching {
+            val token = MslSupabase.token(context) ?: return false
+            val body = JSONObject().put("p_target_user_id", id).put("p_action", action).put("p_reason", reason)
+            if (hours != null) body.put("p_duration_hours", hours) else body.put("p_duration_hours", JSONObject.NULL)
+            MslSupabase.call("POST", "/rest/v1/rpc/moderate_user", body.toString(), token).first in 200..299
+        }.getOrDefault(false)
+    }
+
+    fun sendNotification(context: android.content.Context, title: String, body: String, recipient: String?): Boolean {
+        if (!hasPermission(context, "send_notifications")) return false
+        return runCatching {
+            val token = MslSupabase.token(context) ?: return false
+            val json = JSONObject().put("p_title", title).put("p_body", body).put("p_type", "announcement")
+            json.put("p_recipient_id", recipient?.takeIf(String::isNotBlank)?.let { it } ?: JSONObject.NULL)
+            MslSupabase.call("POST", "/rest/v1/rpc/send_in_app_notification", json.toString(), token).first in 200..299
+        }.getOrDefault(false)
+    }
     fun updateReaderPrize(
         context: android.content.Context,
         periodType: String,
@@ -204,6 +242,11 @@ class MslAdminScreen : Screen() {
         var canViewAudit by remember { mutableStateOf(false) }
         var auditEntries by remember { mutableStateOf<List<MslAdmin.AuditEntry>?>(null) }
         var canManageReaderPrizes by remember { mutableStateOf(false) }
+        var canMute by remember { mutableStateOf(false) }
+        var canBan by remember { mutableStateOf(false) }
+        var canNotify by remember { mutableStateOf(false) }
+        var canSearch by remember { mutableStateOf(false) }
+        var canReview by remember { mutableStateOf(false) }
         var dailyPrizeRules by remember { mutableStateOf<List<MslBestReaders.PrizeRule>>(emptyList()) }
         var monthlyPrizeRules by remember { mutableStateOf<List<MslBestReaders.PrizeRule>>(emptyList()) }
         var loading by remember { mutableStateOf(true) }
@@ -225,9 +268,14 @@ class MslAdminScreen : Screen() {
                 val viewAudit = MslAdmin.hasPermission(context, "view_audit_logs")
                 val audit = if (viewAudit) MslAdmin.auditEntries(context) else emptyList()
                 val managePrizes = MslAdmin.hasPermission(context, "manage_reader_prizes")
+                val mute = MslAdmin.hasPermission(context, "mute_users")
+                val ban = MslAdmin.hasPermission(context, "ban_users")
+                val notify = MslAdmin.hasPermission(context, "send_notifications")
+                val review = MslAdmin.hasPermission(context, "resolve_reports")
+                val search = MslAdmin.hasPermission(context, "view_users") || mute || ban
                 val dailyPrizes = if (managePrizes) MslBestReaders.load(context, "daily")?.prizes.orEmpty() else emptyList()
                 val monthlyPrizes = if (managePrizes) MslBestReaders.load(context, "monthly")?.prizes.orEmpty() else emptyList()
-                MslAdmin.Snapshot(currentRole, viewReports, moderate, resolve, list, viewAudit, audit, managePrizes, dailyPrizes, monthlyPrizes)
+                MslAdmin.Snapshot(currentRole, viewReports, moderate, resolve, list, viewAudit, audit, managePrizes, mute, ban, notify, search, review, dailyPrizes, monthlyPrizes)
             }
             role = result.role
             canViewReports = result.canViewReports
@@ -237,6 +285,11 @@ class MslAdminScreen : Screen() {
             canViewAudit = result.canViewAudit
             auditEntries = result.auditEntries
             canManageReaderPrizes = result.canManageReaderPrizes
+            canMute = result.canMute
+            canBan = result.canBan
+            canNotify = result.canNotify
+            canSearch = result.canSearch
+            canReview = result.canReview
             dailyPrizeRules = result.dailyPrizeRules
             monthlyPrizeRules = result.monthlyPrizeRules
             error = canViewReports && reports == null
@@ -274,7 +327,8 @@ class MslAdminScreen : Screen() {
                     "لا تملك صلاحية الوصول إلى لوحة الإدارة.",
                     color = MslDesignTokens.textSecondary,
                 )
-                !canViewReports && !canViewAudit && !canManageReaderPrizes -> Text(
+                !canViewReports && !canViewAudit && !canManageReaderPrizes &&
+                    !canMute && !canBan && !canNotify && !canSearch && !canReview -> Text(
                     "لا توجد أقسام مفعلة لهذا الدور حالياً.",
                     color = MslDesignTokens.textSecondary,
                 )
@@ -289,6 +343,9 @@ class MslAdminScreen : Screen() {
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
+                    item {
+                        MslAdminOperations(context, scope, canViewReports, canViewAudit, canManageReaderPrizes, canMute, canBan, canNotify, canSearch, canReview) { message -> notice = message; refresh++ }
+                    }
                     if (canManageReaderPrizes) {
                         item {
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -345,18 +402,19 @@ class MslAdminScreen : Screen() {
                             }
                         }
                     }
-                    item {
-                        Text(
-                            "البلاغات المفتوحة",
-                            color = MslDesignTokens.textPrimary,
-                            fontWeight = FontWeight.Bold,
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                    }
-                    if (reports.isNullOrEmpty()) {
-                        item { Text("لا توجد بلاغات مفتوحة حالياً.", color = MslDesignTokens.textSecondary) }
-                    }
-                    items(reports.orEmpty(), key = { it.id }) { report ->
+                    if (canViewReports) {
+                        item {
+                            Text(
+                                "البلاغات المفتوحة",
+                                color = MslDesignTokens.textPrimary,
+                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                        }
+                        if (reports.isNullOrEmpty()) {
+                            item { Text("لا توجد بلاغات مفتوحة حالياً.", color = MslDesignTokens.textSecondary) }
+                        }
+                        items(reports.orEmpty(), key = { it.id }) { report ->
                         var reason by remember(report.id) { mutableStateOf("") }
                         Surface(
                             shape = RoundedCornerShape(16.dp),
@@ -443,6 +501,7 @@ class MslAdminScreen : Screen() {
                                     ) { Text("تجاهل البلاغ") }
                                 }
                             }
+                        }
                         }
                     }
                     if (canViewAudit) {
@@ -541,6 +600,107 @@ private fun MslAdminPrizeRuleCard(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(if (saving) "جارٍ الحفظ…" else "حفظ الجائزة")
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun MslAdminOperations(
+    context: android.content.Context,
+    scope: kotlinx.coroutines.CoroutineScope,
+    canViewReports: Boolean,
+    canViewAudit: Boolean,
+    canManageReaderPrizes: Boolean,
+    canMute: Boolean,
+    canBan: Boolean,
+    canNotify: Boolean,
+    canSearch: Boolean,
+    canReview: Boolean,
+    onDone: (String) -> Unit,
+) {
+    var search by remember { mutableStateOf("") }
+    var users by remember { mutableStateOf<List<MslAdmin.PublicUser>?>(null) }
+    var selected by remember { mutableStateOf<MslAdmin.PublicUser?>(null) }
+    var reason by remember { mutableStateOf("") }
+    var duration by remember { mutableStateOf("24") }
+    var title by remember { mutableStateOf("") }
+    var body by remember { mutableStateOf("") }
+    var recipient by remember { mutableStateOf("") }
+    var queueWorks by remember { mutableStateOf<List<CommunityManhwaApi.Manhwa>?>(null) }
+    var queueChapters by remember { mutableStateOf<List<CommunityManhwaApi.QueueChapter>?>(null) }
+    var queueReports by remember { mutableStateOf<List<CommunityManhwaApi.QueueReport>?>(null) }
+    var queueReason by remember { mutableStateOf("") }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Surface(shape = RoundedCornerShape(18.dp), color = MslDesignTokens.surface, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("ملخص الإدارة", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                Text("الإجراءات المقيّدة تُراجع صلاحياتها على الخادم؛ لا تُدار الأدوار من التطبيق.", color = MslDesignTokens.textSecondary, style = MaterialTheme.typography.bodySmall)
+                Text("الأقسام المتاحة لهذا الدور: ${listOfNotNull(if (canSearch) "المستخدمون" else null, if (canNotify) "الإشعارات" else null, if (canReview) "مراجعة المجتمع" else null, if (canViewReports) "البلاغات" else null, if (canViewAudit) "التدقيق" else null, if (canManageReaderPrizes) "الجوائز" else null).joinToString(" · ").ifBlank { "—" }}", color = MslDesignTokens.textPrimary)
+            }
+        }
+        if (canSearch) Surface(shape = RoundedCornerShape(18.dp), color = MslDesignTokens.surface, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("إدارة المستخدمين", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Bold)
+                OutlinedTextField(search, { search = it.take(100) }, label = { Text("اسم عام (حرفان على الأقل)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedButton(enabled = search.trim().length >= 2, onClick = { scope.launch { users = withContext(Dispatchers.IO) { MslAdmin.searchUsers(context, search) } } }) { Text("بحث آمن") }
+                users?.forEach { user ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) { Text(user.name.ifBlank { "قارئ" }, color = MslDesignTokens.textPrimary); Text(user.id, color = MslDesignTokens.textMuted, style = MaterialTheme.typography.bodySmall) }
+                        OutlinedButton(onClick = { selected = user }) { Text(if (selected?.id == user.id) "محدد" else "اختيار") }
+                    }
+                }
+                if (selected != null) {
+                    Text("المستخدم المحدد: ${selected!!.name}", color = MslDesignTokens.textPrimary)
+                    OutlinedTextField(reason, { reason = it.take(500) }, label = { Text("سبب الإجراء (3 أحرف على الأقل)") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+                    OutlinedTextField(duration, { duration = it.filter(Char::isDigit).take(3) }, label = { Text("المدة بالساعات (كتم 1–168، حظر حتى 720؛ اتركه فارغاً لحظر دائم)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (canMute) Button(enabled = reason.trim().length >= 3 && duration.toIntOrNull()?.let { it in 1..168 } == true, onClick = { val target=selected!!.id; scope.launch { val ok=withContext(Dispatchers.IO) { MslAdmin.moderateUser(context,target,"mute",reason.trim(),duration.toIntOrNull()) }; onDone(if(ok) "تم كتم المستخدم وتسجيل السبب." else "تعذر الكتم: راجع الصلاحية والمدة.") } }) { Text("كتم") }
+                        if (canBan) Button(enabled = reason.trim().length >= 3 && (duration.isBlank() || duration.toIntOrNull()?.let { it in 1..720 } == true), onClick = { val target=selected!!.id; scope.launch { val ok=withContext(Dispatchers.IO) { MslAdmin.moderateUser(context,target,"ban",reason.trim(),duration.toIntOrNull()) }; onDone(if(ok) "تم حظر المستخدم وتسجيل السبب." else "تعذر الحظر: راجع الصلاحية والمدة.") } }) { Text("حظر") }
+                        if (canBan) OutlinedButton(enabled = reason.trim().length >= 3, onClick = { val target=selected!!.id; scope.launch { val ok=withContext(Dispatchers.IO) { MslAdmin.moderateUser(context,target,"unban",reason.trim(),null) }; onDone(if(ok) "تم رفع الحظر." else "تعذر رفع الحظر.") } }) { Text("رفع الحظر") }
+                    }
+                }
+            }
+        }
+        if (canNotify) Surface(shape = RoundedCornerShape(18.dp), color = MslDesignTokens.surface, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("الإشعارات", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Bold)
+                OutlinedTextField(title, { title = it.take(120) }, label = { Text("العنوان (حتى 120 حرفاً)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(body, { body = it.take(2000) }, label = { Text("النص (حتى 2000 حرفاً)") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
+                OutlinedTextField(recipient, { recipient = it.take(36) }, label = { Text("معرّف المستلم UUID؛ اتركه فارغاً للإرسال العام") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                Button(enabled = title.isNotBlank() && body.isNotBlank() && (recipient.isBlank() || runCatching { java.util.UUID.fromString(recipient); true }.getOrDefault(false)), onClick = { scope.launch { val ok=withContext(Dispatchers.IO) { MslAdmin.sendNotification(context,title.trim(),body.trim(),recipient.trim().ifBlank { null }) }; onDone(if(ok) "أُرسل الإشعار وسُجل في التدقيق." else "تعذر الإرسال: راجع الصلاحية والحقول.") } }) { Text("إرسال") }
+            }
+        }
+        if (canReview) Surface(shape = RoundedCornerShape(18.dp), color = MslDesignTokens.surface, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("طوابير المانهوا المجتمعية", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Bold)
+                OutlinedButton(onClick = { scope.launch { val result=withContext(Dispatchers.IO) { Triple(runCatching { CommunityManhwaApi.pendingWorks(context) }.getOrNull(), runCatching { CommunityManhwaApi.pendingChapters(context) }.getOrNull(), runCatching { CommunityManhwaApi.openReports(context) }.getOrNull()) }; queueWorks=result.first; queueChapters=result.second; queueReports=result.third } }) { Text("تحميل الطوابير") }
+                OutlinedTextField(queueReason, { queueReason = it.take(500) }, label = { Text("سبب الرفض، مطلوب عند الرفض") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                queueWorks?.forEach { work -> ReviewQueueRow(work.titleAr.ifBlank { work.titleEn }, "manhwa", work.id, queueReason, context, scope, onDone) }
+                queueChapters?.forEach { chapter -> ReviewQueueRow("${chapter.manhwaTitle} · ${chapter.chapter.displayTitle} (${chapter.publisherName})", "chapter", chapter.chapter.id, queueReason, context, scope, onDone) }
+                queueReports?.forEach { report ->
+                    ReviewQueueRow("بلاغ مجتمع · ${report.manhwaTitle}: ${report.reason} ${report.description}", "report", report.id, queueReason, context, scope, onDone)
+                }
+                if (queueWorks == null && queueChapters == null && queueReports == null) Text("حمّل الطوابير لعرض الأعمال والفصول والبلاغات المفتوحة.", color = MslDesignTokens.textSecondary)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReviewQueueRow(title: String, kind: String, id: String, reason: String, context: android.content.Context, scope: kotlinx.coroutines.CoroutineScope, onDone: (String) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(title, color = MslDesignTokens.textPrimary)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { scope.launch { val result=withContext(Dispatchers.IO) { CommunityManhwaApi.review(context,kind,id,true,null) }; onDone(if(result.isSuccess) if(kind == "report") "تم إغلاق البلاغ." else "تمت الموافقة على العنصر." else "تعذرت المراجعة.") } }) {
+                Text(if (kind == "report") "إغلاق البلاغ" else "موافقة")
+            }
+            OutlinedButton(
+                enabled = kind == "report" || reason.trim().length >= 3,
+                onClick = { scope.launch { val result=withContext(Dispatchers.IO) { CommunityManhwaApi.review(context,kind,id,false,reason.trim().takeIf { kind != "report" }) }; onDone(if(result.isSuccess) if(kind == "report") "تم استبعاد البلاغ." else "تم رفض العنصر." else "تعذر الرفض.") } },
+            ) {
+                Text(if (kind == "report") "استبعاد البلاغ" else "رفض")
             }
         }
     }
