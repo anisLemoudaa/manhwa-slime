@@ -61,6 +61,16 @@ object MslAdmin {
         val createdAt: String,
     )
 
+    data class CommunityNovelSubmission(
+        val kind: String,
+        val id: String,
+        val title: String,
+        val authorName: String,
+        val details: String,
+        val preview: String,
+        val canApprove: Boolean,
+    )
+
     data class Snapshot(
         val role: String?,
         val canViewReports: Boolean,
@@ -75,6 +85,7 @@ object MslAdmin {
         val canNotify: Boolean,
         val canSearch: Boolean,
         val canReview: Boolean,
+        val canManageCommunityNovels: Boolean,
         val dailyPrizeRules: List<MslBestReaders.PrizeRule>,
         val monthlyPrizeRules: List<MslBestReaders.PrizeRule>,
     )
@@ -143,6 +154,76 @@ object MslAdmin {
             )
         }
     }.getOrNull()
+
+    fun communityNovelQueue(context: android.content.Context, kind: String): List<CommunityNovelSubmission>? = runCatching {
+        if (kind !in setOf("novel", "chapter") || !hasPermission(context, "manage_community_novels")) return null
+        val token = MslSupabase.token(context) ?: return null
+        val response = MslSupabase.call(
+            "POST",
+            "/rest/v1/rpc/community_novel_admin_queue",
+            JSONObject().put("p_kind", kind).toString(),
+            token,
+        )
+        if (response.first !in 200..299) return null
+        val rows = JSONArray(response.second)
+        List(rows.length()) { i ->
+            val row = rows.getJSONObject(i)
+            val safe: (String) -> String = { key -> row.optString(key).takeUnless { it == "null" }.orEmpty() }
+            if (kind == "novel") {
+                val description = safe("description")
+                val firstTitle = safe("first_chapter_title")
+                val firstPreview = safe("first_chapter_preview")
+                CommunityNovelSubmission(
+                    kind = kind,
+                    id = safe("id"),
+                    title = safe("title"),
+                    authorName = safe("author_name").ifBlank { "قارئ" },
+                    details = "${safe("primary_category")} · ${safe("language")} · ${row.optInt("chapter_count")} فصل · ${safe("content_notice")}",
+                    preview = buildString {
+                        if (description.isNotBlank()) append("الوصف: ").append(description)
+                        if (firstTitle.isNotBlank() || firstPreview.isNotBlank()) {
+                            if (isNotEmpty()) append("\n\n")
+                            append("بداية الفصل ").append(firstTitle).append(": ").append(firstPreview)
+                        }
+                    },
+                    canApprove = true,
+                )
+            } else {
+                CommunityNovelSubmission(
+                    kind = kind,
+                    id = safe("id"),
+                    title = safe("title"),
+                    authorName = safe("author_name").ifBlank { "قارئ" },
+                    details = "${safe("novel_title")} · الفصل ${row.optInt("chapter_number")} · حالة الرواية: ${safe("novel_status")}",
+                    preview = safe("content_preview"),
+                    canApprove = safe("novel_status") == "published",
+                )
+            }
+        }
+    }.getOrNull()
+
+    fun reviewCommunityNovelSubmission(
+        context: android.content.Context,
+        kind: String,
+        id: String,
+        approve: Boolean,
+        reason: String?,
+    ): Boolean = runCatching {
+        if (!hasPermission(context, "manage_community_novels")) return false
+        val token = MslSupabase.token(context) ?: return false
+        val response = MslSupabase.call(
+            "POST",
+            "/rest/v1/rpc/review_community_novel_submission",
+            JSONObject()
+                .put("p_kind", kind)
+                .put("p_id", id)
+                .put("p_approve", approve)
+                .put("p_reason", reason ?: JSONObject.NULL)
+                .toString(),
+            token,
+        )
+        response.first in 200..299 && response.second.trim().removeSurrounding("\"").toBoolean()
+    }.getOrDefault(false)
 
     fun moderateComment(
         context: android.content.Context,
@@ -247,6 +328,7 @@ class MslAdminScreen : Screen() {
         var canNotify by remember { mutableStateOf(false) }
         var canSearch by remember { mutableStateOf(false) }
         var canReview by remember { mutableStateOf(false) }
+        var canManageCommunityNovels by remember { mutableStateOf(false) }
         var dailyPrizeRules by remember { mutableStateOf<List<MslBestReaders.PrizeRule>>(emptyList()) }
         var monthlyPrizeRules by remember { mutableStateOf<List<MslBestReaders.PrizeRule>>(emptyList()) }
         var loading by remember { mutableStateOf(true) }
@@ -272,10 +354,11 @@ class MslAdminScreen : Screen() {
                 val ban = MslAdmin.hasPermission(context, "ban_users")
                 val notify = MslAdmin.hasPermission(context, "send_notifications")
                 val review = MslAdmin.hasPermission(context, "resolve_reports")
+                val manageCommunityNovels = MslAdmin.hasPermission(context, "manage_community_novels")
                 val search = MslAdmin.hasPermission(context, "view_users") || mute || ban
                 val dailyPrizes = if (managePrizes) MslBestReaders.load(context, "daily")?.prizes.orEmpty() else emptyList()
                 val monthlyPrizes = if (managePrizes) MslBestReaders.load(context, "monthly")?.prizes.orEmpty() else emptyList()
-                MslAdmin.Snapshot(currentRole, viewReports, moderate, resolve, list, viewAudit, audit, managePrizes, mute, ban, notify, search, review, dailyPrizes, monthlyPrizes)
+                MslAdmin.Snapshot(currentRole, viewReports, moderate, resolve, list, viewAudit, audit, managePrizes, mute, ban, notify, search, review, manageCommunityNovels, dailyPrizes, monthlyPrizes)
             }
             role = result.role
             canViewReports = result.canViewReports
@@ -290,6 +373,7 @@ class MslAdminScreen : Screen() {
             canNotify = result.canNotify
             canSearch = result.canSearch
             canReview = result.canReview
+            canManageCommunityNovels = result.canManageCommunityNovels
             dailyPrizeRules = result.dailyPrizeRules
             monthlyPrizeRules = result.monthlyPrizeRules
             error = canViewReports && reports == null
@@ -328,7 +412,7 @@ class MslAdminScreen : Screen() {
                     color = MslDesignTokens.textSecondary,
                 )
                 !canViewReports && !canViewAudit && !canManageReaderPrizes &&
-                    !canMute && !canBan && !canNotify && !canSearch && !canReview -> Text(
+                    !canMute && !canBan && !canNotify && !canSearch && !canReview && !canManageCommunityNovels -> Text(
                     "لا توجد أقسام مفعلة لهذا الدور حالياً.",
                     color = MslDesignTokens.textSecondary,
                 )
@@ -344,7 +428,7 @@ class MslAdminScreen : Screen() {
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     item {
-                        MslAdminOperations(context, scope, canViewReports, canViewAudit, canManageReaderPrizes, canMute, canBan, canNotify, canSearch, canReview) { message -> notice = message; refresh++ }
+                        MslAdminOperations(context, scope, canViewReports, canViewAudit, canManageReaderPrizes, canMute, canBan, canNotify, canSearch, canReview, canManageCommunityNovels) { message -> notice = message; refresh++ }
                     }
                     if (canManageReaderPrizes) {
                         item {
@@ -618,6 +702,7 @@ private fun MslAdminOperations(
     canNotify: Boolean,
     canSearch: Boolean,
     canReview: Boolean,
+    canManageCommunityNovels: Boolean,
     onDone: (String) -> Unit,
 ) {
     var search by remember { mutableStateOf("") }
@@ -632,12 +717,16 @@ private fun MslAdminOperations(
     var queueChapters by remember { mutableStateOf<List<CommunityManhwaApi.QueueChapter>?>(null) }
     var queueReports by remember { mutableStateOf<List<CommunityManhwaApi.QueueReport>?>(null) }
     var queueReason by remember { mutableStateOf("") }
+    var novelQueue by remember { mutableStateOf<List<MslAdmin.CommunityNovelSubmission>?>(null) }
+    var novelChapterQueue by remember { mutableStateOf<List<MslAdmin.CommunityNovelSubmission>?>(null) }
+    var novelReviewReason by remember { mutableStateOf("") }
+    var busyNovelReviewId by remember { mutableStateOf<String?>(null) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Surface(shape = RoundedCornerShape(18.dp), color = MslDesignTokens.surface, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("ملخص الإدارة", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
                 Text("الإجراءات المقيّدة تُراجع صلاحياتها على الخادم؛ لا تُدار الأدوار من التطبيق.", color = MslDesignTokens.textSecondary, style = MaterialTheme.typography.bodySmall)
-                Text("الأقسام المتاحة لهذا الدور: ${listOfNotNull(if (canSearch) "المستخدمون" else null, if (canNotify) "الإشعارات" else null, if (canReview) "مراجعة المجتمع" else null, if (canViewReports) "البلاغات" else null, if (canViewAudit) "التدقيق" else null, if (canManageReaderPrizes) "الجوائز" else null).joinToString(" · ").ifBlank { "—" }}", color = MslDesignTokens.textPrimary)
+                Text("الأقسام المتاحة لهذا الدور: ${listOfNotNull(if (canSearch) "المستخدمون" else null, if (canNotify) "الإشعارات" else null, if (canReview) "مراجعة المانهوا" else null, if (canManageCommunityNovels) "مراجعة روايات المجتمع" else null, if (canViewReports) "البلاغات" else null, if (canViewAudit) "التدقيق" else null, if (canManageReaderPrizes) "الجوائز" else null).joinToString(" · ").ifBlank { "—" }}", color = MslDesignTokens.textPrimary)
             }
         }
         if (canSearch) Surface(shape = RoundedCornerShape(18.dp), color = MslDesignTokens.surface, modifier = Modifier.fillMaxWidth()) {
@@ -683,6 +772,91 @@ private fun MslAdminOperations(
                     ReviewQueueRow("بلاغ مجتمع · ${report.manhwaTitle}: ${report.reason} ${report.description}", "report", report.id, queueReason, context, scope, onDone)
                 }
                 if (queueWorks == null && queueChapters == null && queueReports == null) Text("حمّل الطوابير لعرض الأعمال والفصول والبلاغات المفتوحة.", color = MslDesignTokens.textSecondary)
+            }
+        }
+        if (canManageCommunityNovels) Surface(shape = RoundedCornerShape(18.dp), color = MslDesignTokens.surface, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("مراجعة روايات المجتمع", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Bold)
+                Text("تظهر هنا الروايات والفصول التي أرسلها أصحابها. قبول الرواية ينشرها؛ أما الفصل فلا يمكن نشره قبل اعتماد روايته.", color = MslDesignTokens.textSecondary, style = MaterialTheme.typography.bodySmall)
+                OutlinedButton(onClick = {
+                    scope.launch {
+                        val result = withContext(Dispatchers.IO) {
+                            MslAdmin.communityNovelQueue(context, "novel") to MslAdmin.communityNovelQueue(context, "chapter")
+                        }
+                        novelQueue = result.first
+                        novelChapterQueue = result.second
+                    }
+                }) { Text("تحميل طوابير الروايات والفصول") }
+                OutlinedTextField(novelReviewReason, { novelReviewReason = it.take(500) }, label = { Text("سبب الرفض (3 أحرف على الأقل)") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+                if (novelQueue == null && novelChapterQueue == null) {
+                    Text("حمّل الطوابير لعرض الأعمال قيد المراجعة.", color = MslDesignTokens.textSecondary)
+                } else {
+                    if (novelQueue.isNullOrEmpty() && novelChapterQueue.isNullOrEmpty()) {
+                        Text("لا توجد روايات أو فصول بانتظار المراجعة حالياً.", color = MslDesignTokens.textSecondary)
+                    }
+                    novelQueue.orEmpty().forEach { submission ->
+                        CommunityNovelReviewRow(submission, novelReviewReason, busyNovelReviewId == submission.id, context, scope,
+                            onBusyChange = { busyNovelReviewId = if (it) submission.id else null },
+                            onResult = { ok, message ->
+                                if (ok) novelQueue = novelQueue.orEmpty().filterNot { it.id == submission.id }
+                                onDone(message)
+                            },
+                        )
+                    }
+                    novelChapterQueue.orEmpty().forEach { submission ->
+                        CommunityNovelReviewRow(submission, novelReviewReason, busyNovelReviewId == submission.id, context, scope,
+                            onBusyChange = { busyNovelReviewId = if (it) submission.id else null },
+                            onResult = { ok, message ->
+                                if (ok) novelChapterQueue = novelChapterQueue.orEmpty().filterNot { it.id == submission.id }
+                                onDone(message)
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CommunityNovelReviewRow(
+    submission: MslAdmin.CommunityNovelSubmission,
+    reason: String,
+    busy: Boolean,
+    context: android.content.Context,
+    scope: kotlinx.coroutines.CoroutineScope,
+    onBusyChange: (Boolean) -> Unit,
+    onResult: (Boolean, String) -> Unit,
+) {
+    Surface(shape = RoundedCornerShape(12.dp), color = MslDesignTokens.background, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(if (submission.kind == "novel") "رواية: ${submission.title}" else "فصل: ${submission.title}", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.SemiBold)
+            Text("المؤلف: ${submission.authorName} · ${submission.details}", color = MslDesignTokens.textSecondary, style = MaterialTheme.typography.bodySmall)
+            if (submission.preview.isNotBlank()) Text(submission.preview, color = MslDesignTokens.textPrimary, style = MaterialTheme.typography.bodySmall)
+            if (submission.kind == "chapter" && !submission.canApprove) {
+                Text("اعتمد الرواية أولاً قبل قبول هذا الفصل.", color = MslDesignTokens.textMuted, style = MaterialTheme.typography.bodySmall)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(enabled = !busy && submission.canApprove, onClick = {
+                    onBusyChange(true)
+                    scope.launch {
+                        val ok = withContext(Dispatchers.IO) {
+                            MslAdmin.reviewCommunityNovelSubmission(context, submission.kind, submission.id, true, null)
+                        }
+                        onBusyChange(false)
+                        onResult(ok, if (ok) "تمت الموافقة ونشر العنصر، وأُبلغ المؤلف." else "تعذرت الموافقة؛ قد تكون الحالة تغيرت أو الصلاحية غير متاحة.")
+                    }
+                }) { Text(if (busy) "جارٍ الحفظ…" else if (submission.kind == "novel") "قبول ونشر الرواية" else "قبول ونشر الفصل") }
+                OutlinedButton(enabled = !busy && reason.trim().length >= 3, onClick = {
+                    onBusyChange(true)
+                    scope.launch {
+                        val ok = withContext(Dispatchers.IO) {
+                            MslAdmin.reviewCommunityNovelSubmission(context, submission.kind, submission.id, false, reason.trim())
+                        }
+                        onBusyChange(false)
+                        onResult(ok, if (ok) "تم رفض العنصر وإرسال سبب المراجعة للمؤلف." else "تعذر الرفض؛ تحقق من الحالة والصلاحية.")
+                    }
+                }) { Text("رفض") }
             }
         }
     }

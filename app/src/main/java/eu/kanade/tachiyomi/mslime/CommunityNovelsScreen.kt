@@ -563,7 +563,11 @@ private fun CommunityNovelCard(novel: CommunityNovelApi.Novel, onOpen: (Communit
         title = novel.title.ifBlank { "بدون عنوان" },
         cover = null,
         subtitle = subtitle,
-        badge = if (novel.status != "published") "مسودة" else null,
+        badge = when (novel.status) {
+            "under_review" -> "قيد المراجعة"
+            "published" -> null
+            else -> "مسودة"
+        },
         onClick = { onOpen(novel) },
         coverContent = {
             CommunityCoverImage(novel.coverPath, novel.title, Modifier.fillMaxSize())
@@ -903,14 +907,16 @@ private suspend fun downloadCommunityNovelChapter(context: android.content.Conte
                     ActionTile("فصل جديد", R.drawable.ic_act_add, onNewChapter, Modifier.weight(1f))
                     ActionTile("استيراد من ملف", R.drawable.ic_act_import, onImport, Modifier.weight(1f))
                 }
-                if (novel.status != "published") {
+                if (novel.status == "under_review") {
+                    Text("أُرسلت الرواية إلى فريق الإشراف وهي قيد المراجعة.", color = MslDesignTokens.textSecondary, style = MaterialTheme.typography.bodySmall)
+                } else if (novel.status != "published") {
                     ActionPrimary(
-                        text = "نشر الرواية",
+                        text = "إرسال الرواية للمراجعة",
                         modifier = Modifier.fillMaxWidth(),
                         height = 48.dp,
                         onClick = {
                             scope.launch {
-                                withContext(Dispatchers.IO) { CommunityNovelApi.setNovelStatus(context, novel.id, "published") }
+                                withContext(Dispatchers.IO) { CommunityNovelApi.setNovelStatus(context, novel.id, "under_review") }
                                 onRefresh()
                             }
                         },
@@ -918,7 +924,7 @@ private suspend fun downloadCommunityNovelChapter(context: android.content.Conte
                 }
             }
         }
-        Text("الفصول المنشورة (${chapters.count { it.status == "published" }})", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.padding(vertical = 8.dp))
+        Text(if (isOwner) "فصول الرواية (${chapters.size})" else "الفصول المنشورة (${chapters.count { it.status == "published" }})", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.padding(vertical = 8.dp))
         } }
         itemsIndexed(visibleChapters, key = { _, c -> c.id }) { index, chapter ->
             val accessKey = MslChapterAccess.communityKey(novel.id, chapter.id)
@@ -928,7 +934,11 @@ private suspend fun downloadCommunityNovelChapter(context: android.content.Conte
             Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("${chapter.number}", color = PdfMuted, fontSize = 12.sp, modifier = Modifier.width(25.dp))
                 Text(
-                    chapter.title + if (chapter.status == "published") "" else " · مسودة",
+                    chapter.title + when (chapter.status) {
+                        "published" -> ""
+                        "under_review" -> " · قيد المراجعة"
+                        else -> " · مسودة"
+                    },
                     color = if (chapter.status == "published") MslDesignTokens.textPrimary else PdfMuted,
                     fontSize = 12.sp,
                     modifier = Modifier.weight(1f).clickable(enabled = chapter.status == "published") { onRead(chapter) }.padding(vertical = 10.dp),
@@ -1345,7 +1355,7 @@ private suspend fun downloadCommunityNovelChapter(context: android.content.Conte
             Spacer(Modifier.weight(1f))
             PdfButton(if (saving) "جارٍ الحفظ…" else "حفظ كمسودة", { saveChapterNow(false) }, compact = true, enabled = !saving)
             PdfButton("معاينة", { preview = true }, compact = true, enabled = !saving)
-            PdfButton(if (saving) "جارٍ النشر…" else "نشر", { saveChapterNow(true) }, true, compact = true, enabled = !saving)
+            PdfButton(if (saving) "جارٍ الإرسال…" else "إرسال للمراجعة", { saveChapterNow(true) }, true, compact = true, enabled = !saving)
         }
         if (preview) AlertDialog(onDismissRequest = { preview = false }, confirmButton = { PdfButton("إغلاق", { preview = false }, compact = true) }, title = { Text(title.ifBlank { "معاينة الفصل" }) }, text = { Text(content.ifBlank { "لا يوجد محتوى بعد" }, lineHeight = 25.sp) })
     }

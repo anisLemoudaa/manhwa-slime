@@ -316,13 +316,15 @@ object CommunityNovelApi {
 
     fun setNovelStatus(ctx: Context, id: String, status: String): Boolean {
         val tok = token(ctx) ?: return false
-        val body = JSONObject().put("status", status)
+        // Keep older call sites on the review path; the database trigger is the final guard.
+        val requestedStatus = if (status == "published") "under_review" else status
+        val body = JSONObject().put("status", requestedStatus)
         return MslSupabase.call("PATCH", "/rest/v1/community_novels?id=eq.$id", body.toString(), tok).first in 200..299
     }
 
     fun saveChapter(ctx: Context, novelId: String, chapter: Chapter?, number: Int, title: String, content: String, publish: Boolean): Result<String> = runCatching {
         val tok = token(ctx) ?: error("يلزم تسجيل الدخول لحفظ الفصل")
-        val body = JSONObject().put("novel_id", novelId).put("chapter_number", number).put("title", title.trim()).put("content", content).put("status", if (publish) "published" else "draft")
+        val body = JSONObject().put("novel_id", novelId).put("chapter_number", number).put("title", title.trim()).put("content", content).put("status", if (publish) "under_review" else "draft")
         val path = if (chapter == null) "/rest/v1/community_novel_chapters" else "/rest/v1/community_novel_chapters?id=eq.${chapter.id}"
         val r = MslSupabase.call(if (chapter == null) "POST" else "PATCH", path, body.toString(), tok, "return=representation")
         if (r.first !in 200..299) {
