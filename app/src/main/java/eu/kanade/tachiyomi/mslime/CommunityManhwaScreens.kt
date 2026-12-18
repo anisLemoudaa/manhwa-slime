@@ -3,6 +3,7 @@
 
 package eu.kanade.tachiyomi.mslime
 
+import tachiyomi.presentation.core.components.SlimeMood
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -213,18 +214,14 @@ internal fun MxField(
 
 @Composable
 internal fun MxEmpty(title: String, hint: String, modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        MslSvgIcon(MslSvgIcons.Collections, null, tint = MxAccent, modifier = Modifier.size(40.dp))
-        Text(title, color = MxText, fontWeight = FontWeight.Bold, fontSize = 16.sp, textAlign = TextAlign.Center)
-        Text(hint, color = MxMuted, fontSize = 13.sp, textAlign = TextAlign.Center)
-    }
+    MslStateView(message = hint, title = title, mood = SlimeMood.Neutral, modifier = modifier.fillMaxWidth())
 }
 
 internal fun mxSizeLabel(bytes: Long): String = when {
     bytes >= 1024 * 1024 -> String.format(java.util.Locale.US, "%.1f MB", bytes / 1048576.0)
     bytes >= 1024 -> "${bytes / 1024} KB"
     else -> "$bytes B"
-}
+}.bidiIsolated()
 
 internal fun mxCount(value: Long): String = when {
     value >= 1_000_000 -> String.format(java.util.Locale.US, "%.1fM", value / 1_000_000.0)
@@ -347,8 +344,8 @@ fun CommunityManhwaScreen(initialId: String? = null) {
                 )
             }
             if (opening) {
-                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.25f)), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = MxAccent)
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)), contentAlignment = Alignment.Center) {
+                    MslSlimeLoader(Modifier, messageColor = Color.White)
                 }
             }
         }
@@ -429,7 +426,7 @@ private fun MxHome(
                 }
                 HorizontalDivider(color = MxLine)
                 when {
-                    loading && items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = MxAccent) }
+                    loading && items.isEmpty() -> MslSlimeLoader()
                     items.isEmpty() -> MxEmpty(
                         title = if (tab == 2) "لا توجد مفضلة بعد" else "لا توجد أعمال مطابقة",
                         hint = if (tab == 2) "اضغط على القلب في صفحة أي عمل لتحفظه هنا." else "جرّب تصنيفاً آخر، أو كن أول من ينشر عملاً في هذا القسم.",
@@ -457,7 +454,7 @@ private fun MxHome(
 
 @Composable
 private fun MxCard(item: CommunityManhwaApi.Manhwa, onClick: () -> Unit) {
-    Column(Modifier.clickable(onClick = onClick)) {
+    Column(Modifier.mslPressable(onClick)) {
         Box(Modifier.fillMaxWidth().aspectRatio(3f / 4f)) {
             MxCover(item.coverPath, item.titleAr, Modifier.fillMaxSize())
             Box(
@@ -478,7 +475,7 @@ private fun MxCard(item: CommunityManhwaApi.Manhwa, onClick: () -> Unit) {
                 )
             }
         }
-        Text(item.titleAr, color = MxText, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+        MslTitleText(item.titleAr, color = MxText, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 2, modifier = Modifier.padding(top = 6.dp))
         if (item.titleEn.isNotBlank()) {
             Text(
                 item.titleEn, color = MxMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,

@@ -2,6 +2,7 @@
 
 package eu.kanade.tachiyomi.mslime
 
+import tachiyomi.presentation.core.components.SlimeMood
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -68,12 +69,13 @@ fun DownloadedCommunityManhwaContent() {
 
     MxPage(title = "مانهوا المجتمع المنزلة", onBack = null) {
         when {
-            works == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = MxAccent)
-            }
-            works!!.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("لا توجد فصول مانهوا مجتمع محفوظة بعد", color = MxMuted)
-            }
+            works == null -> MslSlimeLoader()
+            works!!.isEmpty() -> MslStateView(
+                title = "لا توجد مانهوا مجتمع محفوظة",
+                message = "نزّل فصولاً من أي عمل لتقرأها بلا إنترنت، وستظهر هنا.",
+                mood = SlimeMood.Neutral,
+                modifier = Modifier.fillMaxSize(),
+            )
             else -> Column(Modifier.fillMaxSize()) {
                 Text(
                     "${works!!.size} عمل · ${works!!.sumOf { it.chapters.size }} فصل محفوظ",
@@ -91,7 +93,7 @@ fun DownloadedCommunityManhwaContent() {
                     items(works!!, key = { it.manhwa.id }) { work ->
                         Column(
                             // تُفتح صفحة العمل الأصلية نفسها (كأنك دخلت له من مانهوا المجتمع) بكل تفاصيلها.
-                            Modifier.fillMaxWidth().clickable { navigator.push(CommunityManhwaOpenScreen(work.manhwa.id)) },
+                            Modifier.fillMaxWidth().mslPressable({ navigator.push(CommunityManhwaOpenScreen(work.manhwa.id)) }),
                             verticalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
                             val coverModel: Any? = work.localCoverPath?.let(::File)
@@ -111,12 +113,11 @@ fun DownloadedCommunityManhwaContent() {
                                     Text("غلاف غير متوفر", color = MxMuted, fontSize = 10.sp)
                                 }
                             }
-                            Text(
+                            MslTitleText(
                                 work.manhwa.titleAr.ifBlank { work.manhwa.titleEn },
                                 color = MxText,
                                 fontSize = 13.sp,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
                             )
                             Text("${work.chapters.size} فصل محفوظ", color = MxMuted, fontSize = 11.sp, maxLines = 1)
                         }

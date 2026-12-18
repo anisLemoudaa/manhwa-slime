@@ -3,28 +3,34 @@ package eu.kanade.tachiyomi.mslime
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 
+/** وضع AMOLED (أسود حقيقي) من إعدادات المظهر؛ يضبطه الثيم ويقرؤه كل ما يعتمد على [MslDesignTokens]. */
+val LocalMslAmoled = staticCompositionLocalOf { false }
+
 /** Shared Manhwa Slime brand tokens: graphite surfaces, lime identity, and restrained blue/red details. */
 object MslDesignTokens {
     private val isDark: Boolean
         @Composable get() = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    private val amoled: Boolean
+        @Composable get() = isDark && LocalMslAmoled.current
 
     val background: Color
-        @Composable get() = if (isDark) Color(0xFF0A0F12) else Color(0xFFF3F6F0)
+        @Composable get() = if (amoled) Color(0xFF000000) else if (isDark) Color(0xFF0A0F12) else Color(0xFFF3F6F0)
     val backgroundRaised: Color
-        @Composable get() = if (isDark) Color(0xFF11191E) else Color(0xFFFFFFFF)
+        @Composable get() = if (amoled) Color(0xFF070A0C) else if (isDark) Color(0xFF11191E) else Color(0xFFFFFFFF)
     val surface: Color
-        @Composable get() = if (isDark) Color(0xFF11191E) else Color(0xFFFFFFFF)
+        @Composable get() = if (amoled) Color(0xFF0A0E10) else if (isDark) Color(0xFF11191E) else Color(0xFFFFFFFF)
     val surfaceRaised: Color
-        @Composable get() = if (isDark) Color(0xFF172229) else Color(0xFFFAFCF8)
+        @Composable get() = if (amoled) Color(0xFF10161A) else if (isDark) Color(0xFF172229) else Color(0xFFFAFCF8)
     val surfaceHighest: Color
-        @Composable get() = if (isDark) Color(0xFF202E36) else Color(0xFFEDF2E9)
+        @Composable get() = if (amoled) Color(0xFF182026) else if (isDark) Color(0xFF202E36) else Color(0xFFEDF2E9)
     val border: Color
-        @Composable get() = if (isDark) Color(0xFF29363B) else Color(0xFFD8E2D4)
+        @Composable get() = if (amoled) Color(0xFF1E282D) else if (isDark) Color(0xFF29363B) else Color(0xFFD8E2D4)
 
     val accent = Color(0xFFB9E653)
     val accentBright: Color

@@ -30,6 +30,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import tachiyomi.presentation.core.components.SlimeMood
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -367,13 +368,11 @@ fun MslFavoriteListScreen(kind: MslFavoriteKind, onOpen: (MslFavoriteItem) -> Un
                 onAction = { scope.launch { MslFavorites.load(context, force = true) } },
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             )
-            items.isEmpty() -> Text(
-                "لا توجد أعمال في هذه القائمة بعد",
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 44.dp)
-                    .clip(RoundedCornerShape(20.dp)).background(MslDesignTokens.surface)
-                    .padding(horizontal = 20.dp, vertical = 28.dp),
-                color = MslDesignTokens.textSecondary,
-                style = MaterialTheme.typography.bodyLarge,
+            items.isEmpty() -> MslStateView(
+                title = "قائمتك فارغة",
+                message = "أضف أعمالاً إلى المفضلة لتجدها هنا بسهولة.",
+                mood = SlimeMood.Happy,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
             )
             else -> MslWorkGrid(Modifier.weight(1f).fillMaxWidth(), gridState) {
                 items(items, key = { "${it.kind.name}:${it.itemKey}" }) { item ->
@@ -409,15 +408,14 @@ fun MslFavoriteListScreen(kind: MslFavoriteKind, onOpen: (MslFavoriteItem) -> Un
 
 @Composable
 private fun FavoriteMessage(message: String, action: String, onAction: () -> Unit, modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier.fillMaxSize().padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Text(message, color = MslDesignTokens.textSecondary, style = MaterialTheme.typography.bodyLarge)
-        Spacer(Modifier.height(14.dp))
-        Button(onClick = onAction, colors = ButtonDefaults.buttonColors(containerColor = MslDesignTokens.accent)) { Text(action) }
-    }
+    MslStateView(
+        message = message,
+        modifier = modifier.fillMaxSize(),
+        title = "المفضلة",
+        mood = SlimeMood.Sad,
+        actionLabel = action,
+        onAction = onAction,
+    )
 }
 
 @Composable

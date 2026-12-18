@@ -59,6 +59,7 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.R
+import tachiyomi.presentation.core.components.SlimeMood
 import eu.kanade.tachiyomi.novel.NovelOfflineStore
 import eu.kanade.tachiyomi.util.system.activeNetworkState
 import coil3.compose.SubcomposeAsyncImage
@@ -589,17 +590,14 @@ private fun CommunityMessage(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
 ) {
-    Column(
-        modifier = modifier.padding(28.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Text(text, color = MslDesignTokens.textSecondary, textAlign = TextAlign.Center, fontSize = 13.sp)
-        if (actionLabel != null && onAction != null) {
-            Spacer(Modifier.height(12.dp))
-            PdfButton(actionLabel, onAction, primary = true, compact = true)
-        }
-    }
+    MslStateView(
+        message = text,
+        modifier = modifier,
+        title = if (actionLabel == null) "لا شيء هنا بعد" else "تعذّر التحميل",
+        mood = if (actionLabel == null) SlimeMood.Neutral else SlimeMood.Sad,
+        actionLabel = actionLabel,
+        onAction = onAction,
+    )
 }
 
 @Composable

@@ -1,5 +1,9 @@
 package eu.kanade.tachiyomi.ui.home
 
+import eu.kanade.tachiyomi.mslime.MslSlimeLoader
+import eu.kanade.tachiyomi.mslime.MslStateView
+import eu.kanade.tachiyomi.mslime.mslPressable
+import tachiyomi.presentation.core.components.SlimeMood
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -115,12 +119,13 @@ fun DownloadedMangaGridContent() {
                 fontSize = 13.sp,
             )
             when {
-                items == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = MslDesignTokens.accentBright)
-                }
-                items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("لا توجد فصول مانهوا منزلة بعد", color = MslDesignTokens.textSecondary)
-                }
+                items == null -> MslSlimeLoader()
+                items.isEmpty() -> MslStateView(
+                    title = "لا توجد مانهوا منزلة",
+                    message = "نزّل فصولاً من أي عمل لتقرأها بلا إنترنت، وستظهر هنا.",
+                    mood = SlimeMood.Neutral,
+                    modifier = Modifier.fillMaxSize(),
+                )
                 else -> LazyVerticalGrid(
                     columns = GridCells.Fixed(3),
                     modifier = Modifier.fillMaxSize(),
@@ -131,7 +136,7 @@ fun DownloadedMangaGridContent() {
                     items(items, key = { it.manga.id }) { item ->
                         Column(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MslDesignTokens.background)
-                                .clickable { navigator.push(MangaScreen(item.manga.id)) },
+                                .mslPressable({ navigator.push(MangaScreen(item.manga.id)) }),
                             verticalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
                             MangaCover.Book(

@@ -3,6 +3,7 @@
 
 package eu.kanade.tachiyomi.mslime
 
+import tachiyomi.presentation.core.components.SlimeMood
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -101,23 +102,23 @@ internal fun MxReader(
 
     Box(Modifier.fillMaxSize().background(ReaderBg)) {
         when {
-            error != null -> Column(
-                Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                MslSvgIcon(MslSvgIcons.Warning, null, tint = MslDesignTokens.warning, modifier = Modifier.size(40.dp))
-                Spacer(Modifier.height(10.dp))
-                Text(error.orEmpty(), color = Color.White, textAlign = TextAlign.Center, fontSize = 14.sp)
-                Spacer(Modifier.height(16.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MxButton("إعادة المحاولة", { retry++ }, compact = true)
-                    MxButton("رجوع", onBack, primary = false, compact = true)
-                }
-            }
-            openedBook == null -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                CircularProgressIndicator(progress = { progress }, color = MslDesignTokens.accent)
-                Spacer(Modifier.height(12.dp))
-                Text("جارٍ تحميل الفصل… ${(progress * 100).toInt()}%", color = Color.White, fontSize = 13.sp)
-            }
+            error != null -> MslStateView(
+                message = error.orEmpty(),
+                title = "تعذّر فتح الفصل",
+                mood = SlimeMood.Sad,
+                actionLabel = "إعادة المحاولة",
+                onAction = { retry++ },
+                secondaryLabel = "رجوع",
+                onSecondary = onBack,
+                titleColor = Color.White,
+                messageColor = Color.White.copy(alpha = 0.75f),
+                modifier = Modifier.fillMaxSize(),
+            )
+            openedBook == null -> MslSlimeLoader(
+                message = "جارٍ تحميل الفصل… ${(progress * 100).toInt()}%",
+                progress = progress,
+                messageColor = Color.White.copy(alpha = 0.8f),
+            )
             else -> MxPages(
                 book = openedBook,
                 startPage = if (chapter.id == manhwa.progressChapterId) manhwa.progressPage else 0,

@@ -321,9 +321,7 @@ private fun MslNotificationsContent(
                 }
             }
             when {
-                loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = MslDesignTokens.accentBright)
-                }
+                loading -> MslSlimeLoader()
                 !isSignedIn -> Column(
                     Modifier.fillMaxSize().padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,

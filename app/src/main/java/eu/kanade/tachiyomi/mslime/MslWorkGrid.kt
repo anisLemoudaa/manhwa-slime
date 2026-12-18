@@ -105,8 +105,8 @@ internal fun MslWorkCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .mslPressable(onClick = onClick, onLongClick = onLongClick)
             .clip(MslWorkGridDefaults.coverShape)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .semantics { contentDescription = description },
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -145,7 +145,7 @@ internal fun MslWorkCard(
                 }
             }
         }
-        Text(
+        MslTitleText(
             text = title,
             color = MslDesignTokens.textPrimary,
             fontSize = 12.sp,
@@ -153,15 +153,13 @@ internal fun MslWorkCard(
             fontWeight = FontWeight.SemiBold,
             minLines = 2,
             maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 2.dp),
         )
-        Text(
+        MslTitleText(
             text = subtitle?.takeIf(String::isNotBlank) ?: " ",
             color = MslDesignTokens.textMuted,
             fontSize = 10.sp,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 2.dp),
         )
     }

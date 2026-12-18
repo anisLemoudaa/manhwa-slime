@@ -30,6 +30,8 @@ import eu.kanade.presentation.theme.colorscheme.TidalWaveColorScheme
 import eu.kanade.presentation.theme.colorscheme.TokyoNightColorScheme
 import eu.kanade.presentation.theme.colorscheme.YinYangColorScheme
 import eu.kanade.presentation.theme.colorscheme.YotsubaColorScheme
+import androidx.compose.runtime.CompositionLocalProvider
+import eu.kanade.tachiyomi.mslime.LocalMslAmoled
 import eu.kanade.tachiyomi.mslime.MslDisplayFont
 import eu.kanade.tachiyomi.mslime.MslUiFont
 import eu.kanade.tachiyomi.mslime.withFonts
@@ -76,20 +78,22 @@ private fun BaseTachiyomiTheme(
     }
     // The lime-green and graphite identity is the only palette; legacy theme choices
     // (Tokyo Night, Midnight Dusk, Lavender...) are ignored so no screen falls back to purple.
-    val targetColorScheme = remember(isDark) {
+    val targetColorScheme = remember(isDark, isAmoled) {
         getThemeColorScheme(
             context = context,
             appTheme = AppTheme.DEFAULT,
             isDark = isDark,
-            isAmoled = false,
+            isAmoled = isAmoled,
         )
     }
-    MaterialExpressiveTheme(
-        colorScheme = animatedColorScheme(targetColorScheme),
-        typography = typography,
-        shapes = shapes,
-        content = content,
-    )
+    CompositionLocalProvider(LocalMslAmoled provides isAmoled) {
+        MaterialExpressiveTheme(
+            colorScheme = animatedColorScheme(targetColorScheme),
+            typography = typography,
+            shapes = shapes,
+            content = content,
+        )
+    }
 }
 
 @Composable

@@ -505,7 +505,7 @@ private fun MslSocialProfileContent(
             Text("الملف الشخصي", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = MslDesignTokens.textPrimary)
         }
         if (loading && profile == null) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            MslSlimeLoader()
             return
         }
         val user = profile
@@ -763,7 +763,7 @@ private fun MslSocialListContent(
             Text(kind.label, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = MslDesignTokens.textPrimary)
         }
         when {
-            loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            loading -> MslSlimeLoader()
             users == null -> Column {
                 Text("تعذّر تحميل القائمة. تحقق من اتصالك.", color = MslDesignTokens.textSecondary)
                 Button(onClick = { refresh++ }) { Text("إعادة المحاولة") }

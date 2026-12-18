@@ -1,5 +1,9 @@
 package eu.kanade.tachiyomi.novel
 
+import eu.kanade.tachiyomi.mslime.MslStateView
+import eu.kanade.tachiyomi.mslime.MslTitleText
+import eu.kanade.tachiyomi.mslime.mslPressable
+import tachiyomi.presentation.core.components.SlimeMood
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -129,12 +133,12 @@ fun DownloadedNovelsContent(communityOnly: Boolean = false) {
 
         run {
             if (books.isEmpty()) {
-                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Text(
-                        if (communityOnly) "لا توجد روايات مجتمع محفوظة بعد" else "لا توجد روايات منزلة بعد",
-                        color = MslDesignTokens.textSecondary,
-                    )
-                }
+                MslStateView(
+                    title = if (communityOnly) "لا توجد روايات مجتمع محفوظة" else "لا توجد روايات منزلة",
+                    message = "نزّل فصولاً من أي رواية لتقرأها بلا إنترنت، وستظهر هنا.",
+                    mood = SlimeMood.Neutral,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                )
             } else {
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(3),
@@ -145,14 +149,14 @@ fun DownloadedNovelsContent(communityOnly: Boolean = false) {
                 ) {
                     items(books, key = { "${it.sourceId}:${it.novelPath}" }) { book ->
                         Column(
-                            Modifier.fillMaxWidth().clickable {
+                            Modifier.fillMaxWidth().mslPressable({
                                 // تُفتح صفحة العمل الأصلية نفسها بكل تفاصيلها (كأنك دخلت له من القائمة الرئيسية).
                                 if (book.isCommunity) {
                                     navigator.push(CommunityNovelOpenScreen(book.novelPath))
                                 } else {
                                     navigator.push(NovelDetailsScreen(book.sourceId, book.novelPath, book.title))
                                 }
-                            },
+                            }),
                             verticalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
                             Box(
@@ -171,12 +175,11 @@ fun DownloadedNovelsContent(communityOnly: Boolean = false) {
                                     }
                                 }
                             }
-                            Text(
+                            MslTitleText(
                                 book.title,
                                 color = MslDesignTokens.textPrimary,
                                 fontSize = 13.sp,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
                             )
                             Text(
                                 "${book.chapters.size} فصل محفوظ",

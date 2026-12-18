@@ -217,9 +217,7 @@ private fun MslBestReadersContent(initialPeriod: String) {
             )
 
             if (loading && snapshot == null) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = MslDesignTokens.accent)
-                }
+                MslSlimeLoader()
             } else if (snapshot == null) {
                 Column(
                     modifier = Modifier.fillMaxSize().padding(28.dp),

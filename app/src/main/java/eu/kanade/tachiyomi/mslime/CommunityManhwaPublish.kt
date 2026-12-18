@@ -68,7 +68,7 @@ internal fun MxMine(
         IconButton(onClick = onNew, modifier = Modifier.size(44.dp)) { MslSvgIcon(MslSvgIcons.Add, "عمل جديد", tint = MxAccent) }
     }) {
         when {
-            loading && items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = MxAccent) }
+            loading && items.isEmpty() -> MslSlimeLoader()
             items.isEmpty() -> Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                 MxEmpty("لم تنشر أي عمل بعد", "أضف مانهوا بملفات cbz وبياناتها، وسترسلها للمراجعة قبل ظهورها للقراء.")
                 MxButton("+ أضف مانهوا جديدة", onNew)
@@ -465,7 +465,7 @@ internal fun MxAdmin(onBack: () -> Unit, onOpenWork: (String) -> Unit, onOpenCha
             MxChip("بلاغات (${reports.size})", tab == 2) { tab = 2 }
         }
         if (loading && works.isEmpty() && chapters.isEmpty() && reports.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = MxAccent) }
+            MslSlimeLoader()
         } else {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 when (tab) {

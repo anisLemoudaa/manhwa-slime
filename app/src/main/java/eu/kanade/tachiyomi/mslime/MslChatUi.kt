@@ -47,6 +47,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import tachiyomi.presentation.core.components.SlimeMood
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -377,14 +378,7 @@ internal fun ChatImage(
 
 @Composable
 internal fun ChatEmptyState(title: String, subtitle: String, modifier: Modifier = Modifier) {
-    Column(
-        modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 48.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(title, color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-        Text(subtitle, color = MslDesignTokens.textMuted, fontSize = 13.sp, lineHeight = 20.sp)
-    }
+    MslStateView(message = subtitle, title = title, mood = SlimeMood.Happy, compact = true, modifier = modifier.fillMaxWidth())
 }
 
 @Composable

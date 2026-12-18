@@ -322,7 +322,7 @@ internal fun MslUnifiedProfileContent(
             modifier = Modifier.fillMaxSize().background(MslDesignTokens.background),
         ) {
             if (loading && profile == null) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = MslDesignTokens.accentBright) }
+                MslSlimeLoader()
                 return@CompositionLocalProvider
             }
             val user = profile
