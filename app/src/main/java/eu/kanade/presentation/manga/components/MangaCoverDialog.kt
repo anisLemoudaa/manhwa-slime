@@ -1,5 +1,6 @@
 package eu.kanade.presentation.manga.components
 
+import eu.kanade.tachiyomi.mslime.MslDesignTokens
 import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
 import androidx.compose.foundation.background
@@ -266,7 +267,7 @@ private fun ActionsPill(content: @Composable () -> Unit) {
     Row(
         modifier = Modifier
             .clip(MaterialTheme.shapes.extraLarge)
-            .background(MaterialTheme.colorScheme.background.copy(alpha = 0.95f)),
+            .background(MslDesignTokens.background.copy(alpha = 0.95f)),
     ) {
         content()
     }

@@ -108,6 +108,11 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import logcat.LogPriority
 import mihon.app.di.AppGraph
+import androidx.compose.runtime.CompositionLocalProvider
+import eu.kanade.tachiyomi.mslime.mslWallpaperAllowedFor
+import eu.kanade.tachiyomi.mslime.MslWallpaper
+import eu.kanade.tachiyomi.mslime.MslWallpaperTheme
+import eu.kanade.tachiyomi.mslime.LocalMslWallpaperEnabled
 import mihon.app.di.appGraph
 import mihon.core.metro.metroGraph
 import mihon.core.migration.Migrator
@@ -220,7 +225,17 @@ class MainActivity : BaseActivity() {
 
                 val horizontalInsets = WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal)
                 val scaffoldInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+                val wallpaperPref = remember { context.appGraph.uiPreferences.mslWallpapers }
+                val amoledPref = remember { context.appGraph.uiPreferences.themeDarkAmoled }
+                val wallpaperEnabled by wallpaperPref.collectAsState()
+                val amoledEnabled by amoledPref.collectAsState()
+                val showWallpaper = wallpaperEnabled && !amoledEnabled && mslWallpaperAllowedFor(navigator.lastItem)
+                Box {
+                if (showWallpaper) MslWallpaper.Host(MslWallpaper.currentSection)
+                CompositionLocalProvider(LocalMslWallpaperEnabled provides showWallpaper) {
+                MslWallpaperTheme(showWallpaper) {
                 Scaffold(
+                    containerColor = if (showWallpaper) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.background,
                     topBar = {
                         AppStateBanners(
                             downloadedOnlyMode = downloadOnly,
@@ -253,6 +268,9 @@ class MainActivity : BaseActivity() {
                             )
                         }
                     }
+                }
+                }
+                }
                 }
 
                 // Pop source-related screens when incognito mode is turned off

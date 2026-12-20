@@ -273,7 +273,7 @@ private fun MslNotificationsContent(
     }
 
     CompositionLocalProvider(LocalLayoutDirection provides UiLayoutDirection.Rtl) {
-        Column(Modifier.fillMaxSize().background(MslDesignTokens.background).statusBarsPadding()) {
+        Column(Modifier.fillMaxSize().background(MslDesignTokens.screenBackground).statusBarsPadding()) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,

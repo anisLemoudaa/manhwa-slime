@@ -86,7 +86,7 @@ fun SourceManagementContent(onBack: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MslDesignTokens.background),
+            .background(MslDesignTokens.screenBackground),
     ) {
         when (selectedKind) {
             SourceKind.MANGA -> MangaSourcesManagementContent(onBack = onBack, switcher = switcher)
@@ -274,7 +274,7 @@ private fun NovelSourcesManagementBody(onBack: () -> Unit, switcher: @Composable
     val builtInSources = visibleSources.filter { it.isBuiltin }
     val addedSources = visibleSources.filterNot { it.isBuiltin }
 
-    Column(modifier = Modifier.fillMaxSize().background(MslDesignTokens.background)) {
+    Column(modifier = Modifier.fillMaxSize().background(MslDesignTokens.screenBackground)) {
         SourceManagementHeader(onBack = onBack, subtitle = "${installedSources.size} مصدر روايات مثبت")
         switcher()
 

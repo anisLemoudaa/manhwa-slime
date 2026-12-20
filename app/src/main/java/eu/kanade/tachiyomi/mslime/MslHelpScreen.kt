@@ -50,7 +50,7 @@ class MslHelpScreen : Screen() {
     override fun Content() {
         val context = LocalContext.current
         Column(
-            modifier = Modifier.fillMaxSize().background(MslDesignTokens.background).statusBarsPadding(),
+            modifier = Modifier.fillMaxSize().background(MslDesignTokens.screenBackground).statusBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             MslPageIntro(

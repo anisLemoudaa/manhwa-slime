@@ -25,6 +25,9 @@ class UiPreferences(
 
     val themeDarkAmoled: Preference<Boolean> = preferenceStore.getBoolean("pref_theme_dark_amoled_key", false)
 
+    /** الخلفيات المصوّرة خلف شاشات التطبيق (تتعطل تلقائيًا مع وضع AMOLED). */
+    val mslWallpapers: Preference<Boolean> = preferenceStore.getBoolean("msl_wallpapers_enabled", true)
+
     val relativeTime: Preference<Boolean> = preferenceStore.getBoolean("relative_time_v2", true)
 
     val dateFormat: Preference<String> = preferenceStore.getString("app_date_format", "")

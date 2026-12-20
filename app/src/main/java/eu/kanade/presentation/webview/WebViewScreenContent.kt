@@ -1,5 +1,6 @@
 package eu.kanade.presentation.webview
 
+import eu.kanade.tachiyomi.mslime.MslDesignTokens
 import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import android.os.Message
@@ -422,7 +423,7 @@ fun WebViewScreenContent(
                 if (downloadPreparation) {
                     Surface(
                         modifier = Modifier.fillMaxSize(),
-                        color = MaterialTheme.colorScheme.background,
+                        color = MslDesignTokens.background,
                     ) {
                         Column(
                             modifier = Modifier.fillMaxSize(),

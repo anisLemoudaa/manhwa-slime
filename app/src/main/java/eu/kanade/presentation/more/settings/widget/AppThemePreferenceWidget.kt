@@ -1,5 +1,6 @@
 package eu.kanade.presentation.more.settings.widget
 
+import eu.kanade.tachiyomi.mslime.MslDesignTokens
 import android.app.Activity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -143,7 +144,7 @@ fun AppThemePreviewItem(
             )
             .padding(4.dp)
             .clip(RoundedCornerShape(13.dp))
-            .background(MaterialTheme.colorScheme.background)
+            .background(MslDesignTokens.background)
             .clickable(onClick = onClick),
     ) {
         // App Bar

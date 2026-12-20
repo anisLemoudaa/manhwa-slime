@@ -355,7 +355,7 @@ data object BrowseTab : Tab {
             }
         }
 
-        Column(Modifier.fillMaxSize().background(MslDesignTokens.background)) {
+        Column(Modifier.fillMaxSize().background(MslDesignTokens.screenBackground)) {
             MslCatalogSearchBar(
                 query = "",
                 placeholder = "ابحث عن مانهوا أو مانغا…",

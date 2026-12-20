@@ -80,6 +80,10 @@ import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.mslime.MslDesignTokens
 import eu.kanade.tachiyomi.mslime.MslSvgIcon
 import eu.kanade.tachiyomi.mslime.MslSvgIcons
+import eu.kanade.tachiyomi.mslime.MslWallpaperSection
+import eu.kanade.tachiyomi.mslime.MslWallpaper
+import eu.kanade.tachiyomi.mslime.MslHomeIcons
+import androidx.compose.foundation.layout.height
 import eu.kanade.tachiyomi.mslime.MslBestReadersScreen
 import eu.kanade.tachiyomi.mslime.MslAchievementsScreen
 import eu.kanade.tachiyomi.mslime.MslFavoriteKind
@@ -165,6 +169,15 @@ object HomeScreen : Screen() {
         // tab navigator restarts on the home tab when the user comes back.
         TabNavigator(tab = HomeTabMemory.last ?: HomeDashboardTab, key = TAB_NAVIGATOR_KEY) { tabNavigator ->
             androidx.compose.runtime.SideEffect { HomeTabMemory.last = tabNavigator.current }
+            androidx.compose.runtime.SideEffect {
+                MslWallpaper.currentSection = when (tabNavigator.current) {
+                    LibraryTab -> MslWallpaperSection.Library
+                    NovelTab -> MslWallpaperSection.Novels
+                    BrowseTab -> MslWallpaperSection.Browse
+                    ProfileTab -> MslWallpaperSection.Profile
+                    else -> MslWallpaperSection.Home
+                }
+            }
             CompositionLocalProvider(LocalNavigator provides navigator) {
                 val favorites by MslFavorites.snapshot.collectAsState()
                 LaunchedEffect(Unit) {
@@ -250,7 +263,7 @@ object HomeScreen : Screen() {
                             contentWindowInsets = WindowInsets.safeDrawing.only(
                                 WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
                             ),
-                            containerColor = MslDesignTokens.background,
+                            containerColor = MslDesignTokens.screenBackground,
                             topBar = {
                                 if (!sourceManagementVisible && !CommunityReaderChromeState.readerVisible && tabNavigator.current == HomeDashboardTab) {
                                     RootTopBar(
@@ -354,69 +367,79 @@ object HomeScreen : Screen() {
         showAdmin: Boolean,
         onOpenAdmin: () -> Unit,
     ) {
-        Surface(color = MslDesignTokens.background, shadowElevation = 2.dp) {
+        Row(
+            modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Row(
-                modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
+                modifier = Modifier.weight(1f, fill = false),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(0.dp)) {
-                        Text("Manhwa", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Black, fontSize = 16.sp, letterSpacing = 0.5.sp)
-                        Text(" Slime", color = MslDesignTokens.accentBright, fontWeight = FontWeight.Black, fontSize = 16.sp, letterSpacing = 0.5.sp)
-                    }
-                    androidx.compose.foundation.Image(
-                        painter = painterResource(R.drawable.ic_msl_fg),
-                        contentDescription = "شعار Manhwa Slime",
-                        modifier = Modifier.size(30.dp).clip(RoundedCornerShape(10.dp)),
-                    )
-                    if (showAdmin) {
-                        Surface(
-                            modifier = Modifier.clickable(onClick = onOpenAdmin),
-                            shape = RoundedCornerShape(10.dp),
-                            color = MslDesignTokens.accent.copy(alpha = 0.18f),
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Manhwa", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Black, fontSize = 18.sp, maxLines = 1)
+                    Text(" Slime", color = MslDesignTokens.accentBright, fontWeight = FontWeight.Black, fontSize = 18.sp, maxLines = 1)
+                }
+                androidx.compose.foundation.Image(
+                    painter = painterResource(R.drawable.ic_msl_fg),
+                    contentDescription = "شعار Manhwa Slime",
+                    modifier = Modifier.size(34.dp).clip(RoundedCornerShape(12.dp)),
+                )
+                if (showAdmin) {
+                    Box(Modifier.padding(horizontal = 4.dp).width(1.dp).height(28.dp).background(MslDesignTokens.accent.copy(alpha = 0.45f)))
+                    Surface(
+                        modifier = Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onOpenAdmin),
+                        shape = RoundedCornerShape(50),
+                        color = MslDesignTokens.accent.copy(alpha = 0.10f),
+                        border = androidx.compose.foundation.BorderStroke(1.2.dp, MslDesignTokens.accent.copy(alpha = 0.85f)),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
+                            MslSvgIcon(MslSvgIcons.Star, null, Modifier.size(15.dp), tint = MslDesignTokens.accent)
                             Text(
                                 "لوحة الإدارة",
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 7.dp),
                                 color = MslDesignTokens.accentBright,
-                                fontSize = 10.sp,
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                             )
                         }
                     }
                 }
-                Spacer(Modifier.weight(1f))
-                Box(Modifier.size(44.dp)) {
-                    IconButton(onClick = onOpenMessages, modifier = Modifier.size(44.dp).semantics { contentDescription = "المراسلة" }) {
-                        Icon(painterResource(R.drawable.ic_msl_chat), contentDescription = null, tint = MslDesignTokens.accentBright)
+            }
+            Spacer(Modifier.weight(1f))
+            Box(Modifier.size(44.dp)) {
+                IconButton(onClick = onOpenMessages, modifier = Modifier.size(44.dp).semantics { contentDescription = "المراسلة" }) {
+                    Icon(painterResource(R.drawable.ic_msl_chat), contentDescription = null, tint = MslDesignTokens.accentBright, modifier = Modifier.size(28.dp))
+                }
+                if (unreadMessages > 0) {
+                    Box(
+                        Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 3.dp, end = 1.dp)
+                            .defaultMinSize(minWidth = 17.dp, minHeight = 17.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(MslDesignTokens.danger)
+                            .padding(horizontal = 4.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            if (unreadMessages > 99) "99+" else unreadMessages.toString(),
+                            color = androidx.compose.ui.graphics.Color.White,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                        )
                     }
-                    if (unreadMessages > 0) {
-                        Box(
-                            Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(top = 3.dp, end = 1.dp)
-                                .defaultMinSize(minWidth = 17.dp, minHeight = 17.dp)
-                                .clip(RoundedCornerShape(50))
-                                .background(MslDesignTokens.danger)
-                                .padding(horizontal = 4.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                if (unreadMessages > 99) "99+" else unreadMessages.toString(),
-                                color = androidx.compose.ui.graphics.Color.White,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                            )
-                        }
-                    }
                 }
-                IconButton(onClick = onOpenNotifications, modifier = Modifier.size(44.dp).semantics { contentDescription = "الإشعارات" }) {
-                    Icon(painterResource(R.drawable.ic_notification_bell), contentDescription = null, tint = MslDesignTokens.accentBright)
-                }
-                IconButton(onClick = onOpenMenu, modifier = Modifier.size(44.dp).semantics { contentDescription = "القائمة الجانبية" }) {
-                    androidx.compose.foundation.Image(painter = painterResource(R.drawable.ic_msl_menu), contentDescription = null, modifier = Modifier.size(22.dp))
-                }
+            }
+            IconButton(onClick = onOpenNotifications, modifier = Modifier.size(44.dp).semantics { contentDescription = "الإشعارات" }) {
+                Icon(painterResource(R.drawable.ic_notification_bell), contentDescription = null, tint = MslDesignTokens.accentBright, modifier = Modifier.size(26.dp))
+            }
+            IconButton(onClick = onOpenMenu, modifier = Modifier.size(44.dp).semantics { contentDescription = "القائمة الجانبية" }) {
+                androidx.compose.foundation.Image(painter = painterResource(R.drawable.ic_msl_menu), contentDescription = null, modifier = Modifier.size(24.dp))
             }
         }
     }
@@ -590,6 +613,7 @@ object HomeScreen : Screen() {
         val title: String,
         val icon: ImageVector,
         val tab: cafe.adriel.voyager.navigator.tab.Tab,
+        val selectedIcon: ImageVector = icon,
     )
 
     private fun isPrimaryDestination(tab: cafe.adriel.voyager.navigator.tab.Tab): Boolean =
@@ -601,18 +625,19 @@ object HomeScreen : Screen() {
         onSelect: (cafe.adriel.voyager.navigator.tab.Tab) -> Unit,
     ) {
         val destinations = listOf(
-            BottomDestination("الرئيسية", MaterialSymbols.Rounded.LocalLibrary, HomeDashboardTab),
+            BottomDestination("الرئيسية", MslHomeIcons.HomeOutline, HomeDashboardTab, MslHomeIcons.Home),
             BottomDestination("المكتبة", MaterialSymbols.Rounded.CollectionsBookmark, LibraryTab),
-            BottomDestination("الروايات", MaterialSymbols.AutoMirroredRounded.ChromeReaderMode, NovelTab),
+            BottomDestination("الروايات", MslHomeIcons.MenuBook, NovelTab),
             BottomDestination("المانهوا", MaterialSymbols.Rounded.Explore, BrowseTab),
             BottomDestination("حسابي", MaterialSymbols.Rounded.Person, ProfileTab),
         )
 
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            color = MslDesignTokens.surface,
-            shadowElevation = 8.dp,
+            shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
+            color = MslDesignTokens.glassSurface,
+            border = androidx.compose.foundation.BorderStroke(1.dp, MslDesignTokens.border.copy(alpha = 0.7f)),
+            shadowElevation = 10.dp,
         ) {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 Row(
@@ -635,23 +660,31 @@ object HomeScreen : Screen() {
                                     role = Role.Button
                                     contentDescription = destination.title
                                 }
-                                .padding(vertical = 4.dp),
+                                .padding(top = 6.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
                         ) {
                             Icon(
-                                imageVector = destination.icon,
+                                imageVector = if (selected) destination.selectedIcon else destination.icon,
                                 contentDescription = null,
-                                modifier = Modifier.size(24.dp),
-                                tint = if (selected) MslDesignTokens.accentBright else MslDesignTokens.textMuted,
+                                modifier = Modifier.size(26.dp),
+                                tint = if (selected) MslDesignTokens.accent else MslDesignTokens.textMuted,
                             )
                             Text(
                                 text = destination.title,
-                                color = if (selected) MslDesignTokens.accentBright else MslDesignTokens.textSecondary,
+                                color = if (selected) MslDesignTokens.accent else MslDesignTokens.textSecondary,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                                 fontSize = 12.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
+                            )
+                            Box(
+                                Modifier
+                                    .padding(top = 2.dp)
+                                    .width(44.dp)
+                                    .height(3.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(if (selected) MslDesignTokens.accent else Color.Transparent),
                             )
                         }
                     }

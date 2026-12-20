@@ -59,6 +59,21 @@ object MslDesignTokens {
     val cardGradient: Brush
         @Composable get() = Brush.linearGradient(listOf(surfaceRaised, surface))
 
+    /** شفاف عند تفعيل الخلفية المصوّرة ليظهر الجذر خلف الشاشة، وإلا اللون الصلب المعتاد. */
+    val screenBackground: Color
+        @Composable get() = if (LocalMslWallpaperEnabled.current) Color.Transparent else background
+
+    /** سطح زجاجي شبه شفاف للبطاقات فوق الخلفية المصوّرة. */
+    val glassSurface: Color
+        @Composable get() = surface.copy(alpha = if (LocalMslWallpaperEnabled.current) 0.80f else 1f)
+
+    val silver = Color(0xFFC6D1D6)
+    val bronze = Color(0xFFD99A70)
+
+    /** إطار ليموني متوهج للبطاقات المميزة. */
+    val neonBorder: Brush
+        get() = Brush.linearGradient(listOf(Color(0xFFD6F77E), Color(0xFF7FBF2E), Color(0xFFB9E653)))
+
     val cardShape = RoundedCornerShape(20.dp)
     val compactCardShape = RoundedCornerShape(16.dp)
     val pillShape = RoundedCornerShape(50)

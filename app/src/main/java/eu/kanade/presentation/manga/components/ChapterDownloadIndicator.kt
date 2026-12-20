@@ -1,5 +1,6 @@
 package eu.kanade.presentation.manga.components
 
+import eu.kanade.tachiyomi.mslime.MslDesignTokens
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
@@ -150,7 +151,7 @@ private fun DownloadingIndicator(
             arrowColor = if (animatedProgress < 0.5f) {
                 strokeColor
             } else {
-                MaterialTheme.colorScheme.background
+                MslDesignTokens.background
             }
             CircularProgressIndicator(
                 progress = { animatedProgress },

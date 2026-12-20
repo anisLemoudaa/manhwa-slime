@@ -1,6 +1,11 @@
 package eu.kanade.tachiyomi.ui.home
 
 import androidx.compose.foundation.background
+import eu.kanade.tachiyomi.mslime.MslHomeIcons
+import eu.kanade.tachiyomi.mslime.CommunityManhwaOpenScreen
+import eu.kanade.tachiyomi.mslime.CommunityManhwaApi
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -81,6 +86,7 @@ import mihon.icons.materialsymbols.rounded.CollectionsBookmark
 import mihon.icons.materialsymbols.rounded.Explore
 import mihon.icons.materialsymbols.rounded.LocalLibrary
 import mihon.icons.materialsymbols.rounded.NewReleases
+import mihon.icons.materialsymbols.rounded.Schedule
 import mihon.icons.materialsymbols.rounded.Search
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -142,21 +148,73 @@ private fun HomeDashboardContent() {
         }
     }
 
+    var popularWorks by remember { mutableStateOf<List<CommunityManhwaApi.Manhwa>>(emptyList()) }
+    LaunchedEffect(Unit) {
+        popularWorks = withContext(Dispatchers.IO) {
+            runCatching { CommunityManhwaApi.list(context, sort = "popular") }.getOrDefault(emptyList())
+        }.filter { it.viewCount > 0 }.take(3)
+    }
+    val heroItems = remember(latestHistory, firstLibraryItem, popularWorks) {
+        buildList {
+            if (latestHistory != null) {
+                add(
+                    HeroItem(
+                        title = latestHistory.title,
+                        subtitle = heroSubtitle,
+                        cover = latestHistory.coverData,
+                        badge = "تابع القراءة",
+                        badgeIcon = MslHomeIcons.MenuBook,
+                        actionLabel = "قراءة الآن",
+                        onClick = heroAction,
+                    ),
+                )
+            } else if (firstLibraryItem != null) {
+                add(
+                    HeroItem(
+                        title = heroTitle ?: "من مكتبتك",
+                        subtitle = heroSubtitle,
+                        cover = heroCover,
+                        badge = "من مكتبتك",
+                        badgeIcon = MslHomeIcons.MenuBook,
+                        actionLabel = "افتح العمل",
+                        onClick = heroAction,
+                    ),
+                )
+            }
+            popularWorks.forEach { work ->
+                add(
+                    HeroItem(
+                        title = work.titleAr.ifBlank { work.titleEn },
+                        subtitle = "${"%,d".format(work.viewCount)} قراءة",
+                        cover = CommunityManhwaApi.coverUrl(work.coverPath),
+                        badge = "أكثر قراءة حاليًا",
+                        badgeIcon = MslHomeIcons.Flame,
+                        actionLabel = "قراءة الآن",
+                        onClick = { navigator.push(CommunityManhwaOpenScreen(work.id)) },
+                    ),
+                )
+            }
+            if (isEmpty()) {
+                add(
+                    HeroItem(
+                        title = "اكتشف عناوين جديدة",
+                        subtitle = "اكتشف عناوين جديدة من مصادرك",
+                        cover = null,
+                        badge = "اكتشاف اليوم",
+                        badgeIcon = MslHomeIcons.Flame,
+                        actionLabel = "ابدأ الاستكشاف",
+                        onClick = heroAction,
+                    ),
+                )
+            }
+        }.take(3)
+    }
+
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 16.dp),
     ) {
-        MslPageIntro(
-            eyebrow = "مرحباً بعودتك",
-            title = "ماذا ستقرأ اليوم؟",
-            subtitle = "عالمك من المانهوا والروايات في مكان واحد.",
-        )
-        HomeHeroCard(
-            title = heroTitle ?: "اكتشف عناوين جديدة",
-            subtitle = heroSubtitle,
-            cover = heroCover,
-            actionLabel = if (latestHistory != null) "تابع القراءة" else "ابدأ الاستكشاف",
-            onClick = heroAction,
-        )
+        HomeTitleRow(title = "الواجهة الرئيسية")
+        HomeFeaturedPager(heroItems)
 
         eu.kanade.tachiyomi.mslime.MslBestReadersHomeSection()
 
@@ -165,6 +223,7 @@ private fun HomeDashboardContent() {
             title = "أحدث التحديثات",
             actionLabel = "عرض الكل",
             onAction = { tabNavigator.current = UpdatesTab },
+            icon = MaterialSymbols.Rounded.Schedule,
         )
         if (updates.isEmpty()) {
             EmptyDashboardCard(
@@ -173,8 +232,8 @@ private fun HomeDashboardContent() {
                 onAction = { tabNavigator.current = UpdatesTab },
             )
         } else {
-            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(updates.take(5), key = { it.update.chapterId }) { update ->
+            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(updates.take(6), key = { it.update.chapterId }) { update ->
                     val manga = libraryState.libraryData.favoritesById[update.update.mangaId]?.libraryManga?.manga
                     DashboardTitleCard(
                         title = update.update.mangaTitle,
@@ -189,7 +248,7 @@ private fun HomeDashboardContent() {
         Surface(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp).clickable { toolsExpanded = !toolsExpanded },
             shape = MslDesignTokens.compactCardShape,
-            color = MslDesignTokens.surface,
+            color = MslDesignTokens.glassSurface,
             border = androidx.compose.foundation.BorderStroke(1.dp, MslDesignTokens.border),
         ) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -270,112 +329,150 @@ private fun HomeDashboardContent() {
     }
 }
 
+private data class HeroItem(
+    val title: String,
+    val subtitle: String,
+    val cover: Any?,
+    val badge: String,
+    val badgeIcon: androidx.compose.ui.graphics.vector.ImageVector,
+    val actionLabel: String,
+    val onClick: () -> Unit,
+)
+
 @Composable
-private fun HomeHeroCard(
-    title: String,
-    subtitle: String,
-    cover: Any?,
-    actionLabel: String,
-    onClick: () -> Unit,
-) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 5.dp)
-            .height(178.dp)
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(23.dp),
-        color = MslDesignTokens.surface,
-        border = androidx.compose.foundation.BorderStroke(1.dp, MslDesignTokens.accent.copy(alpha = 0.22f)),
-        shadowElevation = 3.dp,
+private fun HomeTitleRow(title: String) {
+    Column(
+        Modifier
+            .width(androidx.compose.foundation.layout.IntrinsicSize.Max)
+            .padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 10.dp),
     ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(MslHomeIcons.Home, contentDescription = null, tint = MslDesignTokens.accent, modifier = Modifier.size(28.dp))
+            Text(title, color = MslDesignTokens.textPrimary, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        }
         Box(
             Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.linearGradient(
-                        listOf(Color(0xFF1E3024), Color(0xFF14231F), Color(0xFF16222B)),
-                    ),
-                ),
+                .padding(top = 6.dp)
+                .fillMaxWidth()
+                .height(3.dp)
+                .clip(RoundedCornerShape(50))
+                .background(MslDesignTokens.accent),
+        )
+    }
+}
+
+@Composable
+private fun HomeFeaturedPager(items: List<HeroItem>) {
+    val pagerState = androidx.compose.foundation.pager.rememberPagerState(pageCount = { items.size })
+    Column(Modifier.fillMaxWidth()) {
+        androidx.compose.foundation.pager.HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+            pageSpacing = 10.dp,
+        ) { page ->
+            HomeHeroCard(items[page])
+        }
+        if (items.size > 1) {
+            Row(
+                Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 4.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                repeat(items.size) { index ->
+                    val active = pagerState.currentPage == index
+                    Box(
+                        Modifier
+                            .padding(horizontal = 3.dp)
+                            .height(9.dp)
+                            .width(if (active) 26.dp else 9.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(if (active) MslDesignTokens.accent else Color.White.copy(alpha = 0.28f)),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeHeroCard(item: HeroItem) {
+    val shape = RoundedCornerShape(26.dp)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(190.dp)
+            .shadow(14.dp, shape, ambientColor = MslDesignTokens.accent.copy(alpha = 0.55f), spotColor = MslDesignTokens.accent.copy(alpha = 0.55f))
+            .clip(shape)
+            .background(MslDesignTokens.glassSurface)
+            .background(Brush.linearGradient(listOf(MslDesignTokens.accent.copy(alpha = 0.14f), Color.Transparent, MslDesignTokens.accent.copy(alpha = 0.06f))))
+            .border(androidx.compose.foundation.BorderStroke(1.6.dp, MslDesignTokens.neonBorder), shape)
+            .clickable(onClick = item.onClick),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxSize().padding(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                Modifier
-                    .size(220.dp)
-                    .align(Alignment.TopEnd)
-                    .background(
-                        Brush.radialGradient(
-                            listOf(MslDesignTokens.accent.copy(alpha = 0.18f), Color.Transparent),
-                        ),
-                    ),
-            )
             Column(
-                Modifier
-                    .fillMaxWidth(0.65f)
-                    .align(Alignment.CenterStart)
-                    .padding(start = 16.dp, end = 4.dp, top = 14.dp, bottom = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(7.dp),
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Surface(
                     shape = RoundedCornerShape(50),
                     color = MslDesignTokens.accent.copy(alpha = 0.12f),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, MslDesignTokens.accent.copy(alpha = 0.22f)),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, MslDesignTokens.accent.copy(alpha = 0.6f)),
                 ) {
-                    Text(
-                        if (cover == null) "اكتشاف اليوم" else "اختيار اليوم",
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                        color = MslDesignTokens.accentBright,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
+                    Row(
+                        Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(item.badgeIcon, contentDescription = null, tint = MslDesignTokens.accent, modifier = Modifier.size(15.dp))
+                        Text(item.badge, color = MslDesignTokens.accentBright, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
                 }
                 Text(
-                    title,
+                    item.title,
                     color = Color.White,
-                    fontSize = 17.sp,
-                    lineHeight = 23.sp,
+                    fontSize = 19.sp,
+                    lineHeight = 25.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    subtitle,
-                    color = Color(0xFFBDC9C2),
-                    fontSize = 10.sp,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(MslHomeIcons.MenuBook, contentDescription = null, tint = MslDesignTokens.textSecondary, modifier = Modifier.size(16.dp))
+                    Text(item.subtitle, color = MslDesignTokens.textSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
                 Surface(
-                    shape = RoundedCornerShape(11.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(50),
                     color = MslDesignTokens.accent,
                 ) {
-                    Text(
-                        actionLabel,
-                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
-                        color = Color(0xFF17200D),
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                    )
+                    Row(
+                        Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        Text(item.actionLabel, color = Color(0xFF17200D), fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+                        Icon(MslHomeIcons.ChevronLeft, contentDescription = null, tint = Color(0xFF17200D), modifier = Modifier.size(20.dp))
+                    }
                 }
             }
-            if (cover != null) {
+            if (item.cover != null) {
                 MangaCover.Book(
-                    data = cover,
-                    modifier = Modifier
-                        .width(112.dp)
-                        .height(160.dp)
-                        .align(Alignment.CenterEnd)
-                        .padding(end = 8.dp),
-                    contentDescription = title,
-                    shape = RoundedCornerShape(12.dp),
+                    data = item.cover,
+                    modifier = Modifier.width(116.dp).height(162.dp),
+                    contentDescription = item.title,
+                    shape = RoundedCornerShape(18.dp),
                 )
             } else {
                 Box(
                     Modifier
-                        .width(112.dp)
-                        .height(160.dp)
-                        .align(Alignment.CenterEnd)
-                        .padding(end = 8.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .width(116.dp)
+                        .height(162.dp)
+                        .clip(RoundedCornerShape(18.dp))
                         .background(MslDesignTokens.accent.copy(alpha = 0.1f)),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -396,7 +493,7 @@ private fun DashboardShortcut(
     Surface(
         modifier = modifier.height(82.dp).clickable(onClick = onClick),
         shape = MslDesignTokens.compactCardShape,
-        color = MslDesignTokens.surface,
+        color = MslDesignTokens.glassSurface,
         contentColor = MaterialTheme.colorScheme.onSurface,
         tonalElevation = 2.dp,
     ) {
@@ -416,19 +513,46 @@ private fun DashboardSectionHeader(
     title: String,
     actionLabel: String,
     onAction: () -> Unit,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    underline: Boolean = false,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(start = 18.dp, end = 12.dp, bottom = 10.dp),
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = title,
-            modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-        )
-        TextButton(onClick = onAction) {
-            Text(actionLabel, color = MslDesignTokens.accentBright)
+        Column(Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Max)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (icon != null) {
+                    Icon(icon, contentDescription = null, tint = MslDesignTokens.accent, modifier = Modifier.size(26.dp))
+                }
+                Text(title, color = MslDesignTokens.textPrimary, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            }
+            if (underline) {
+                Box(
+                    Modifier
+                        .padding(top = 6.dp)
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(MslDesignTokens.accent),
+                )
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        Surface(
+            modifier = Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onAction),
+            shape = RoundedCornerShape(50),
+            color = Color.Transparent,
+            border = androidx.compose.foundation.BorderStroke(1.2.dp, MslDesignTokens.accent.copy(alpha = 0.8f)),
+        ) {
+            Row(
+                Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(actionLabel, color = MslDesignTokens.accentBright, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Icon(MslHomeIcons.ChevronLeft, contentDescription = null, tint = MslDesignTokens.accentBright, modifier = Modifier.size(18.dp))
+            }
         }
     }
 }
@@ -441,26 +565,27 @@ private fun DashboardTitleCard(
     onClick: () -> Unit,
 ) {
     Column(
-        modifier = Modifier.width(78.dp).clickable(onClick = onClick),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier.width(92.dp).clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         MangaCover.Book(
             data = cover,
-            modifier = Modifier.width(78.dp),
+            modifier = Modifier.width(92.dp),
             contentDescription = title,
-            shape = RoundedCornerShape(8.dp),
+            shape = RoundedCornerShape(18.dp),
         )
         Text(
             text = title,
+            color = MslDesignTokens.textPrimary,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
-            maxLines = 2,
+            maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
         Text(
             text = subtitle,
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MslDesignTokens.accentBright,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

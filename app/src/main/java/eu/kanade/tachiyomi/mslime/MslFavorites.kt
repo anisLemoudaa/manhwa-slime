@@ -342,7 +342,7 @@ fun MslFavoriteListScreen(kind: MslFavoriteKind, onOpen: (MslFavoriteItem) -> Un
     }
     val items = state.items.filter { it.kind == kind }
     Column(
-        modifier = Modifier.fillMaxSize().background(MslDesignTokens.background),
+        modifier = Modifier.fillMaxSize().background(MslDesignTokens.screenBackground),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(

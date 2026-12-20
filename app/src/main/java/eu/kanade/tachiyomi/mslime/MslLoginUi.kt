@@ -109,7 +109,7 @@ private fun LoginBenefit(text: String) {
 /** شاشة تسجيل الدخول بكامل الشاشة: شعار التطبيق، فوائد الحساب، زر Google، ومتابعة كضيف. */
 @Composable
 fun MslLoginContent(onGoogle: () -> Unit, onGuest: () -> Unit) {
-    Box(Modifier.fillMaxSize().background(MslDesignTokens.background)) {
+    Box(Modifier.fillMaxSize().background(MslDesignTokens.screenBackground)) {
         Box(
             Modifier
                 .fillMaxWidth()

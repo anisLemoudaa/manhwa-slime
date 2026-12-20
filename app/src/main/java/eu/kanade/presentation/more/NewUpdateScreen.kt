@@ -57,7 +57,7 @@ fun NewUpdateScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MslDesignTokens.background)
+                .background(MslDesignTokens.screenBackground)
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .padding(horizontal = 24.dp, vertical = 20.dp),

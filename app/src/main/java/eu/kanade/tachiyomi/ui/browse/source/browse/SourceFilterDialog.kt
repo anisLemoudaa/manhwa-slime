@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.browse.source.browse
 
+import eu.kanade.tachiyomi.mslime.MslDesignTokens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -45,7 +46,7 @@ fun SourceFilterDialog(
             stickyHeader {
                 Row(
                     modifier = Modifier
-                        .background(MaterialTheme.colorScheme.background)
+                        .background(MslDesignTokens.background)
                         .padding(8.dp),
                 ) {
                     TextButton(onClick = onReset) {

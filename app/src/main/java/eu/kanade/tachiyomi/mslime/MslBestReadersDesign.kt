@@ -47,6 +47,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
@@ -216,21 +217,32 @@ internal fun MslBestReadersHomeSection() {
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    "أفضل القرّاء",
-                    modifier = Modifier.weight(1f),
-                    color = ReaderText,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    "عرض الكل",
-                    modifier = Modifier.clip(CircleShape).clickable { navigator.push(MslBestReadersScreen()) }
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    color = ReaderLime,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
+                Column(Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Max)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        androidx.compose.material3.Icon(MslHomeIcons.Trophy, contentDescription = null, tint = ReaderLime, modifier = Modifier.size(28.dp))
+                        Text("أفضل القرّاء", color = ReaderText, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Box(
+                        Modifier.padding(top = 6.dp).fillMaxWidth().height(3.dp)
+                            .clip(RoundedCornerShape(50)).background(ReaderLime),
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                Surface(
+                    modifier = Modifier.clip(RoundedCornerShape(50)).clickable { navigator.push(MslBestReadersScreen()) },
+                    shape = RoundedCornerShape(50),
+                    color = Color.Transparent,
+                    border = BorderStroke(1.2.dp, ReaderLime.copy(alpha = 0.8f)),
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text("عرض الكل", color = ReaderLime, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        androidx.compose.material3.Icon(MslHomeIcons.ChevronLeft, contentDescription = null, tint = ReaderLime, modifier = Modifier.size(18.dp))
+                    }
+                }
             }
             val data = snapshot
             if (data == null || data.entries.none { it.position in 1..3 }) {
@@ -371,7 +383,6 @@ private fun MslReaderPodiumCard(snapshot: MslBestReaders.Snapshot, period: Strin
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
         color = Color.Transparent,
-        border = BorderStroke(1.dp, Color(0x25BEE185)),
     ) {
         Box {
             Box(
@@ -384,8 +395,7 @@ private fun MslReaderPodiumCard(snapshot: MslBestReaders.Snapshot, period: Strin
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .background(Brush.linearGradient(listOf(Color(0xFF1D2A27), Color(0xFF17221F), Color(0xFF131B20))))
-                    .padding(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 14.dp),
+                    .padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 14.dp),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -400,7 +410,7 @@ private fun MslReaderPodiumCard(snapshot: MslBestReaders.Snapshot, period: Strin
                         if (period == READER_PERIOD_ALL_TIME) "كل الوقت" else if (secondsRemaining > 0L) "ينتهي خلال ${formatReaderCountdown(secondsRemaining)}" else "انتهت الفترة",
                         modifier = Modifier
                             .clip(RoundedCornerShape(9.dp))
-                            .background(Color.White.copy(alpha = 0.04f))
+                            .background(Color.White.copy(alpha = 0.08f))
                             .padding(horizontal = 9.dp, vertical = 6.dp),
                         color = Color(0xFFAAB8AE),
                         fontSize = 10.sp,
@@ -418,7 +428,7 @@ private fun MslReaderPodiumCard(snapshot: MslBestReaders.Snapshot, period: Strin
                     )
                 } else {
                     Row(
-                        modifier = Modifier.fillMaxWidth().height(208.dp).padding(top = 10.dp),
+                        modifier = Modifier.fillMaxWidth().height(266.dp).padding(top = 6.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.Bottom,
                     ) {
@@ -439,14 +449,15 @@ private fun RowScope.MslReaderPodiumWinner(rank: Int, entry: MslBestReaders.Entr
         2 -> ReaderSilver
         else -> ReaderBronze
     }
-    val avatarSize = if (rank == 1) 76.dp else 58.dp
+    val avatarSize = if (rank == 1) 80.dp else 60.dp
+    val wreathSize = if (rank == 1) 136.dp else 106.dp
     val pedestalHeight = when (rank) {
-        1 -> 63.dp
-        2 -> 43.dp
-        else -> 32.dp
+        1 -> 70.dp
+        2 -> 54.dp
+        else -> 46.dp
     }
     Column(
-        modifier = Modifier.weight(if (rank == 1) 1.16f else 1f).height(208.dp)
+        modifier = Modifier.weight(if (rank == 1) 1.16f else 1f).height(260.dp)
             .then(
                 entry?.userId?.let { id -> Modifier.clip(RoundedCornerShape(16.dp)).clickable { onOpenUser(id) } }
                     ?: Modifier,
@@ -459,32 +470,30 @@ private fun RowScope.MslReaderPodiumWinner(rank: Int, entry: MslBestReaders.Entr
             MslReaderPedestal(rank, pedestalHeight, medal)
         } else {
             Box(
-                modifier = Modifier.fillMaxWidth().height(avatarSize + 14.dp),
-                contentAlignment = Alignment.TopCenter,
+                modifier = Modifier.size(wreathSize),
+                contentAlignment = Alignment.Center,
             ) {
-                Box(
-                    modifier = Modifier.offset(y = 10.dp).size(avatarSize),
-                    contentAlignment = Alignment.Center,
+                MslReaderLaurel(Modifier.fillMaxSize(), medal)
+                MslSocialAvatar(
+                    entry.avatarData,
+                    entry.displayName.orEmpty(),
+                    avatarSize,
+                    frameId = readerFrameId(entry.userId),
+                    avatarShape = CircleShape,
+                )
+                MslReaderCrown(
+                    Modifier.align(Alignment.TopCenter).offset(y = (-4).dp),
+                    medal,
+                    if (rank == 1) 36.dp else 28.dp,
+                )
+                Surface(
+                    modifier = Modifier.align(Alignment.BottomCenter).offset(y = (-2).dp).size(if (rank == 1) 30.dp else 26.dp),
+                    shape = CircleShape,
+                    color = medal,
+                    border = BorderStroke(2.dp, Color(0xFF0E1515)),
                 ) {
-                    MslSocialAvatar(
-                        entry.avatarData,
-                        entry.displayName.orEmpty(),
-                        avatarSize,
-                        frameId = readerFrameId(entry.userId),
-                        avatarShape = CircleShape,
-                    )
-                    if (rank == 1) {
-                        MslReaderCrown(Modifier.align(Alignment.TopCenter).offset(y = (-15).dp))
-                    }
-                    Surface(
-                        modifier = Modifier.align(Alignment.BottomCenter).offset(y = 8.dp).size(22.dp),
-                        shape = CircleShape,
-                        color = medal,
-                        border = BorderStroke(2.dp, Color(0xFF0E1515)),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(rank.toString(), color = Color(0xFF30230C), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
-                        }
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(rank.toString(), color = Color(0xFF30230C), fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
                     }
                 }
             }
@@ -498,24 +507,30 @@ private fun RowScope.MslReaderPodiumWinner(rank: Int, entry: MslBestReaders.Entr
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
             )
-            Text(
-                "${formatReaderNumber(entry.points)} نقطة",
+            Row(
                 modifier = Modifier.padding(top = 3.dp),
-                color = ReaderLime,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-            )
-            Spacer(Modifier.height(10.dp))
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                MslSvgIcon(MslSvgIcons.Star, null, Modifier.size(15.dp), tint = ReaderLime)
+                Text(
+                    formatReaderNumber(entry.points),
+                    color = ReaderLime,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                )
+            }
+            Spacer(Modifier.height(8.dp))
             MslReaderPedestal(rank, pedestalHeight, medal)
         }
     }
 }
 
 @Composable
-private fun MslReaderCrown(modifier: Modifier = Modifier) {
-    Canvas(modifier.size(25.dp)) {
-        val scale = size.width / 24f
+private fun MslReaderCrown(modifier: Modifier = Modifier, color: Color = ReaderGold, size: androidx.compose.ui.unit.Dp = 25.dp) {
+    Canvas(modifier.size(size)) {
+        val scale = this.size.width / 24f
         val path = Path().apply {
             moveTo(2f * scale, 7f * scale)
             lineTo(6.5f * scale, 11f * scale)
@@ -526,31 +541,69 @@ private fun MslReaderCrown(modifier: Modifier = Modifier) {
             lineTo(4f * scale, 18f * scale)
             close()
         }
-        drawPath(path, ReaderGold)
-        drawRect(ReaderGold, topLeft = androidx.compose.ui.geometry.Offset(4f * scale, 19f * scale), size = androidx.compose.ui.geometry.Size(16f * scale, 2.5f * scale))
+        val brush = Brush.verticalGradient(listOf(color.copy(alpha = 1f), color.copy(alpha = 0.72f)))
+        drawPath(path, brush)
+        drawRect(brush, topLeft = androidx.compose.ui.geometry.Offset(4f * scale, 19f * scale), size = androidx.compose.ui.geometry.Size(16f * scale, 2.5f * scale))
+    }
+}
+
+/** إكليل غار مرسوم بالكود حول صورة المتصدر: أوراق على جانبي دائرة مفتوحة من الأعلى. */
+@Composable
+private fun MslReaderLaurel(modifier: Modifier = Modifier, color: Color) {
+    Canvas(modifier) {
+        val c = center
+        val radius = this.size.minDimension * 0.41f
+        val leafLength = this.size.minDimension * 0.17f
+        val leafWidth = this.size.minDimension * 0.075f
+        val brush = Brush.linearGradient(
+            listOf(color.copy(alpha = 1f), color.copy(alpha = 0.55f)),
+            start = androidx.compose.ui.geometry.Offset(0f, 0f),
+            end = androidx.compose.ui.geometry.Offset(this.size.width, this.size.height),
+        )
+        for (side in intArrayOf(-1, 1)) {
+            for (i in 0..8) {
+                val t = (0.10f + i * 0.092f) * Math.PI.toFloat()
+                val px = c.x + side * radius * kotlin.math.sin(t)
+                val py = c.y + radius * kotlin.math.cos(t)
+                val tangent = Math.toDegrees(kotlin.math.atan2(-kotlin.math.sin(t), side * kotlin.math.cos(t)).toDouble()).toFloat()
+                for (tilt in floatArrayOf(-32f, 32f)) {
+                    rotate(tangent + tilt, pivot = androidx.compose.ui.geometry.Offset(px, py)) {
+                        drawOval(
+                            brush = brush,
+                            topLeft = androidx.compose.ui.geometry.Offset(px - leafLength / 2f, py - leafWidth / 2f),
+                            size = androidx.compose.ui.geometry.Size(leafLength, leafWidth),
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
 @Composable
 private fun MslReaderPedestal(rank: Int, height: androidx.compose.ui.unit.Dp, color: Color) {
-    val topTint = when (rank) {
-        1 -> Color(0x45B6D95D)
-        2 -> Color(0x2EA9BBC5)
-        else -> Color(0x2CD89A70)
-    }
+    val shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 6.dp, bottomEnd = 6.dp)
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(height)
-            .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp, bottomStart = 4.dp, bottomEnd = 4.dp))
-            .background(Brush.verticalGradient(listOf(topTint, Color.Transparent))),
+            .clip(shape)
+            .background(
+                Brush.verticalGradient(
+                    listOf(color.copy(alpha = 0.55f), color.copy(alpha = 0.18f), Color(0x33000000)),
+                ),
+            )
+            .border(1.2.dp, color.copy(alpha = 0.8f), shape),
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(2.dp).background(color))
+        Box(
+            Modifier.align(Alignment.TopCenter).fillMaxWidth().height(height / 2)
+                .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.22f), Color.Transparent))),
+        )
         Text(
             "%02d".format(Locale.US, rank),
-            color = Color.White.copy(alpha = 0.5f),
-            fontSize = 23.sp,
+            color = Color.White.copy(alpha = 0.95f),
+            fontSize = 26.sp,
             fontWeight = FontWeight.ExtraBold,
         )
     }

@@ -482,7 +482,7 @@ private fun UnifiedLibraryContent(
         if (query.isBlank()) typeEntries else typeEntries.filter { it.title.contains(query, ignoreCase = true) }
     }
 
-    Column(Modifier.fillMaxSize().background(MslDesignTokens.background)) {
+    Column(Modifier.fillMaxSize().background(MslDesignTokens.screenBackground)) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,

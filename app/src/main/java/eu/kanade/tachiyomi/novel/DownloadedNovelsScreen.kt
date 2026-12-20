@@ -111,7 +111,7 @@ fun DownloadedNovelsContent(communityOnly: Boolean = false) {
     }
 
     Column(
-        Modifier.fillMaxSize().background(MslDesignTokens.background).padding(horizontal = 16.dp, vertical = 14.dp),
+        Modifier.fillMaxSize().background(MslDesignTokens.screenBackground).padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         MslPageIntro(

@@ -132,10 +132,10 @@ class CommunityNovelOpenScreen(private val novelId: String) : Screen() {
         LaunchedEffect(novelId) { reloadNovel() }
         val current = novel
         when {
-            !loaded -> Box(Modifier.fillMaxSize().background(PdfBg), contentAlignment = Alignment.Center) {
+            !loaded -> Box(Modifier.fillMaxSize().background(MslDesignTokens.screenBackground), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = PdfAccentSoft)
             }
-            current == null -> Column(Modifier.fillMaxSize().background(PdfBg), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            current == null -> Column(Modifier.fillMaxSize().background(MslDesignTokens.screenBackground), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                 Text(loadError ?: "تعذّر فتح الرواية. تحقق من الاتصال ثم أعد المحاولة.", color = MslDesignTokens.textPrimary, textAlign = TextAlign.Center)
                 PdfButton("إعادة المحاولة", { scope.launch { reloadNovel() } }, modifier = Modifier.padding(top = 12.dp), compact = true)
                 PdfButton("رجوع", { navigator.pop() }, modifier = Modifier.padding(top = 8.dp), compact = true)
@@ -267,7 +267,7 @@ fun CommunityNovelsScreen() {
 }
 
 @Composable internal fun PdfPage(title: String, back: (() -> Unit)? = null, onSearch: (() -> Unit)? = null, onNotifications: (() -> Unit)? = null, onLibrary: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxSize().background(PdfBg).padding(horizontal = 12.dp)) {
+    Column(Modifier.fillMaxSize().background(MslDesignTokens.screenBackground).padding(horizontal = 12.dp)) {
         Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
             if (back != null) IconButton(onClick = back, modifier = Modifier.size(42.dp)) { MslSvgIcon(MslSvgIcons.Back, "رجوع", tint = MslDesignTokens.textPrimary) }
             Text(title, color = MslDesignTokens.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), textAlign = if (back == null) TextAlign.End else TextAlign.Center)
@@ -443,7 +443,7 @@ private fun CommunityHome(
 ) {
     var showCategories by remember { mutableStateOf(false) }
     val drafts = remember(mine) { mine.filter { it.status != "published" } }
-    Column(Modifier.fillMaxSize().background(PdfBg)) {
+    Column(Modifier.fillMaxSize().background(MslDesignTokens.screenBackground)) {
         MslCatalogSearchBar(
             query = query,
             placeholder = "ابحث عن رواية…",

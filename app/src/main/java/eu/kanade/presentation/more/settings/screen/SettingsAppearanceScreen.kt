@@ -147,6 +147,11 @@ object SettingsAppearanceScreen : SearchableSettings {
                     preference = uiPreferences.imagesInDescription,
                     title = stringResource(MR.strings.pref_display_images_description),
                 ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = uiPreferences.mslWallpapers,
+                    title = "الخلفيات المصوّرة",
+                    subtitle = "صور خلف شاشات التطبيق. تتوقف تلقائيًا مع وضع الأسود الحقيقي (AMOLED).",
+                ),
             ),
         )
     }

@@ -190,7 +190,7 @@ private fun MslBestReadersContent(initialPeriod: String) {
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Column(
-            modifier = Modifier.fillMaxSize().background(MslDesignTokens.background).statusBarsPadding(),
+            modifier = Modifier.fillMaxSize().background(MslDesignTokens.screenBackground).statusBarsPadding(),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),

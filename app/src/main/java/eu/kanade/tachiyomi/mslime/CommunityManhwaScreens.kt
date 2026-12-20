@@ -68,7 +68,7 @@ internal fun MxPage(
     actions: @Composable RowScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Column(Modifier.fillMaxSize().background(MxBg)) {
+    Column(Modifier.fillMaxSize().background(MslDesignTokens.screenBackground)) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (onBack != null) {
                 IconButton(onClick = onBack, modifier = Modifier.size(44.dp)) { MslSvgIcon(MslSvgIcons.Back, "رجوع", tint = MxText) }

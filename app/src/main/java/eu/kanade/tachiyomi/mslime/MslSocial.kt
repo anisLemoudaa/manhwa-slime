@@ -493,7 +493,7 @@ private fun MslSocialProfileContent(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MslDesignTokens.background)
+            .background(MslDesignTokens.screenBackground)
             .padding(horizontal = 18.dp)
             .verticalScroll(rememberScrollState()),
     ) {
@@ -616,7 +616,7 @@ private fun MslSocialProfileContent(
         }
         TabRow(
             selectedTabIndex = profileTab,
-            containerColor = MslDesignTokens.background,
+            containerColor = MslDesignTokens.screenBackground,
             contentColor = MslDesignTokens.accentBright,
         ) {
             Tab(selected = profileTab == 0, onClick = { profileTab = 0 }, text = { Text("المكتبة") })
@@ -751,7 +751,7 @@ private fun MslSocialListContent(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MslDesignTokens.background)
+            .background(MslDesignTokens.screenBackground)
             .statusBarsPadding()
             .padding(horizontal = 16.dp),
     ) {

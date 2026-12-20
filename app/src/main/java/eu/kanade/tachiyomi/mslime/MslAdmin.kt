@@ -672,7 +672,7 @@ class MslAdminScreen : Screen() {
         val currentTab = tabs.firstOrNull { it.name == tabKey } ?: tabs.firstOrNull()
 
         Scaffold(
-            containerColor = MslDesignTokens.background,
+            containerColor = MslDesignTokens.screenBackground,
             snackbarHost = { SnackbarHost(snackbar) },
         ) { padding ->
             Column(Modifier.fillMaxSize().padding(padding)) {

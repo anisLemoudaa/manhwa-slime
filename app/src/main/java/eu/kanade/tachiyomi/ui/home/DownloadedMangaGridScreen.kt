@@ -108,7 +108,7 @@ fun DownloadedMangaGridContent() {
         val items = viewModel.items.collectAsStateWithLifecycle().value
 
         Column(
-            Modifier.fillMaxSize().background(MslDesignTokens.background).padding(horizontal = 16.dp, vertical = 14.dp),
+            Modifier.fillMaxSize().background(MslDesignTokens.screenBackground).padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text("المانهوا المنزلة", color = MslDesignTokens.textPrimary, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)

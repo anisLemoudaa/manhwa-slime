@@ -640,7 +640,7 @@ data object ProfileTab : Tab {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(MslDesignTokens.background)
+                    .background(MslDesignTokens.screenBackground)
                     .verticalScroll(rememberScrollState(), overscrollEffect = null),
             ) {
                 val avatarSize = 88.dp
@@ -1081,7 +1081,7 @@ data object ProfileTab : Tab {
                     }
                     TabRow(
                         selectedTabIndex = tab,
-                        containerColor = MslDesignTokens.background,
+                        containerColor = MslDesignTokens.screenBackground,
                         contentColor = MslDesignTokens.accentBright,
                     ) {
                         M3Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("الرتبة") })
