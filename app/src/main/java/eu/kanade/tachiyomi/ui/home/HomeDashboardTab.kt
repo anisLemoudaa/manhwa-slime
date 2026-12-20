@@ -296,7 +296,11 @@ private fun HomeDashboardContent() {
                         Text("اشترك", color = MslDesignTokens.accentBright, fontWeight = FontWeight.Bold)
                     }
                 }
-                DashboardSectionHeader("تصنيفات مكتبتك", "عرض الكل") { navigator.push(CategoryScreen()) }
+                DashboardSectionHeader(
+                    title = "تصنيفات مكتبتك",
+                    actionLabel = "عرض الكل",
+                    onAction = { navigator.push(CategoryScreen()) },
+                )
                 val categories = libraryState.displayedCategories
                 if (categories.isEmpty()) {
                     EmptyDashboardCard("ستظهر هنا مجموعاتك بعد إضافة عناوين إلى المكتبة.", "إدارة التصنيفات") { navigator.push(CategoryScreen()) }
@@ -314,7 +318,11 @@ private fun HomeDashboardContent() {
                     }
                 }
                 if (recentHistory.size > 1) {
-                    DashboardSectionHeader("تابع القراءة", "سجل القراءة") { tabNavigator.current = HistoryTab }
+                    DashboardSectionHeader(
+                        title = "تابع القراءة",
+                        actionLabel = "سجل القراءة",
+                        onAction = { tabNavigator.current = HistoryTab },
+                    )
                     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(recentHistory.drop(1), key = { it.chapterId }) { history ->
                             DashboardTitleCard(history.title, if (history.chapterNumber >= 0) "الفصل ${history.chapterNumber}" else "آخر قراءة", history.coverData) {
