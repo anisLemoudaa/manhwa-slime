@@ -170,12 +170,17 @@ object HomeScreen : Screen() {
         TabNavigator(tab = HomeTabMemory.last ?: HomeDashboardTab, key = TAB_NAVIGATOR_KEY) { tabNavigator ->
             androidx.compose.runtime.SideEffect { HomeTabMemory.last = tabNavigator.current }
             androidx.compose.runtime.SideEffect {
-                MslWallpaper.currentSection = when (tabNavigator.current) {
-                    LibraryTab -> MslWallpaperSection.Library
-                    NovelTab -> MslWallpaperSection.Novels
-                    BrowseTab -> MslWallpaperSection.Browse
-                    ProfileTab -> MslWallpaperSection.Profile
-                    else -> MslWallpaperSection.Home
+                MslWallpaper.currentSection = if (sourceManagementVisible) {
+                    // Source management is a regular content screen, even when opened from the profile tab.
+                    MslWallpaperSection.Browse
+                } else {
+                    when (tabNavigator.current) {
+                        LibraryTab -> MslWallpaperSection.Library
+                        NovelTab -> MslWallpaperSection.Novels
+                        BrowseTab -> MslWallpaperSection.Browse
+                        ProfileTab -> MslWallpaperSection.Profile
+                        else -> MslWallpaperSection.Home
+                    }
                 }
             }
             CompositionLocalProvider(LocalNavigator provides navigator) {
@@ -372,18 +377,24 @@ object HomeScreen : Screen() {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
-                modifier = Modifier.weight(1f, fill = false),
+                modifier = Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Manhwa", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Black, fontSize = 18.sp, maxLines = 1)
-                    Text(" Slime", color = MslDesignTokens.accentBright, fontWeight = FontWeight.Black, fontSize = 18.sp, maxLines = 1)
-                }
+                Text(
+                    "Manhwa Slime",
+                    modifier = Modifier.weight(1f, fill = false),
+                    color = MslDesignTokens.textPrimary,
+                    fontWeight = FontWeight.Black,
+                    fontSize = 17.sp,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 androidx.compose.foundation.Image(
-                    painter = painterResource(R.drawable.ic_msl_fg),
+                    painter = painterResource(R.drawable.msl_slime_icon),
                     contentDescription = "شعار Manhwa Slime",
-                    modifier = Modifier.size(34.dp).clip(RoundedCornerShape(12.dp)),
+                    modifier = Modifier.width(42.dp).height(34.dp),
                 )
                 if (showAdmin) {
                     Box(Modifier.padding(horizontal = 4.dp).width(1.dp).height(28.dp).background(MslDesignTokens.accent.copy(alpha = 0.45f)))
@@ -410,7 +421,6 @@ object HomeScreen : Screen() {
                     }
                 }
             }
-            Spacer(Modifier.weight(1f))
             Box(Modifier.size(44.dp)) {
                 IconButton(onClick = onOpenMessages, modifier = Modifier.size(44.dp).semantics { contentDescription = "المراسلة" }) {
                     Icon(painterResource(R.drawable.ic_msl_chat), contentDescription = null, tint = MslDesignTokens.accentBright, modifier = Modifier.size(28.dp))

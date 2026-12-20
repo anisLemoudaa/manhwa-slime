@@ -137,7 +137,7 @@ fun MslLoginContent(onGoogle: () -> Unit, onGuest: () -> Unit) {
                 shadowElevation = 6.dp,
             ) {
                 Image(
-                    painter = painterResource(R.drawable.msl_slime_logo_user),
+                    painter = painterResource(R.drawable.msl_slime_icon),
                     contentDescription = null,
                     modifier = Modifier.padding(26.dp).size(60.dp),
                 )

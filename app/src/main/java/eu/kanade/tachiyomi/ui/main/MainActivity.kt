@@ -226,12 +226,17 @@ class MainActivity : BaseActivity() {
                 val horizontalInsets = WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal)
                 val scaffoldInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
                 val wallpaperPref = remember { context.appGraph.uiPreferences.mslWallpapers }
+                val wallpaperIdPref = remember { context.appGraph.uiPreferences.mslWallpaperId }
                 val amoledPref = remember { context.appGraph.uiPreferences.themeDarkAmoled }
                 val wallpaperEnabled by wallpaperPref.collectAsState()
+                val selectedWallpaperId by wallpaperIdPref.collectAsState()
                 val amoledEnabled by amoledPref.collectAsState()
-                val showWallpaper = wallpaperEnabled && !amoledEnabled && mslWallpaperAllowedFor(navigator.lastItem)
+                val showWallpaper = wallpaperEnabled &&
+                    !amoledEnabled &&
+                    MslWallpaper.currentSection != eu.kanade.tachiyomi.mslime.MslWallpaperSection.Profile &&
+                    mslWallpaperAllowedFor(navigator.lastItem)
                 Box {
-                if (showWallpaper) MslWallpaper.Host(MslWallpaper.currentSection)
+                if (showWallpaper) MslWallpaper.Host(MslWallpaper.currentSection, selectedWallpaperId)
                 CompositionLocalProvider(LocalMslWallpaperEnabled provides showWallpaper) {
                 MslWallpaperTheme(showWallpaper) {
                 Scaffold(

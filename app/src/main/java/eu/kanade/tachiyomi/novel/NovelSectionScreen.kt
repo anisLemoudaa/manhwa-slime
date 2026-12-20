@@ -119,7 +119,7 @@ private fun NovelToolbar(
     navigationIcon: @Composable () -> Unit,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
-    Surface(color = MaterialTheme.colorScheme.surface) {
+    Surface(color = eu.kanade.tachiyomi.mslime.MslDesignTokens.glassSurface) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -614,7 +614,7 @@ private fun NovelShell(
     }
 
     Column(
-        Modifier.fillMaxSize().background(NovelColors.background),
+        Modifier.fillMaxSize().background(eu.kanade.tachiyomi.mslime.MslDesignTokens.screenBackground),
     ) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),

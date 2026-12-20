@@ -409,7 +409,7 @@ private fun HomeHeroCard(item: HeroItem) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(190.dp)
+            .height(210.dp)
             .shadow(14.dp, shape, ambientColor = MslDesignTokens.accent.copy(alpha = 0.55f), spotColor = MslDesignTokens.accent.copy(alpha = 0.55f))
             .clip(shape)
             .background(MslDesignTokens.glassSurface)

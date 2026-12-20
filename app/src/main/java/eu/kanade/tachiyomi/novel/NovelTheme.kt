@@ -16,6 +16,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import eu.kanade.tachiyomi.R
+import eu.kanade.tachiyomi.mslime.LocalMslWallpaperEnabled
+import eu.kanade.tachiyomi.mslime.MslDesignTokens
 
 /** Design tokens for the redesigned novels area. Keep feature styling scoped to this theme. */
 internal object NovelColors {
@@ -122,9 +124,17 @@ private val novelShapes = Shapes(
 /** Applies the novel-specific Material 3 palette, typography and RTL direction. */
 @Composable
 internal fun NovelTheme(content: @Composable () -> Unit) {
+    val colorScheme = if (LocalMslWallpaperEnabled.current) {
+        novelColorScheme.copy(
+            background = Color.Transparent,
+            surface = MslDesignTokens.glassSurface,
+        )
+    } else {
+        novelColorScheme
+    }
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         MaterialTheme(
-            colorScheme = novelColorScheme,
+            colorScheme = colorScheme,
             typography = novelTypography,
             shapes = novelShapes,
             content = content,

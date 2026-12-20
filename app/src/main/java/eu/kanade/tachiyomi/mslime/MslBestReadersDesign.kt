@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.mslime
 import android.os.SystemClock
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -49,6 +50,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -58,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import eu.kanade.tachiyomi.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -71,7 +74,6 @@ private const val READER_PERIOD_WEEKLY = "weekly"
 private const val READER_PERIOD_MONTHLY = "monthly"
 private const val READER_PERIOD_ALL_TIME = "all_time"
 
-private val ReaderBg = Color(0xFF0B1013)
 private val ReaderSurface = Color(0xFF121A1F)
 private val ReaderSurface2 = Color(0xFF182329)
 private val ReaderSurface3 = Color(0xFF202D34)
@@ -122,7 +124,7 @@ internal fun MslBestReadersRedesignedContent(initialPeriod: String) {
     }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        Box(Modifier.fillMaxSize().background(ReaderBg)) {
+        Box(Modifier.fillMaxSize().background(MslDesignTokens.screenBackground)) {
             Box(
                 Modifier
                     .align(Alignment.TopCenter)
@@ -290,15 +292,11 @@ private fun MslReaderTopBar(onBack: () -> Unit, onRefresh: () -> Unit) {
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(31.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Brush.linearGradient(listOf(Color(0xFFD5FA7C), Color(0xFF8EBD35)))),
-                contentAlignment = Alignment.Center,
-            ) {
-                MslSvgIcon(MslSvgIcons.Library, null, Modifier.size(17.dp), tint = Color(0xFF17210E))
-            }
+            Image(
+                painter = painterResource(R.drawable.msl_slime_icon),
+                contentDescription = "شعار Manhwa Slime",
+                modifier = Modifier.width(38.dp).height(30.dp),
+            )
             Spacer(Modifier.width(9.dp))
             Text("Manhwa Slime", color = Color(0xFFDFE9E1), fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
         }

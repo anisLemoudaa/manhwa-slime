@@ -135,8 +135,8 @@ fun DownloadedMangaGridContent() {
                 ) {
                     items(items, key = { it.manga.id }) { item ->
                         Column(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MslDesignTokens.background)
-                                .mslPressable({ navigator.push(MangaScreen(item.manga.id)) }),
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MslDesignTokens.glassSurface)
+                                .mslPressable({ navigator.push(MangaScreen(item.manga.id)) }).padding(5.dp),
                             verticalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
                             MangaCover.Book(
@@ -145,20 +145,28 @@ fun DownloadedMangaGridContent() {
                                 contentDescription = item.manga.title,
                                 shape = RoundedCornerShape(14.dp),
                             )
-                            Text(
-                                item.manga.title,
-                                color = MslDesignTokens.textPrimary,
-                                fontSize = 13.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                "${item.chapterCount} فصل محفوظ",
-                                color = MslDesignTokens.textSecondary,
-                                fontSize = 11.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            Column(
+                                Modifier.fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(MslDesignTokens.glassSurface)
+                                    .padding(horizontal = 7.dp, vertical = 5.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    item.manga.title,
+                                    color = MslDesignTokens.textPrimary,
+                                    fontSize = 13.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    "${item.chapterCount} فصل محفوظ",
+                                    color = MslDesignTokens.textSecondary,
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
                     }
                 }
