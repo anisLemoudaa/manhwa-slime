@@ -153,22 +153,14 @@ internal fun MslWorkCard(
             fontWeight = FontWeight.SemiBold,
             minLines = 2,
             maxLines = 2,
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(8.dp))
-                .background(MslDesignTokens.glassSurface)
-                .padding(horizontal = 6.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 2.dp),
         )
         MslTitleText(
             text = subtitle?.takeIf(String::isNotBlank) ?: " ",
             color = MslDesignTokens.textMuted,
             fontSize = 10.sp,
             maxLines = 1,
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(8.dp))
-                .background(MslDesignTokens.glassSurface)
-                .padding(horizontal = 6.dp, vertical = 3.dp),
+            modifier = Modifier.padding(horizontal = 2.dp),
         )
     }
 }

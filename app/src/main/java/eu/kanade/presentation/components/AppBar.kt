@@ -42,6 +42,8 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import eu.kanade.tachiyomi.mslime.LocalMslWallpaperEnabled
+import eu.kanade.tachiyomi.mslime.MslDesignTokens
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
@@ -153,11 +155,16 @@ fun AppBar(
             },
             title = titleContent,
             actions = actions,
-            colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = backgroundColor ?: MaterialTheme.colorScheme.surfaceColorAtElevation(
-                    elevation = if (isActionMode) 3.dp else 0.dp,
-                ),
-            ),
+            colors = run {
+                val container = backgroundColor ?: if (LocalMslWallpaperEnabled.current && !isActionMode) {
+                    MslDesignTokens.background.copy(alpha = 0.38f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceColorAtElevation(
+                        elevation = if (isActionMode) 3.dp else 0.dp,
+                    )
+                }
+                TopAppBarDefaults.topAppBarColors(containerColor = container, scrolledContainerColor = container)
+            },
             scrollBehavior = scrollBehavior,
         )
     }
@@ -278,7 +285,6 @@ fun SearchToolbar(
     onClickCloseSearch: () -> Unit = { onChangeSearchQuery(null) },
     actions: @Composable RowScope.() -> Unit = {},
     scrollBehavior: TopAppBarScrollBehavior? = null,
-    backgroundColor: Color? = null,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
 ) {
     val focusRequester = remember { FocusRequester() }
@@ -415,7 +421,6 @@ fun SearchToolbar(
         },
         isActionMode = false,
         scrollBehavior = scrollBehavior,
-        backgroundColor = backgroundColor,
     )
 }
 

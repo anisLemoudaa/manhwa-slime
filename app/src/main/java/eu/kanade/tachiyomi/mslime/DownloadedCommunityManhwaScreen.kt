@@ -113,21 +113,13 @@ fun DownloadedCommunityManhwaContent() {
                                     Text("غلاف غير متوفر", color = MxMuted, fontSize = 10.sp)
                                 }
                             }
-                            Column(
-                                Modifier.fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(MslDesignTokens.glassSurface)
-                                    .padding(horizontal = 7.dp, vertical = 5.dp),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                MslTitleText(
-                                    work.manhwa.titleAr.ifBlank { work.manhwa.titleEn },
-                                    color = MxText,
-                                    fontSize = 13.sp,
-                                    maxLines = 1,
-                                )
-                                Text("${work.chapters.size} فصل محفوظ", color = MxMuted, fontSize = 11.sp, maxLines = 1)
-                            }
+                            MslTitleText(
+                                work.manhwa.titleAr.ifBlank { work.manhwa.titleEn },
+                                color = MxText,
+                                fontSize = 13.sp,
+                                maxLines = 1,
+                            )
+                            Text("${work.chapters.size} فصل محفوظ", color = MxMuted, fontSize = 11.sp, maxLines = 1)
                         }
                     }
                 }

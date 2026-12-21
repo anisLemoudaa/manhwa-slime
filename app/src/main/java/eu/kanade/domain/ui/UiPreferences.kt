@@ -28,9 +28,6 @@ class UiPreferences(
     /** الخلفيات المصوّرة خلف شاشات التطبيق (تتعطل تلقائيًا مع وضع AMOLED). */
     val mslWallpapers: Preference<Boolean> = preferenceStore.getBoolean("msl_wallpapers_enabled", true)
 
-    /** ID of the user-selected Manhwa Slime wallpaper (1..9). */
-    val mslWallpaperId: Preference<Int> = preferenceStore.getInt("msl_wallpaper_id", 1)
-
     val relativeTime: Preference<Boolean> = preferenceStore.getBoolean("relative_time_v2", true)
 
     val dateFormat: Preference<String> = preferenceStore.getString("app_date_format", "")

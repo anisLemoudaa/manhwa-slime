@@ -538,7 +538,7 @@ private fun MxDetails(
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
             item {
                 Row(
-                    Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(MxSurface2, MxBg))).padding(16.dp),
+                    Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(MxSurface, MxSurface.copy(alpha = 0.15f)))).padding(16.dp),
                     horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.Bottom,
                 ) {
                     MxCover(manhwa.coverPath, manhwa.titleAr, Modifier.width(112.dp).aspectRatio(3f / 4f))

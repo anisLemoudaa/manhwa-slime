@@ -1,31 +1,12 @@
 package eu.kanade.presentation.more.settings.screen
 
 import android.app.Activity
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.app.ActivityCompat
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -37,7 +18,6 @@ import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.screen.appearance.AppLanguageScreen
 import eu.kanade.presentation.more.settings.widget.AppThemeModePreferenceWidget
 import eu.kanade.presentation.more.settings.widget.AppThemePreferenceWidget
-import eu.kanade.tachiyomi.mslime.MslWallpaper
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toJavaLocalDateTime
@@ -124,7 +104,6 @@ object SettingsAppearanceScreen : SearchableSettings {
         val now = remember { Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).toJavaLocalDateTime() }
 
         val dateFormat by uiPreferences.dateFormat.collectAsState()
-        val selectedWallpaperId by uiPreferences.mslWallpaperId.collectAsState()
         val formattedNow = remember(dateFormat) {
             UiPreferences.dateFormat(dateFormat).format(now)
         }
@@ -173,60 +152,6 @@ object SettingsAppearanceScreen : SearchableSettings {
                     title = "الخلفيات المصوّرة",
                     subtitle = "صور خلف شاشات التطبيق. تتوقف تلقائيًا مع وضع الأسود الحقيقي (AMOLED).",
                 ),
-                Preference.PreferenceItem.CustomPreference(
-                    title = "اختيار خلفية التطبيق",
-                ) {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                        androidx.compose.material3.Text(
-                            "اختر واحدة من الخلفيات التسع المحفوظة. سيُحفظ اختيارك ويُطبّق على أقسام التطبيق.",
-                            fontSize = 12.sp,
-                        )
-                        LazyRow(
-                            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            items(MslWallpaper.options, key = { it.id }) { option ->
-                                val selected = selectedWallpaperId == option.id
-                                val shape = RoundedCornerShape(12.dp)
-                                Column(
-                                    modifier = Modifier
-                                        .width(76.dp)
-                                        .clip(shape)
-                                        .clickable { uiPreferences.mslWallpaperId.set(option.id) }
-                                        .border(
-                                            width = if (selected) 2.dp else 1.dp,
-                                            color = if (selected) androidx.compose.material3.MaterialTheme.colorScheme.primary
-                                                else androidx.compose.material3.MaterialTheme.colorScheme.outline.copy(alpha = 0.55f),
-                                            shape = shape,
-                                        )
-                                        .padding(5.dp),
-                                ) {
-                                    Image(
-                                        painter = painterResource(option.resourceId),
-                                        contentDescription = option.label,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxWidth().height(108.dp).clip(RoundedCornerShape(8.dp)),
-                                    )
-                                    androidx.compose.material3.Text(
-                                        text = option.label,
-                                        modifier = Modifier.fillMaxWidth().padding(top = 5.dp),
-                                        fontSize = 10.sp,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                                        maxLines = 1,
-                                    )
-                                    if (selected) {
-                                        androidx.compose.material3.Text(
-                                            "محددة",
-                                            color = androidx.compose.material3.MaterialTheme.colorScheme.primary,
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                },
             ),
         )
     }

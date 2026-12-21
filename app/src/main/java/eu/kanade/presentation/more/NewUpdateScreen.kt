@@ -1,7 +1,6 @@
 package eu.kanade.presentation.more
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -76,10 +75,11 @@ fun NewUpdateScreen(
                         .background(MslDesignTokens.accent.copy(alpha = 0.14f)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Image(
-                        painter = painterResource(R.drawable.msl_slime_icon),
-                        contentDescription = "Manhwa Slime",
-                        modifier = Modifier.size(76.dp),
+                    androidx.compose.material3.Icon(
+                        painter = painterResource(R.drawable.msl_slime_logo_user),
+                        contentDescription = null,
+                        tint = androidx.compose.ui.graphics.Color.Unspecified,
+                        modifier = Modifier.size(58.dp),
                     )
                 }
 

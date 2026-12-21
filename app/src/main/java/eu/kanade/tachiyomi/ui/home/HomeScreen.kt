@@ -80,6 +80,7 @@ import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.mslime.MslDesignTokens
 import eu.kanade.tachiyomi.mslime.MslSvgIcon
 import eu.kanade.tachiyomi.mslime.MslSvgIcons
+import eu.kanade.tachiyomi.mslime.MslWallpaperPickerDialog
 import eu.kanade.tachiyomi.mslime.MslWallpaperSection
 import eu.kanade.tachiyomi.mslime.MslWallpaper
 import eu.kanade.tachiyomi.mslime.MslHomeIcons
@@ -170,17 +171,12 @@ object HomeScreen : Screen() {
         TabNavigator(tab = HomeTabMemory.last ?: HomeDashboardTab, key = TAB_NAVIGATOR_KEY) { tabNavigator ->
             androidx.compose.runtime.SideEffect { HomeTabMemory.last = tabNavigator.current }
             androidx.compose.runtime.SideEffect {
-                MslWallpaper.currentSection = if (sourceManagementVisible) {
-                    // Source management is a regular content screen, even when opened from the profile tab.
-                    MslWallpaperSection.Browse
-                } else {
-                    when (tabNavigator.current) {
-                        LibraryTab -> MslWallpaperSection.Library
-                        NovelTab -> MslWallpaperSection.Novels
-                        BrowseTab -> MslWallpaperSection.Browse
-                        ProfileTab -> MslWallpaperSection.Profile
-                        else -> MslWallpaperSection.Home
-                    }
+                MslWallpaper.currentSection = when (tabNavigator.current) {
+                    LibraryTab -> MslWallpaperSection.Library
+                    NovelTab -> MslWallpaperSection.Novels
+                    BrowseTab -> MslWallpaperSection.Browse
+                    ProfileTab -> MslWallpaperSection.Profile
+                    else -> MslWallpaperSection.Home
                 }
             }
             CompositionLocalProvider(LocalNavigator provides navigator) {
@@ -376,25 +372,20 @@ object HomeScreen : Screen() {
             modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val wideScreen = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 400
             Row(
                 modifier = Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Text(
-                    "Manhwa Slime",
-                    modifier = Modifier.weight(1f, fill = false),
-                    color = MslDesignTokens.textPrimary,
-                    fontWeight = FontWeight.Black,
-                    fontSize = 17.sp,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Manhwa", color = MslDesignTokens.textPrimary, fontWeight = FontWeight.Black, fontSize = 17.sp, maxLines = 1, softWrap = false)
+                    Text(" Slime", color = MslDesignTokens.accentBright, fontWeight = FontWeight.Black, fontSize = 17.sp, maxLines = 1, softWrap = false)
+                }
                 androidx.compose.foundation.Image(
-                    painter = painterResource(R.drawable.msl_slime_icon),
+                    painter = painterResource(R.drawable.ic_msl_fg),
                     contentDescription = "شعار Manhwa Slime",
-                    modifier = Modifier.width(42.dp).height(34.dp),
+                    modifier = Modifier.size(34.dp).clip(RoundedCornerShape(12.dp)),
                 )
                 if (showAdmin) {
                     Box(Modifier.padding(horizontal = 4.dp).width(1.dp).height(28.dp).background(MslDesignTokens.accent.copy(alpha = 0.45f)))
@@ -409,14 +400,17 @@ object HomeScreen : Screen() {
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
-                            MslSvgIcon(MslSvgIcons.Star, null, Modifier.size(15.dp), tint = MslDesignTokens.accent)
-                            Text(
-                                "لوحة الإدارة",
-                                color = MslDesignTokens.accentBright,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                            )
+                            MslSvgIcon(MslSvgIcons.Star, "لوحة الإدارة", Modifier.size(15.dp), tint = MslDesignTokens.accent)
+                            if (wideScreen) {
+                                Text(
+                                    "لوحة الإدارة",
+                                    color = MslDesignTokens.accentBright,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
                         }
                     }
                 }
@@ -472,6 +466,8 @@ object HomeScreen : Screen() {
         openSourceManagement: () -> Unit,
     ) {
         var downloadsExpanded by rememberSaveable { mutableStateOf(true) }
+        var wallpaperPickerOpen by remember { mutableStateOf(false) }
+        if (wallpaperPickerOpen) MslWallpaperPickerDialog(onDismiss = { wallpaperPickerOpen = false })
         val inDownloads = current == DownloadedMangaTab || current == DownloadedNovelsTab ||
             current == DownloadedCommunityNovelsTab || current == DownloadedCommunityManhwaTab
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 18.dp)) {
@@ -511,6 +507,7 @@ object HomeScreen : Screen() {
             DrawerItem("العملات", MaterialSymbols.Rounded.AttachMoney, false, onClick = openWallet)
             DrawerItem("الإنجازات", MaterialSymbols.Rounded.CollectionsBookmark, false, onClick = openAchievements)
             DrawerItem("الإعدادات", MaterialSymbols.Rounded.Settings, current == MoreTab) { navigate(MoreTab) }
+            DrawerItem("تغيير الخلفية", MslSvgIcons.Collections, false) { wallpaperPickerOpen = true }
             HorizontalDivider(color = MslDesignTokens.border, modifier = Modifier.padding(vertical = 8.dp, horizontal = 8.dp))
             Text("المفضلة", modifier = Modifier.padding(start = 14.dp, top = 4.dp, bottom = 6.dp), color = MslDesignTokens.textMuted, fontWeight = FontWeight.Bold, fontSize = 13.sp)
             DrawerItem(

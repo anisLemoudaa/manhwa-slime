@@ -170,7 +170,6 @@ data object LibraryTab : Tab {
         }
 
         Scaffold(
-            containerColor = MslDesignTokens.screenBackground,
             topBar = { scrollBehavior ->
                 val title = state.getToolbarTitle(
                     defaultTitle = stringResource(MR.strings.label_library),

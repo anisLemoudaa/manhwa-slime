@@ -19,16 +19,21 @@ object MslDesignTokens {
     private val amoled: Boolean
         @Composable get() = isDark && LocalMslAmoled.current
 
+    /** يجعل السطح شبه شفاف عندما تكون هناك خلفية مصوّرة ظاهرة خلف الشاشة. */
+    @Composable
+    private fun glass(color: Color, alpha: Float): Color =
+        if (LocalMslWallpaperEnabled.current) color.copy(alpha = alpha) else color
+
     val background: Color
         @Composable get() = if (amoled) Color(0xFF000000) else if (isDark) Color(0xFF0A0F12) else Color(0xFFF3F6F0)
     val backgroundRaised: Color
-        @Composable get() = if (amoled) Color(0xFF070A0C) else if (isDark) Color(0xFF11191E) else Color(0xFFFFFFFF)
+        @Composable get() = glass(if (amoled) Color(0xFF070A0C) else if (isDark) Color(0xFF11191E) else Color(0xFFFFFFFF), 0.72f)
     val surface: Color
-        @Composable get() = if (amoled) Color(0xFF0A0E10) else if (isDark) Color(0xFF11191E) else Color(0xFFFFFFFF)
+        @Composable get() = glass(if (amoled) Color(0xFF0A0E10) else if (isDark) Color(0xFF11191E) else Color(0xFFFFFFFF), 0.74f)
     val surfaceRaised: Color
         @Composable get() = if (amoled) Color(0xFF10161A) else if (isDark) Color(0xFF172229) else Color(0xFFFAFCF8)
     val surfaceHighest: Color
-        @Composable get() = if (amoled) Color(0xFF182026) else if (isDark) Color(0xFF202E36) else Color(0xFFEDF2E9)
+        @Composable get() = glass(if (amoled) Color(0xFF182026) else if (isDark) Color(0xFF202E36) else Color(0xFFEDF2E9), 0.84f)
     val border: Color
         @Composable get() = if (amoled) Color(0xFF1E282D) else if (isDark) Color(0xFF29363B) else Color(0xFFD8E2D4)
 
@@ -65,7 +70,7 @@ object MslDesignTokens {
 
     /** سطح زجاجي شبه شفاف للبطاقات فوق الخلفية المصوّرة. */
     val glassSurface: Color
-        @Composable get() = surface.copy(alpha = if (LocalMslWallpaperEnabled.current) 0.80f else 1f)
+        @Composable get() = surface
 
     val silver = Color(0xFFC6D1D6)
     val bronze = Color(0xFFD99A70)

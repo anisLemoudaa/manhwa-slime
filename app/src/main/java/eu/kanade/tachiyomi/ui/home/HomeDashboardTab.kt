@@ -2,6 +2,8 @@ package eu.kanade.tachiyomi.ui.home
 
 import androidx.compose.foundation.background
 import eu.kanade.tachiyomi.mslime.MslHomeIcons
+import androidx.compose.foundation.layout.heightIn
+import eu.kanade.tachiyomi.mslime.MslWallpaperPickerDialog
 import eu.kanade.tachiyomi.mslime.CommunityManhwaOpenScreen
 import eu.kanade.tachiyomi.mslime.CommunityManhwaApi
 import androidx.compose.ui.draw.shadow
@@ -213,7 +215,9 @@ private fun HomeDashboardContent() {
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 16.dp),
     ) {
-        HomeTitleRow(title = "الواجهة الرئيسية")
+        var wallpaperPickerOpen by remember { mutableStateOf(false) }
+        if (wallpaperPickerOpen) MslWallpaperPickerDialog(onDismiss = { wallpaperPickerOpen = false })
+        HomeTitleRow(title = "الواجهة الرئيسية", onChangeWallpaper = { wallpaperPickerOpen = true })
         HomeFeaturedPager(heroItems)
 
         eu.kanade.tachiyomi.mslime.MslBestReadersHomeSection()
@@ -348,24 +352,41 @@ private data class HeroItem(
 )
 
 @Composable
-private fun HomeTitleRow(title: String) {
-    Column(
-        Modifier
-            .width(androidx.compose.foundation.layout.IntrinsicSize.Max)
-            .padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 10.dp),
+private fun HomeTitleRow(title: String, onChangeWallpaper: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 6.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(MslHomeIcons.Home, contentDescription = null, tint = MslDesignTokens.accent, modifier = Modifier.size(28.dp))
-            Text(title, color = MslDesignTokens.textPrimary, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        Column(Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Max)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(MslHomeIcons.Home, contentDescription = null, tint = MslDesignTokens.accent, modifier = Modifier.size(28.dp))
+                Text(title, color = MslDesignTokens.textPrimary, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            }
+            Box(
+                Modifier
+                    .padding(top = 6.dp)
+                    .fillMaxWidth()
+                    .height(3.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(MslDesignTokens.accent),
+            )
         }
-        Box(
-            Modifier
-                .padding(top = 6.dp)
-                .fillMaxWidth()
-                .height(3.dp)
-                .clip(RoundedCornerShape(50))
-                .background(MslDesignTokens.accent),
-        )
+        Spacer(Modifier.weight(1f))
+        Surface(
+            modifier = Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onChangeWallpaper),
+            shape = RoundedCornerShape(50),
+            color = MslDesignTokens.background.copy(alpha = 0.45f),
+            border = androidx.compose.foundation.BorderStroke(1.dp, MslDesignTokens.accent.copy(alpha = 0.5f)),
+        ) {
+            Row(
+                Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Icon(MaterialSymbols.Rounded.CollectionsBookmark, contentDescription = null, tint = MslDesignTokens.accentBright, modifier = Modifier.size(16.dp))
+                Text("الخلفية", color = MslDesignTokens.accentBright, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+        }
     }
 }
 
@@ -409,7 +430,7 @@ private fun HomeHeroCard(item: HeroItem) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(210.dp)
+            .height(216.dp)
             .shadow(14.dp, shape, ambientColor = MslDesignTokens.accent.copy(alpha = 0.55f), spotColor = MslDesignTokens.accent.copy(alpha = 0.55f))
             .clip(shape)
             .background(MslDesignTokens.glassSurface)
@@ -424,7 +445,7 @@ private fun HomeHeroCard(item: HeroItem) {
         ) {
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Surface(
                     shape = RoundedCornerShape(50),
@@ -443,8 +464,8 @@ private fun HomeHeroCard(item: HeroItem) {
                 Text(
                     item.title,
                     color = Color.White,
-                    fontSize = 19.sp,
-                    lineHeight = 25.sp,
+                    fontSize = 18.sp,
+                    lineHeight = 24.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -454,16 +475,24 @@ private fun HomeHeroCard(item: HeroItem) {
                     Text(item.subtitle, color = MslDesignTokens.textSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Surface(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp),
                     shape = RoundedCornerShape(50),
                     color = MslDesignTokens.accent,
                 ) {
                     Row(
-                        Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center,
                     ) {
-                        Text(item.actionLabel, color = Color(0xFF17200D), fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+                        Text(
+                            item.actionLabel,
+                            color = Color(0xFF17200D),
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
                         Icon(MslHomeIcons.ChevronLeft, contentDescription = null, tint = Color(0xFF17200D), modifier = Modifier.size(20.dp))
                     }
                 }
@@ -471,7 +500,7 @@ private fun HomeHeroCard(item: HeroItem) {
             if (item.cover != null) {
                 MangaCover.Book(
                     data = item.cover,
-                    modifier = Modifier.width(116.dp).height(162.dp),
+                    modifier = Modifier.width(116.dp).height(172.dp),
                     contentDescription = item.title,
                     shape = RoundedCornerShape(18.dp),
                 )
@@ -479,7 +508,7 @@ private fun HomeHeroCard(item: HeroItem) {
                 Box(
                     Modifier
                         .width(116.dp)
-                        .height(162.dp)
+                        .height(172.dp)
                         .clip(RoundedCornerShape(18.dp))
                         .background(MslDesignTokens.accent.copy(alpha = 0.1f)),
                     contentAlignment = Alignment.Center,
