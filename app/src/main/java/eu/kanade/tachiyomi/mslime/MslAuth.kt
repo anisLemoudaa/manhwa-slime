@@ -222,9 +222,10 @@ object MslAuth {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: GetCredentialCancellationException) {
-                // المستخدم أغلق النافذة: لا رسالة.
+                lastError = "لم يكتمل اختيار حساب Google. حاول مرة أخرى."
             } catch (e: GetCredentialException) {
                 // لا حساب Google على الجهاز أو الإعداد غير مكتمل: نعود للمتصفح حتى لا يتعطل الدخول.
+                lastError = "تعذّر إكمال تسجيل الدخول المباشر من Google؛ جارٍ فتح المتصفح."
                 startGoogleBrowser(activity, false)
             } catch (e: GoogleIdTokenParsingException) {
                 lastError = "تعذّر قراءة بيانات حساب Google"

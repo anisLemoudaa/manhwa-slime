@@ -58,7 +58,10 @@ fun MslFirstLoginDialog() {
     var visible by remember { mutableStateOf(!loginPromptDone(ctx)) }
     // يُغلق تلقائيًا عند نجاح الدخول (مباشرًا كان أو عبر المتصفح).
     LaunchedEffect(MslAuth.sessionRevision) {
-        if (MslAuth.email(ctx).isNotBlank()) visible = false
+        if (MslAuth.email(ctx).isNotBlank()) {
+            finishLoginPrompt(ctx)
+            visible = false
+        }
     }
     if (!visible) return
     Dialog(
@@ -72,7 +75,6 @@ fun MslFirstLoginDialog() {
     ) {
         MslLoginContent(
             onGoogle = {
-                finishLoginPrompt(ctx)
                 MslAuth.startGoogle(ctx, false)
             },
             onGuest = {
