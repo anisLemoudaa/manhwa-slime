@@ -267,7 +267,7 @@ internal fun mslWallpaperAllowedFor(screen: Any?): Boolean {
 internal fun MslWallpaperTheme(wallpaperVisible: Boolean, content: @Composable () -> Unit) {
     val base = MaterialTheme.colorScheme
     MaterialExpressiveTheme(
-        colorScheme = if (wallpaperVisible) base.copy(background = Color.Transparent) else base,
+        colorScheme = if (wallpaperVisible) base.copy(background = Color.Transparent) else base.copy(background = Color.Black),
         typography = MaterialTheme.typography,
         shapes = MaterialTheme.shapes,
         content = content,

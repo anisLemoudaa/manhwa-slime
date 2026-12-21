@@ -28,7 +28,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -44,6 +46,7 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Person
 import mihon.icons.materialsymbols.rounded.Settings
 import mihon.icons.materialsymbols.rounded.VolunteerActivism
+import kotlinx.coroutines.launch
 
 private fun loginPromptDone(ctx: Context) =
     ctx.getSharedPreferences("msl_profile", Context.MODE_PRIVATE).getBoolean("login_prompt_done", false)
@@ -55,6 +58,7 @@ private fun finishLoginPrompt(ctx: Context) {
 @Composable
 fun MslFirstLoginDialog() {
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     var visible by remember { mutableStateOf(!loginPromptDone(ctx)) }
     // يُغلق تلقائيًا عند نجاح الدخول (مباشرًا كان أو عبر المتصفح).
     LaunchedEffect(MslAuth.sessionRevision) {
@@ -75,7 +79,12 @@ fun MslFirstLoginDialog() {
     ) {
         MslLoginContent(
             onGoogle = {
-                MslAuth.startGoogle(ctx, false)
+                finishLoginPrompt(ctx)
+                visible = false
+                scope.launch {
+                    withFrameNanos { }
+                    MslAuth.startGoogle(ctx, false)
+                }
             },
             onGuest = {
                 finishLoginPrompt(ctx)

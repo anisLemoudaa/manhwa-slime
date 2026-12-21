@@ -456,7 +456,7 @@ private fun RowScope.MslReaderPodiumWinner(rank: Int, entry: MslBestReaders.Entr
     Column(
         modifier = Modifier.weight(if (rank == 1) 1.16f else 1f).height(324.dp)
             .then(
-                entry?.userId?.let { id -> Modifier.clip(RoundedCornerShape(16.dp)).clickable { onOpenUser(id) } }
+                entry?.userId?.let { id -> Modifier.clickable { onOpenUser(id) } }
                     ?: Modifier,
             ),
         horizontalAlignment = Alignment.CenterHorizontally,

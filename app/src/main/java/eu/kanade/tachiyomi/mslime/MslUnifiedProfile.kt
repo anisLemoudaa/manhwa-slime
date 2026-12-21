@@ -137,7 +137,7 @@ fun MslSelfProfileTabContent() {
 @Composable
 private fun MslLoginRequiredProfile(onLogin: () -> Unit) {
     Column(
-        modifier = Modifier.fillMaxSize().background(MslDesignTokens.screenBackground).padding(28.dp),
+        modifier = Modifier.fillMaxSize().background(Color.Black).padding(28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -319,7 +319,7 @@ internal fun MslUnifiedProfileContent(
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Column(
-            modifier = Modifier.fillMaxSize().background(MslDesignTokens.screenBackground),
+            modifier = Modifier.fillMaxSize().background(Color.Black),
         ) {
             if (loading && profile == null) {
                 MslSlimeLoader()
@@ -416,7 +416,7 @@ internal fun MslUnifiedProfileContent(
                         )
                     }
                     Row(
-                        Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
+                        Modifier.fillMaxWidth().statusBarsPadding().padding(start = 12.dp, end = 12.dp, top = 0.dp, bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box {

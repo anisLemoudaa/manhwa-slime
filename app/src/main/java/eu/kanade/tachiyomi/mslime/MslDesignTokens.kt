@@ -25,7 +25,7 @@ object MslDesignTokens {
         if (LocalMslWallpaperEnabled.current) color.copy(alpha = alpha) else color
 
     val background: Color
-        @Composable get() = if (amoled) Color(0xFF000000) else if (isDark) Color(0xFF0A0F12) else Color(0xFFF3F6F0)
+        @Composable get() = Color.Black
     val backgroundRaised: Color
         @Composable get() = glass(if (amoled) Color(0xFF070A0C) else if (isDark) Color(0xFF11191E) else Color(0xFFFFFFFF), 0.72f)
     val surface: Color

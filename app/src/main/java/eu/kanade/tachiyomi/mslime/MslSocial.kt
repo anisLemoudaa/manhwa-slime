@@ -866,8 +866,8 @@ internal fun MslSocialAvatar(
     ) {
         Box(
             modifier = Modifier
+                .size(size * avatarFraction)
                 .absoluteOffset(x = size * opening.offsetX, y = size * opening.offsetY)
-                .fillMaxSize(avatarFraction)
                 .clip(avatarShape)
                 .background(color),
             contentAlignment = Alignment.Center,

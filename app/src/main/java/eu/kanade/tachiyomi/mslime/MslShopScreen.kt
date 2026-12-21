@@ -683,8 +683,8 @@ private fun FramePreview(item: MslShop.Item, modifier: Modifier = Modifier) {
             val avatarSize = frameSize * opening.diameter
             Box(
                 modifier = Modifier
-                    .absoluteOffset(x = frameSize * opening.offsetX, y = frameSize * opening.offsetY)
                     .size(avatarSize)
+                    .absoluteOffset(x = frameSize * opening.offsetX, y = frameSize * opening.offsetY)
                     .clip(CircleShape)
                     .background(MslDesignTokens.surfaceHighest),
                 contentAlignment = Alignment.Center,

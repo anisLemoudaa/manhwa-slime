@@ -3,11 +3,13 @@ package eu.kanade.tachiyomi.mslime
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.MutableContextWrapper
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.Base64
+import android.util.Log
 import android.widget.Toast
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import org.json.JSONObject
@@ -175,25 +177,29 @@ object MslAuth {
         signingIn = true
         lastError = null
         authScope.launch {
+            var stage = "credential_request"
             try {
                 val rawNonce = randomHex(32)
                 val option = GetSignInWithGoogleOption.Builder(BuildConfig.GOOGLE_WEB_CLIENT_ID)
                     .setNonce(sha256Hex(rawNonce))
                     .build()
                 val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
-                val credential = CredentialManager.create(activity).getCredential(activity, request).credential
+                val credential = CredentialManager.create(activity)
+                    .getCredential(MutableContextWrapper(activity), request).credential
                 if (credential !is CustomCredential ||
                     credential.type != GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
                 ) {
                     lastError = "نوع بيانات الدخول غير مدعوم"
                     return@launch
                 }
+                stage = "id_token_parse"
                 val idToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
                 val body = JSONObject()
                     .put("provider", "google")
                     .put("id_token", idToken)
                     .put("nonce", rawNonce)
                     .toString()
+                stage = "supabase_id_token_exchange"
                 val (code, response) = withContext(Dispatchers.IO) {
                     MslSupabase.call("POST", "/auth/v1/token?grant_type=id_token", body, null)
                 }
@@ -214,6 +220,7 @@ object MslAuth {
                     lastError = "لم يصل رمز الدخول"
                     return@launch
                 }
+                stage = "store_session"
                 val app = activity.applicationContext
                 storeSession(app, access, json.optString("refresh_token"), json.optLong("expires_in", 3600L))
                 MslCloudSync.syncAfterLogin(app)
@@ -222,14 +229,19 @@ object MslAuth {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: GetCredentialCancellationException) {
-                lastError = "لم يكتمل اختيار حساب Google. حاول مرة أخرى."
+                Log.w("MslAuth", "Google sign-in failed at $stage (${e.javaClass.simpleName})")
+                lastError = "تعذّر إكمال اختيار حساب Google داخل التطبيق؛ جارٍ فتح تسجيل الدخول عبر المتصفح."
+                startGoogleBrowser(activity, false)
             } catch (e: GetCredentialException) {
+                Log.w("MslAuth", "Google sign-in failed at $stage (${e.javaClass.simpleName})")
                 // لا حساب Google على الجهاز أو الإعداد غير مكتمل: نعود للمتصفح حتى لا يتعطل الدخول.
                 lastError = "تعذّر إكمال تسجيل الدخول المباشر من Google؛ جارٍ فتح المتصفح."
                 startGoogleBrowser(activity, false)
             } catch (e: GoogleIdTokenParsingException) {
+                Log.w("MslAuth", "Google sign-in failed at $stage (${e.javaClass.simpleName})")
                 lastError = "تعذّر قراءة بيانات حساب Google"
             } catch (e: Exception) {
+                Log.w("MslAuth", "Google sign-in failed at $stage (${e.javaClass.simpleName})")
                 lastError = "تعذّر تسجيل الدخول. تحقق من الإنترنت وأعد المحاولة."
             } finally {
                 signingIn = false
