@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.absoluteOffset
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -290,15 +292,11 @@ private fun MslReaderTopBar(onBack: () -> Unit, onRefresh: () -> Unit) {
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(31.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Brush.linearGradient(listOf(Color(0xFFD5FA7C), Color(0xFF8EBD35)))),
-                contentAlignment = Alignment.Center,
-            ) {
-                MslSvgIcon(MslSvgIcons.Library, null, Modifier.size(17.dp), tint = Color(0xFF17210E))
-            }
+            androidx.compose.foundation.Image(
+                painter = androidx.compose.ui.res.painterResource(eu.kanade.tachiyomi.R.drawable.ic_msl_fg),
+                contentDescription = "شعار Manhwa Slime",
+                modifier = Modifier.size(40.dp),
+            )
             Spacer(Modifier.width(9.dp))
             Text("Manhwa Slime", color = Color(0xFFDFE9E1), fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
         }
@@ -428,7 +426,7 @@ private fun MslReaderPodiumCard(snapshot: MslBestReaders.Snapshot, period: Strin
                     )
                 } else {
                     Row(
-                        modifier = Modifier.fillMaxWidth().height(292.dp).padding(top = 6.dp),
+                        modifier = Modifier.fillMaxWidth().height(330.dp).padding(top = 6.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.Bottom,
                     ) {
@@ -449,15 +447,14 @@ private fun RowScope.MslReaderPodiumWinner(rank: Int, entry: MslBestReaders.Entr
         2 -> ReaderSilver
         else -> ReaderBronze
     }
-    val avatarSize = if (rank == 1) 80.dp else 60.dp
-    val wreathSize = if (rank == 1) 136.dp else 106.dp
+    val frame = rankFrame(rank)
     val pedestalHeight = when (rank) {
         1 -> 70.dp
         2 -> 54.dp
         else -> 46.dp
     }
     Column(
-        modifier = Modifier.weight(if (rank == 1) 1.16f else 1f).height(286.dp)
+        modifier = Modifier.weight(if (rank == 1) 1.16f else 1f).height(324.dp)
             .then(
                 entry?.userId?.let { id -> Modifier.clip(RoundedCornerShape(16.dp)).clickable { onOpenUser(id) } }
                     ?: Modifier,
@@ -469,25 +466,39 @@ private fun RowScope.MslReaderPodiumWinner(rank: Int, entry: MslBestReaders.Entr
             Spacer(Modifier.weight(1f))
             MslReaderPedestal(rank, pedestalHeight, medal)
         } else {
+            val badgeSize = if (rank == 1) 30.dp else 26.dp
             Box(
-                modifier = Modifier.size(wreathSize),
+                modifier = Modifier.requiredSize(frame.size),
                 contentAlignment = Alignment.Center,
             ) {
-                MslReaderLaurel(Modifier.fillMaxSize(), medal)
-                MslSocialAvatar(
-                    entry.avatarData,
-                    entry.displayName.orEmpty(),
-                    avatarSize,
-                    frameId = readerFrameId(entry.userId),
-                    avatarShape = CircleShape,
-                )
-                MslReaderCrown(
-                    Modifier.align(Alignment.TopCenter).offset(y = (-4).dp),
-                    medal,
-                    if (rank == 1) 36.dp else 28.dp,
+                // الصورة داخل فتحة الإطار؛ لكل إطار قطر ومركز خاصان به (نسب من عرض الإطار).
+                val avatarSize = frame.size * frame.diameter
+                Box(
+                    modifier = Modifier
+                        .absoluteOffset(x = frame.size * (frame.centerX - 0.5f), y = frame.size * (frame.centerY - 0.5f))
+                        .requiredSize(avatarSize * 1.07f),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(Modifier.fillMaxSize().clip(CircleShape).background(Color(0xFF0E1515)))
+                    MslSocialAvatar(
+                        entry.avatarData,
+                        entry.displayName.orEmpty(),
+                        avatarSize,
+                        frameId = readerFrameId(entry.userId),
+                        avatarShape = CircleShape,
+                    )
+                }
+                androidx.compose.foundation.Image(
+                    painter = androidx.compose.ui.res.painterResource(frame.res),
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = androidx.compose.ui.layout.ContentScale.Fit,
                 )
                 Surface(
-                    modifier = Modifier.align(Alignment.BottomCenter).offset(y = (-2).dp).size(if (rank == 1) 30.dp else 26.dp),
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .offset(y = frame.size * frame.badgeY - badgeSize / 2)
+                        .size(badgeSize),
                     shape = CircleShape,
                     color = medal,
                     border = BorderStroke(2.dp, Color(0xFF0E1515)),
@@ -527,57 +538,21 @@ private fun RowScope.MslReaderPodiumWinner(rank: Int, entry: MslBestReaders.Entr
     }
 }
 
-@Composable
-private fun MslReaderCrown(modifier: Modifier = Modifier, color: Color = ReaderGold, size: androidx.compose.ui.unit.Dp = 25.dp) {
-    Canvas(modifier.size(size)) {
-        val scale = this.size.width / 24f
-        val path = Path().apply {
-            moveTo(2f * scale, 7f * scale)
-            lineTo(6.5f * scale, 11f * scale)
-            lineTo(11.5f * scale, 3f * scale)
-            lineTo(16.5f * scale, 11f * scale)
-            lineTo(22f * scale, 7f * scale)
-            lineTo(20f * scale, 18f * scale)
-            lineTo(4f * scale, 18f * scale)
-            close()
-        }
-        val brush = Brush.verticalGradient(listOf(color.copy(alpha = 1f), color.copy(alpha = 0.72f)))
-        drawPath(path, brush)
-        drawRect(brush, topLeft = androidx.compose.ui.geometry.Offset(4f * scale, 19f * scale), size = androidx.compose.ui.geometry.Size(16f * scale, 2.5f * scale))
-    }
-}
+/** إطار مركز الصدارة: الأحمر للأول، الفضي للثاني، البرونزي للثالث. */
+private class RankFrame(
+    val res: Int,
+    val size: androidx.compose.ui.unit.Dp,
+    /** قطر الصورة كنسبة من عرض الإطار (يختلف من إطار لآخر). */
+    val diameter: Float,
+    val centerX: Float,
+    val centerY: Float,
+    val badgeY: Float,
+)
 
-/** إكليل غار مرسوم بالكود حول صورة المتصدر: أوراق على جانبي دائرة مفتوحة من الأعلى. */
-@Composable
-private fun MslReaderLaurel(modifier: Modifier = Modifier, color: Color) {
-    Canvas(modifier) {
-        val c = center
-        val radius = this.size.minDimension * 0.41f
-        val leafLength = this.size.minDimension * 0.17f
-        val leafWidth = this.size.minDimension * 0.075f
-        val brush = Brush.linearGradient(
-            listOf(color.copy(alpha = 1f), color.copy(alpha = 0.55f)),
-            start = androidx.compose.ui.geometry.Offset(0f, 0f),
-            end = androidx.compose.ui.geometry.Offset(this.size.width, this.size.height),
-        )
-        for (side in intArrayOf(-1, 1)) {
-            for (i in 0..8) {
-                val t = (0.10f + i * 0.092f) * Math.PI.toFloat()
-                val px = c.x + side * radius * kotlin.math.sin(t)
-                val py = c.y + radius * kotlin.math.cos(t)
-                val tangent = Math.toDegrees(kotlin.math.atan2(-kotlin.math.sin(t), side * kotlin.math.cos(t)).toDouble()).toFloat()
-                for (tilt in floatArrayOf(-32f, 32f)) {
-                    rotate(tangent + tilt, pivot = androidx.compose.ui.geometry.Offset(px, py)) {
-                        drawOval(
-                            brush = brush,
-                            topLeft = androidx.compose.ui.geometry.Offset(px - leafLength / 2f, py - leafWidth / 2f),
-                            size = androidx.compose.ui.geometry.Size(leafLength, leafWidth),
-                        )
-                    }
-                }
-            }
-        }
-    }
+private fun rankFrame(rank: Int): RankFrame = when (rank) {
+    1 -> RankFrame(eu.kanade.tachiyomi.R.drawable.msl_rank_frame_1, 158.dp, 0.45f, 0.501f, 0.487f, 0.80f)
+    2 -> RankFrame(eu.kanade.tachiyomi.R.drawable.msl_rank_frame_2, 118.dp, 0.51f, 0.500f, 0.498f, 0.79f)
+    else -> RankFrame(eu.kanade.tachiyomi.R.drawable.msl_rank_frame_3, 118.dp, 0.515f, 0.500f, 0.500f, 0.79f)
 }
 
 @Composable

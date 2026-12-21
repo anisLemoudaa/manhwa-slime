@@ -56,6 +56,29 @@ function coverFrom($, anchor) {
   ) || null;
 }
 
+const JUNK_NAME = /^(?:\s*(?:مستمرة|مكتملة|متوقفة|ongoing|completed|hiatus)\s*|[\s\d.,٠-٩★⭐]+)$/i;
+
+function cleanName(value) {
+  return (value || "").replace(/\s+/g, " ").trim();
+}
+
+// يختار عنوان العمل من عدة مواضع محتملة ويتجاهل نصوص الحالة والتقييم (مستمرة، 8.5 ...).
+function pickName(anchor) {
+  const candidates = [
+    anchor.attr("title"),
+    anchor.find("h2, h3, h4, .tt, .seriestu, .item-title").first().text(),
+    anchor.find('[class*="title"], [class*="name"]').first().text(),
+    anchor.find("img").first().attr("alt"),
+    anchor.find("[title]").first().attr("title"),
+  ];
+  for (const value of candidates) {
+    const text = cleanName(value);
+    if (text && !JUNK_NAME.test(text)) return text;
+  }
+  const rest = cleanName(anchor.text()).replace(/^(?:مستمرة|مكتملة|متوقفة)\s*[\d.]*\s*/, "");
+  return JUNK_NAME.test(rest) ? "" : rest;
+}
+
 function novelsFrom($, selector) {
   const items = [];
   const seen = new Set();
@@ -66,10 +89,7 @@ function novelsFrom($, selector) {
     const parts = pathSegments(href);
     if (!href.startsWith(BASE) || parts.length !== 2 || parts[0] !== "series") return;
     if (seen.has(href)) return;
-    const name =
-      anchor.find("h2, h3, h4, .tt, .seriestu, .item-title, .title").first().text().trim() ||
-      anchor.attr("title") ||
-      anchor.text().trim();
+    const name = pickName(anchor);
     if (!name) return;
     seen.add(href);
     items.push({ name, path: href, cover: coverFrom($, anchor) });

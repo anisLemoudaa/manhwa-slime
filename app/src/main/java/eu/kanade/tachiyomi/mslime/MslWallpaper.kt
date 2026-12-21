@@ -249,10 +249,14 @@ private fun WallpaperTile(selected: Boolean, onClick: () -> Unit, content: @Comp
 }
 
 /** الشاشات التي تبقى بخلفية صلبة (قراءة وما شابهها). */
-internal fun mslWallpaperAllowedFor(screen: Any?): Boolean =
-    screen?.let { it::class.simpleName } != "MslChatScreen" &&
+internal fun mslWallpaperAllowedFor(screen: Any?): Boolean {
+    val name = screen?.let { it::class.simpleName }.orEmpty()
+    return name != "MslChatScreen" &&
+        !name.contains("Profile") &&
+        name != "MslSocialListScreen" &&
         !CommunityReaderChromeState.readerVisible &&
         MslWallpaper.currentSection != MslWallpaperSection.Profile
+}
 
 /**
  * يجعل لون `background` في الثيم شفافًا أثناء عرض الخلفية المصوّرة، فتظهر الصورة خلف كل `Scaffold`
